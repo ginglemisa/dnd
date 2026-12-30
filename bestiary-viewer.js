@@ -1,5 +1,5 @@
 /**
- * 怪物資料查詢視窗（選單「參考與教學」的「怪物資料」，規劃 21.26、21.28）與書籤。
+ * 怪物資料查詢視窗（「資料查閱」的「怪物」，規劃 21.26、21.28）與書籤。
  * - 查閱清單讀 BestiaryCatalog.listForBrowse()（同步索引，含本機私人包的 MM），挑選預設讀 list()，玩家選用時可指定 tabletop；SRD 資料卡第一次打開時才 load() 完整資料。
  * - 搜尋（中文名、英文名、查閱分類）、排序（CR 低→高／CR 高→低／名稱；只看書籤時多「加入順序」）、篩選（類型、體型、CR 範圍，私人查閱可另篩棲地與寶藏）；
  *   控制項都標 data-state-transient，條件只記在這個模組（同一次開頁內記住，重新整理回到預設），不寫本機、不進存檔。
@@ -416,7 +416,7 @@
     if (!row || (row.summon && !row.user) || !globalScope.AppDialog) return Promise.resolve(false);
     // 只有從跑團選單開啟的怪物清單同時具備 browse 與 tabletop。裝有 MM 包時才開啟內建卡擲骰。
     const monsterRolls = browse && tabletop && inPlay() && !row.user && browseRows.some(item => item.mm);
-    if (inReference()) globalScope.ReferenceReader?.remember(`monster:${id}`);
+    globalScope.ReferenceReader?.remember(`monster:${id}`);
     // 私人介紹只放在查閱視窗，不寫入跑團與房規複製會讀取的怪物物件。
     const intro = browse && !row.user && !isShareMode()
       && [row.habitatNote, globalScope.privateBestiaryDescriptions?.[id]].filter(Boolean).join("\n\n");
@@ -434,7 +434,7 @@
       renderContent(body) {
         const card = el("div", "spell-version__srd-body bestiary-card");
         const source = el("p", "bestiary-card__source", row.user
-          ? (isShareMode() ? "自創生物・分享的角色帶來的作品" : "自創生物・存在這台裝置的資料庫（到選單「自創房規資料庫」編輯）")
+          ? (isShareMode() ? "自創生物・分享的角色帶來的作品" : "自創生物・存在這台裝置的資料庫（到選單的「房規」編輯）")
           : row.mm ? "MM（私人內容包）"
           : (intro ? "介紹由私人內容包提供，數值" : "") + "譯自 SRD 5.2.1（CC BY 4.0）");
         const hint = nameTokenHint(row);
@@ -1004,11 +1004,6 @@
     if (event.key === null || event.key === BOOKMARK_KEY) bookmarksChanged();
   });
 
-  document.getElementById("bestiary-viewer-btn")?.addEventListener("click", () => {
-    // 按下選單按鈕時選單已先關上，關閉視窗後焦點回到選單開關。
-    openList("browse", { trigger: document.getElementById("utility-menu-toggle") });
-  });
-
   globalScope.BestiaryViewer = Object.freeze({
     BOOKMARK_KEY,
     BOOKMARK_LIMIT,
@@ -1016,6 +1011,8 @@
     open: (options = {}) => openList("browse", options),
     openPicker: (options = {}) => openList("pick", options),
     openCard,
+    // 查閱的搜尋結果與書籤：和清單一樣，跑團中可以用怪物自己的數值擲骰。
+    openFromReference: (id, trigger) => openCard(id, { trigger, browse: true, tabletop: inPlay() }),
     createCardElement,
     decorateCard,
     readBookmarks,

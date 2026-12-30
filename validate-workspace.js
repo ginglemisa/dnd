@@ -6,7 +6,8 @@ const path = require("node:path");
 const http = require("node:http");
 const { chromium, webkit } = require("playwright");
 const { makeWorkspaceLibrary } = require("./tools/workspace-library-fixture");
-const { verifyReferenceReader } = require("./tools/regression-reference");
+const { verifyReferenceReader, verifyReferenceWindow } = require("./tools/regression-reference");
+const { clickMenuEntry } = require("./tools/regression-workspace");
 require("./tools/regression-legal-notice");
 
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
@@ -69,8 +70,7 @@ async function exportFile(page, label) {
   if (await page.locator("#workspace-home").isVisible()) {
     await page.locator("#workspace-home").getByRole("button", { name: "匯出 JSON", exact: true }).click();
   } else {
-    await page.locator("#utility-menu-toggle").click();
-    await page.locator("#export-json-btn").click();
+    await clickMenuEntry(page, "#export-json-btn");
   }
   const dialog = page.getByRole("dialog", { name: "匯出 JSON", exact: true });
   const [download] = await Promise.all([
@@ -88,8 +88,7 @@ async function importFile(page, value, { confirm = true } = {}) {
 }
 
 async function openJournal(page) {
-  if (!await page.locator("#adventure-journal-btn").isVisible()) await page.locator("#utility-menu-toggle").click();
-  await page.locator("#adventure-journal-btn").click();
+  await clickMenuEntry(page, "#adventure-journal-btn");
   const journal = page.locator("#adventure-journal");
   await journal.locator('[data-journal-action="export"]').waitFor();
   await page.waitForFunction(() => document.getElementById("adventure-journal")?.getAttribute("aria-busy") === "false");
@@ -396,10 +395,17 @@ async function verifyWorkspace(browser, url) {
       assert(Math.abs(logo.x - intro.x) <= 1 && logo.x + logo.width <= width, "the logo aligns with the roster and fits the viewport");
       assert.equal(await title.evaluate(node => getComputedStyle(node).outlineStyle), "none");
       assert.equal(await page.locator("#spell-search-fab, #equipment-search-fab").filter({ visible: true }).count(), 0);
-      const tools = page.getByRole("navigation", { name: "選角頁面工具" });
-      assert.deepEqual(await tools.locator("button, a").allTextContents(), ["匯出 JSON", "自創房規資料庫", "授權聲明"]);
+      // 可以安裝時多一個「加入主畫面」，只留名稱。窄螢幕換列，不超出清單也不蓋到角色。
+      const tools = page.getByRole("navigation", { name: "選角頁面工具" }).locator("button, a").filter({ visible: true });
+      await page.evaluate(() => { document.getElementById("pwa-menu-btn").hidden = false; });
+      assert.deepEqual(await tools.allInnerTexts(), ["匯出 JSON", "自創房規資料庫", "加入主畫面", "授權聲明"]);
+      const [frame, installable] = await Promise.all([page.locator(".workspace-home__roles").boundingBox(),
+        tools.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()))]);
+      assert(installable.every(link => link.height >= 44 && link.left >= frame.x - 1 && link.right <= frame.x + frame.width + 1 && link.bottom <= frame.y), `install link fits at ${width}px`);
+      await page.evaluate(() => { document.getElementById("pwa-menu-btn").hidden = true; });
+      assert.deepEqual(await tools.allInnerTexts(), ["匯出 JSON", "自創房規資料庫", "授權聲明"]);
       const actions = await page.locator(".workspace-home__actions").boundingBox();
-      const links = await tools.locator("button, a").evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
+      const links = await tools.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
       const roles = await page.locator(".workspace-home__roles").boundingBox();
       const guide = page.locator("#workspace-home").getByRole("button", { name: "使用說明", exact: true });
       const target = await guide.boundingBox();
@@ -824,8 +830,7 @@ async function verifyHomebrewUsageEvents(browser, url, { full, single, roleId })
     await expectEvents(["character_json_import"], "匯入角色");
     await exportFile(page, "角色備份");
     await expectEvents(["character_json_export"], "角色頁匯出角色");
-    await page.locator("#utility-menu-toggle").click();
-    await page.locator("#user-library-btn").click();
+    await clickMenuEntry(page, "#user-library-btn");
     const [picker] = await Promise.all([
       page.waitForEvent("filechooser"),
       page.getByRole("button", { name: "從檔案加入房規", exact: true }).click()
@@ -1060,8 +1065,7 @@ async function verifyJournalAssignmentAndDeletion(browser, url) {
     const staleJournal = await openJournal(stale);
     await staleJournal.locator('[data-journal-action="edit"]').click();
     await staleJournal.locator("#journal-notes").fill("另一分頁尚未保存");
-    await page.locator("#utility-menu-toggle").click();
-    await page.getByRole("button", { name: "刪除角色", exact: true }).click();
+    await clickMenuEntry(page, "#clear-storage-btn");
     const deletion = page.getByRole("alertdialog", { name: "刪除角色？", exact: true });
     await deletion.getByText(/要刪除的角色.*冒險日誌/u).waitFor();
     const [backup] = await Promise.all([page.waitForEvent("download"), deletion.getByRole("button", { name: "匯出角色備份", exact: true }).click()]);
@@ -1093,8 +1097,7 @@ async function verifyJournalAssignmentAndDeletion(browser, url) {
     await emptyJournal.locator("#journal-import-file").setInputFiles(orphanFile);
     const preview = oldPage.getByRole("dialog", { name: "如何匯入冒險日誌？", exact: true });
     await preview.waitFor();
-    await page.locator("#utility-menu-toggle").click();
-    await page.getByRole("button", { name: "刪除角色", exact: true }).click();
+    await clickMenuEntry(page, "#clear-storage-btn");
     await page.getByRole("alertdialog", { name: "刪除角色？", exact: true }).getByRole("button", { name: "刪除角色", exact: true }).click();
     await page.locator("#workspace-home .workspace-home__actions").waitFor();
     await preview.getByRole("button", { name: "加在頁末", exact: true }).click();
@@ -1274,6 +1277,7 @@ async function main() {
   try {
     if (!process.argv.includes("--capacity-only")) {
       await verifyReferenceReader(browser, url);
+      await verifyReferenceWindow(browser, url);
       if (process.argv.includes("--reference-only")) return;
       await verifyJsonImportErrors(browser, url);
       await verifyRebuiltCharacterFields(browser, url);

@@ -339,14 +339,13 @@
       field.value = "";
       void backup().importFile(file, { trigger: fileTrigger });
     });
-    byId("import-json-btn")?.addEventListener("click", event => chooseFile(event.currentTarget));
-    byId("export-json-btn")?.addEventListener("click", event => void chooseExport(event.currentTarget));
+    byId("export-json-btn")?.addEventListener("click", () => void chooseExport(byId("utility-menu-toggle")));
     byId("switch-character-btn")?.addEventListener("click", async () => {
       if (await flushPendingAutosave()) cards.navigate(null);
     });
-    byId("clear-storage-btn")?.addEventListener("click", async event => {
+    byId("clear-storage-btn")?.addEventListener("click", async () => {
       if (SHARE_MODE || !cards.getActive()) return;
-      const trigger = event.currentTarget;
+      const trigger = byId("utility-menu-toggle");
       try {
         const role = cards.getActive();
         const revision = await data.transaction(["journalMeta"], "readonly", (tx, done, abort) => {

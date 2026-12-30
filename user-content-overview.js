@@ -143,7 +143,7 @@ const createUserContentOverview = ({
     }
   }
 
-  // ── 「自創房規資料庫」總覽（選單「角色資料」區）：所有自訂內容的唯一入口 ──
+  // ── 「自創房規資料庫」總覽（選單的「房規」）：所有自訂內容的唯一入口 ──
 
   // 到上限的說明；超過新上限（以前的版本存的）時說明現有的照常使用（21.36）。
   const kindLimitNote = (kind, count) => {
@@ -491,7 +491,7 @@ const createUserContentOverview = ({
     const selecting = view.selecting;
     const selected = new Map();
     const headerNote = element("p", "user-library-backup-hint", "房規僅存於此瀏覽器。");
-    const backup = element("span", "", session.workspaceOptions ? "備份請到選角頁面按「" : "備份請到右上角選單按「");
+    const backup = element("span", "", session.workspaceOptions ? "備份請到選角頁面按「" : "備份請到選單的匯出按「");
     backup.append(element("strong", "", "匯出 JSON"), "」。");
     headerNote.appendChild(backup);
     const pendingChoice = globalScope.AppDialog.showContent({
@@ -519,7 +519,7 @@ const createUserContentOverview = ({
         const notes = element("dl", "user-library-notes");
         for (const [title, text] of [
           ["備份全部房規", session.workspaceOptions ? "到選角頁面按「匯出 JSON」，再選「自創房規資料庫」。"
-            : "到選單「角色資料」按「匯出 JSON」，備份角色和全部房規。"],
+            : "到右上角選單按「匯出」，再選「匯出 JSON」，備份角色和全部房規。"],
           ["換裝置或改用離線版", "在新裝置或離線版打開「自創房規資料庫」，按「從檔案加入房規」，選擇 JSON 備份或朋友分享的房規檔。原有房規會保留，角色卡也不會被取代。"],
           ["分享角色卡", "角色連結只附上這個角色用到的房規。"]
         ]) {
@@ -751,7 +751,7 @@ const createUserContentOverview = ({
     show();
   }
 
-  /** 選單「角色資料」區的「自創房規資料庫」：總覽 → 編輯 → 回到總覽，直到玩家關閉總覽。分享模式沒有這個入口。 */
+  /** 選單的「房規」：總覽 → 編輯 → 回到總覽，直到玩家關閉總覽。分享模式沒有這個入口。 */
   async function openLibraryOverview(trigger = document.getElementById("utility-menu-toggle"), { kind = "", onOpen } = {}) {
     if (overviewOpen || globalScope.SHARE_MODE === true) return;
     overviewOpen = true;

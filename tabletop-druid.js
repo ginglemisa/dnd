@@ -156,7 +156,7 @@
   }
 
   function diceOffNote() {
-    return el("p", "擲骰功能未開啟，按鈕無法點擊；可在右上選單開啟「擲骰功能」。", "druid-dice-note");
+    return el("p", "擲骰功能未開啟，按鈕無法點擊；可在右上選單按「擲骰」開啟。", "druid-dice-note");
   }
 
   // ---- 資源頁 ----

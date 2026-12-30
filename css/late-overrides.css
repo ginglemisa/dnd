@@ -32,8 +32,6 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] #tab-basic .hp-card input[
 
 html[data-theme="dark"] .tab-button.active,
 html[data-theme="dark"] .tabs-shell .tab-button.active:hover,
-html[data-theme="dark"] .utility-menu__button--primary,
-html[data-theme="dark"] .utility-menu__button--primary:hover,
 html[data-theme="dark"] #legal-onboarding-btn {
   border-color: var(--accent-strong);
   background: var(--accent-gradient);
@@ -139,7 +137,6 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .mini-stat-label--fe
   color: var(--accent-strong);
 }
 
-html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .utility-menu__button--primary:not(:disabled),
 html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .pdf-export-flow-modal__button--primary:not(:disabled),
 html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .money-type-toggle button.is-active,
 html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .money-submit-btn:not(:disabled),
@@ -153,7 +150,6 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] #legal-onboarding-bt
 }
 
 @media (hover: hover) and (pointer: fine) {
-  html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .utility-menu__button--primary:not(:disabled):hover,
   html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .app-dialog__button--primary:not(:disabled):hover,
   html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .tabletop-primary-button:not(:disabled):hover,
   html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .tabletop-condition-modal__apply:not(:disabled):hover,

@@ -1,4 +1,4 @@
-/** 免創角的角色選項。索引只取已掛載的目錄，閱讀時沿用角色能力的文字版與專長說明。 */
+/** 資料查閱的角色選項。索引只取已掛載的目錄，閱讀時沿用角色能力的文字版與專長說明，不改動角色。 */
 (function attachReferenceCharacters(globalScope) {
   "use strict";
 
@@ -16,25 +16,28 @@
     };
   }
 
-  // 選角頁不綁角色卡的準備法術事件。閱讀連結只開啟唯讀法術書。
+  // 查閱時的法術連結只開唯讀的法術書。角色卡平常會詢問要不要準備，所以在捕捉階段先攔下。
   function openSpell(event) {
+    if (!globalScope.isWorkspaceHomeRequest && !globalScope.isBrowsingCharacterRules()) return;
     if (event.type === "keydown" && !["Enter", " "].includes(event.key)) return;
     const target = event.target.closest(".spell-highlight-action[data-spell-id]");
     if (!target) return;
     event.preventDefault();
+    event.stopPropagation();
     globalScope.RuleReferences.open("spell", target.dataset.spellId, target);
   }
 
   function openFeatures(tab, trigger, options) {
-    if (!globalScope.isWorkspaceHomeRequest) return false;
     const content = document.getElementById("character-features");
-    content.addEventListener("click", openSpell);
-    content.addEventListener("keydown", openSpell);
-    // 其他頁籤也可立即查閱。起始項目取自目錄，完全不經過角色表單。
+    content.addEventListener("click", openSpell, true);
+    content.addEventListener("keydown", openSpell, true);
+    // 其他頁籤也可立即查閱。角色卡裡先看角色自己的，選角頁取自目錄，完全不經過角色表單。
+    const own = id => globalScope.isWorkspaceHomeRequest ? "" : document.getElementById(id)?.value;
     if (!openCharacterFeatures(tab, trigger, {
-      classId: globalScope.getCharacterClassCatalog()[0]?.id,
-      race: Object.keys(globalScope.getAllRaceRules())[0],
-      background: Object.keys(globalScope.getAllBackgroundRules())[0],
+      classId: own("class") || globalScope.getCharacterClassCatalog()[0]?.id,
+      race: own("race") || Object.keys(globalScope.getAllRaceRules())[0],
+      background: own("background") || Object.keys(globalScope.getAllBackgroundRules())[0],
+      browseOnly: true,
       ...options
     })) return false;
     if (options.subclassId && !options.featureId) setCharacterFeatureSubclassFilter(true);
@@ -96,20 +99,24 @@
         if (!["metamagic", "invocations"].includes(appendix.kind)) continue;
         appendix.parts.forEach((part, partIndex) => {
           const body = plain(part.html);
-          rows.push(entry(part.source || rules.source, {
+          const row = entry(part.source || rules.source, {
             id: `class-appendix:${classId}:${appendix.kind}:${part.id || part.name}`, group: "class", searchOnly: true,
             name: part.name, en: part.nameEn || "",
             meta: join([rules.name, appendix.name, part.prerequisite || part.detail]),
             summary: body, keywords: [en, part.id?.replace(/-/g, " "), body].join("\n"),
-            open: trigger => openFeatures(appendix.kind, trigger, { classId, partIndex })
-          }));
+            // 角色卡的超魔、魔祈頁籤是角色自己的勾選清單，查閱時改用單篇說明。
+            render(content) { content.append(toClassViewText(part.html)); },
+            open: trigger => globalScope.isWorkspaceHomeRequest
+              ? openFeatures(appendix.kind, trigger, { classId, partIndex })
+              : globalScope.ReferenceReader.openArticle(row, trigger)
+          });
+          rows.push(row);
         });
       }
     }
   }
 
   function list() {
-    if (!globalScope.isWorkspaceHomeRequest) return [];
     const rows = [];
     const featNames = new Map(globalScope.ReferenceBook?.find(row => row.key === "feats:feat-descriptions")?.sections);
     const template = document.createElement("template");

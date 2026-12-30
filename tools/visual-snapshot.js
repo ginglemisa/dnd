@@ -254,6 +254,14 @@ screen("share-tabletop", "page", "share:cleric", (page, h) => tabletop(page, h, 
 screen("legal", "dialog", "blank", async () => {}, { keepLegal: true });
 screen("legal-about", "dialog", "cleric", async page => { await page.evaluate(() => { location.hash = "legal-about-modal"; }); await page.locator(".legal-about-body, .app-dialog").last().waitFor(); await page.waitForTimeout(300); });
 screen("utility-menu", "dialog", "cleric", async page => { await page.locator("#utility-menu-toggle").click(); });
+// 選單項目直接觸發，不管放在哪一頁。比對改成骰面以前的版本時，沒有的畫面停在角色卡。
+const triggerById = id => async page => {
+  await page.evaluate(id => document.getElementById(id)?.click(), id);
+  await page.waitForTimeout(400);
+};
+screen("menu-settings", "dialog", "cleric", triggerById("menu-settings-btn"));
+screen("menu-export", "dialog", "cleric", triggerById("menu-export-btn"));
+screen("reference-window", "dialog", "cleric", triggerById("reference-reader-btn"));
 // 導覽會攔截點擊（無法用主題開關切換外觀），位置也是 JS 量出來的：每種外觀各自載入，拍攝前觸發 resize 讓它重新定位。
 // 導覽說明框的文字點陣化偶爾不同（樣式與位置相同），所以導覽畫面的 PNG 只供參考（pngAdvisory），樣式與位置照常比對。
 // 導覽用 JS 動畫捲動、計時器定位：反覆觸發 resize，直到聚焦框、說明框與捲動位置連續三次相同（最多約 6 秒）。
@@ -276,15 +284,8 @@ const relayout = async page => {
 const tourStep = step => page => page.waitForFunction(text => document.getElementById("tour-step-progress")?.textContent.startsWith(text), `${step}/`);
 const TOUR = { perAppearance: true, beforeCapture: relayout, pngAdvisory: true };
 async function openSheetTour(page) {
-  await page.locator("#utility-menu-toggle").click();
-  const guide = page.locator("#usage-guide-btn");
-  if (await guide.count()) {
-    await guide.click();
-    await page.getByRole("button", { name: "認識角色卡", exact: true }).click();
-  } else {
-    // 與整併教學入口前的基準版本比對。
-    await page.locator("#restart-onboarding-btn").click();
-  }
+  await triggerById("usage-guide-btn")(page);
+  await page.getByRole("button", { name: "認識角色卡", exact: true }).click();
   await tourStep(1)(page);
 }
 screen("onboarding", "dialog", "cleric", openSheetTour, TOUR);
@@ -299,7 +300,7 @@ screen("onboarding-step2", "dialog", "cleric", async page => {
 // 「初次遊玩」按鈕和自己點開的工具選單會互相搶時間（第一步的文字會不同）：直接呼叫導覽的 API，選單保持關閉。
 screen("tabletop-tour", "dialog", "cleric", async page => { await page.evaluate(() => { void onboardingTour.startTabletop(); }); await tourStep(1)(page); }, TOUR);
 // 快速創角各步驟
-screen("qb-background", "dialog", "blank", async page => { await page.evaluate(() => document.getElementById("legal-close-btn")?.click()); await page.locator("#utility-menu-toggle").click(); await page.locator("#help-quick-build-btn").click(); await page.locator("#quick-build-wizard.open").waitFor(); });
+screen("qb-background", "dialog", "blank", async page => { await page.evaluate(() => document.getElementById("legal-close-btn")?.click()); await triggerById("help-quick-build-btn")(page); await page.locator("#quick-build-wizard.open").waitFor(); });
 screen("qb-race", "dialog", "blank", quickBuildStep("race", { background: "soldier" }));
 screen("qb-class", "dialog", "blank", quickBuildStep("class", { background: "soldier", race: "dwarf" }));
 screen("qb-class-cleric", "dialog", "blank", quickBuildStep("class", { background: "acolyte", race: "human", class: "cleric" }));
@@ -359,11 +360,9 @@ screen("druid-known", "dialog", "druid", async (page, h) => {
 });
 screen("druid-beast-card", "dialog", "druid", async (page, h) => { await wildShape(page, h); await page.locator("#tabletop-druid-overview").getByRole("button", { name: "野獸資料", exact: true }).click(); await lastDialog(page).locator(".beast-card").waitFor(); });
 // 其他視窗
-screen("journal", "dialog", "cleric", async page => { await page.locator("#utility-menu-toggle").click(); await page.locator("#adventure-journal-btn").click(); await page.waitForTimeout(500); });
+screen("journal", "dialog", "cleric", triggerById("adventure-journal-btn"));
 screen("dice", "dialog", "cleric", async page => {
-  await page.locator("#utility-menu-toggle").click();
-  await page.locator("#dice-system-toggle").check();
-  await page.locator("#utility-menu-toggle").click();
+  await page.evaluate(() => DiceRoller.setEnabled(true, { announce: false }));
   await page.locator("#dice-roller-fab").click();
   await page.locator('.dice-roller-die[data-die="20"]').click();
   await page.locator("#dice-roller-roll").click();
@@ -391,13 +390,16 @@ for (const [id, kind] of [["short-rest", "shortRest"], ["long-rest", "longRest"]
 }
 screen("share-dialog", "dialog", "cleric", async page => { await page.evaluate(() => { void window.copyShareUrl(); }); await page.locator('.app-dialog[data-variant="share-character"]').waitFor(); });
 screen("money-log", "dialog", "cleric", async page => { await showSheetTab(page, "equipment"); await page.locator("#money-log-toggle").click(); await page.waitForTimeout(300); });
-screen("ability-choice", "dialog", "cleric", async page => { await page.locator("#utility-menu-toggle").click(); await page.locator("#set-default-abilities").click(); await page.locator("#ability-choice-modal").waitFor({ state: "visible" }); });
-screen("point-buy", "dialog", "cleric", async page => { await page.locator("#utility-menu-toggle").click(); await page.locator("#set-default-abilities").click(); await page.locator("#ability-choice-point-buy").click(); await page.locator("#point-buy-modal").waitFor({ state: "visible" }); });
-screen("deity", "dialog", "cleric", async page => { await page.locator("#utility-menu-toggle").click(); await page.locator("#reference-deities-btn").click(); await page.waitForTimeout(400); });
-screen("qr", "dialog", "cleric", async page => { await page.locator("#utility-menu-toggle").click(); await page.locator("#open-qr-btn").click(); await page.waitForTimeout(400); });
+screen("ability-choice", "dialog", "cleric", async page => { await triggerById("set-default-abilities")(page); await page.locator("#ability-choice-modal").waitFor({ state: "visible" }); });
+screen("point-buy", "dialog", "cleric", async page => { await triggerById("set-default-abilities")(page); await page.locator("#ability-choice-point-buy").click(); await page.locator("#point-buy-modal").waitFor({ state: "visible" }); });
+screen("deity", "dialog", "cleric", async page => {
+  await page.evaluate(() => { if (window.DeityInfo) void DeityInfo.open(); else document.getElementById("reference-deities-btn").click(); });
+  await page.waitForTimeout(400);
+});
+screen("qr", "dialog", "cleric", triggerById("open-qr-btn"));
 screen("condition", "dialog", "cleric", async (page, h) => { await tabletop(page, h, "overview"); await page.locator("#tabletop-condition-manage").click(); await page.locator("#tabletop-condition-modal").waitFor({ state: "visible" }); });
 screen("tt-avatar", "dialog", "cleric", async (page, h) => { await tabletop(page, h, "overview"); await page.locator("#tabletop-avatar-file").setInputFiles(path.join(REPO, "og-image.jpg")); await page.locator("#tabletop-avatar-modal").waitFor({ state: "visible" }); });
-// 自創法術的編輯視窗（入口在選單「自創房規資料庫」；直接開，基準與目前版本都有 openEditor）。
+// 自創法術的編輯視窗（入口在選單的「房規」；直接開，基準與目前版本都有 openEditor）。
 screen("tt-custom-spell", "dialog", "cleric", async (page, h) => { await tabletop(page, h, "spells"); await page.evaluate(() => { void window.TabletopCustomSpells.openEditor(null); }); await lastDialog(page).waitFor(); });
 screen("tt-action-manage", "dialog", "cleric", async (page, h) => { await tabletop(page, h, "actions"); await page.locator("#tabletop-action-manage").click(); await lastDialog(page).waitFor(); });
 
@@ -756,13 +758,11 @@ const captureName = (appearance, viewport) => `${appearance.id}-${viewport.width
 // 用網站自己的主題開關（change／click 事件）切換外觀，不直接改屬性。
 function switchAppearance({ theme, mode }) {
   const root = document.documentElement;
-  // C3 起主題是開關「切換主題」（#classic-theme-toggle，勾著是經典）；比對舊版（基準）時還是單選鈕 #theme-toggle（勾著是暖紙）。
-  const classicToggle = document.getElementById("classic-theme-toggle");
-  const legacyToggle = document.getElementById("theme-toggle");
-  if ((root.dataset.uiTheme === "warm") !== (theme === "warm") && (classicToggle || legacyToggle)) {
-    const toggle = classicToggle || legacyToggle;
-    toggle.checked = classicToggle ? theme !== "warm" : theme === "warm";
-    toggle.dispatchEvent(new Event("change", { bubbles: true }));
+  // 主題在設定裡圈選。比對改成骰面選單以前的版本時是開關 #classic-theme-toggle（勾著是經典）。
+  if ((root.dataset.uiTheme === "warm") !== (theme === "warm")) {
+    const input = document.querySelector(`input[name="ui-theme"][value="${theme}"]`) || document.getElementById("classic-theme-toggle");
+    input.checked = input.type === "radio" || theme !== "warm";
+    input.dispatchEvent(new Event("change", { bubbles: true }));
   }
   if ((root.dataset.theme === "dark") !== (mode === "dark")) document.getElementById("color-mode-toggle")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   return `${root.dataset.uiTheme === "warm" ? "warm" : "classic"}-${root.dataset.theme === "dark" ? "dark" : "light"}`;

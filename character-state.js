@@ -77,7 +77,8 @@ function getDynamicAreaConfigs() {
 function collectStateObject(options = {}) {
   flushCharacterUpdates();
   captureBardMagicalDiscoverySelectionFromControls();
-  const data = CharacterFields.collect(options);
+  // 自動計算開關決定其他數字能不能手填，一律寫在最前面。舊版網站照欄位順序還原，排在後面時手填的數字會先被計算結果蓋掉。
+  const data = { "auto-calculate-key-stats-toggle": isAutomaticKeyStatsEnabled(), ...CharacterFields.collect(options) };
   const bankedSlots = window.getCharacterCustomClassStatus?.().hasCustom ? collectSpellSlotBanks() : null;
   if (bankedSlots) {
     data[SPELL_SLOT_BANKS_STATE_KEY] = true;

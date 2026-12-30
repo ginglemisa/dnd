@@ -154,7 +154,7 @@ function confirmUserLibraryReplacement({ removed, changed }) {
           "檔案裡也有，但內容和這台裝置上的不一樣（例如備份之後又改過），匯入後會變回檔案裡的內容：", true));
       }
       const backup = element("div", "user-library-backup");
-      backup.appendChild(element("p", "", "想留著這些作品，請先匯出一份目前的備份；之後可以用選單「自創房規資料庫」的「從檔案加入房規」把作品加回來。"));
+      backup.appendChild(element("p", "", "想留著這些作品，請先匯出一份目前的備份；之後可以到選單的「房規」，用「從檔案加入房規」把作品加回來。"));
       const row = element("div", "user-library-backup__row");
       const exportButton = element("button", "app-dialog__button app-dialog__button--secondary", "先匯出目前的備份");
       exportButton.type = "button";
@@ -235,7 +235,7 @@ async function importStateFromJsonFile(file) {
         const label = window.UserContent.kindLabel(check.kind).replace(/^自創/u, "");
         await window.AppDialog.showMessage({
           title: "JSON 匯入失敗",
-          message: `這個檔案的自創${label}加上這台裝置上的，會有 ${check.limit + check.over} 個，超過上限。\n\n請先到選單「自創房規資料庫」刪除 ${check.over} 個不需要的自創${label}，再匯入一次。原角色尚未清除。`,
+          message: `這個檔案的自創${label}加上這台裝置上的，會有 ${check.limit + check.over} 個，超過上限。\n\n請先到選單的「房規」刪除 ${check.over} 個不需要的自創${label}，再匯入一次。原角色尚未清除。`,
           confirmLabel: "關閉"
         });
         return;

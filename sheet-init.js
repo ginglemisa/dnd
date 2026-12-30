@@ -199,7 +199,7 @@ window.addEventListener("DOMContentLoaded", async function() {
   exitShareLink.href = exitShareUrl.href;
   exitShareLink.hidden = false;
   exitShareLink.addEventListener("click", exitShareMode);
-  document.querySelectorAll('.share-url-btn, #import-json-btn, #import-json-file, #set-default-abilities').forEach(control => {
+  document.querySelectorAll('.share-url-btn, #import-json-file, #set-default-abilities').forEach(control => {
     control.disabled = true;
     control.title = "分享模式不提供此功能";
   });
@@ -304,7 +304,7 @@ window.addEventListener("DOMContentLoaded", async function() {
       try {
         const state = collectStateObject({ includeDerivedSpellRows: true });
         const reminders = buildPdfPrecheckMessages();
-        const exportOptions = await showPdfExportModal(state, reminders, exportPdfBtn);
+        const exportOptions = await showPdfExportModal(state, reminders, document.getElementById("utility-menu-toggle"));
         if (!exportOptions) return;
       } catch (error) {
         console.warn("PDF 匯出失敗：", error);
@@ -314,7 +314,7 @@ window.addEventListener("DOMContentLoaded", async function() {
     });
   }
 
-  // 「自創房規資料庫」總覽（選單「角色資料」區）與它的「從 JSON 檔加入」選檔；分享模式沒有入口。
+  // 「自創房規資料庫」總覽（選單的「房規」）與它的「從 JSON 檔加入」選檔；分享模式沒有入口。
   const userLibraryBtn = document.getElementById("user-library-btn");
   if (userLibraryBtn) {
     userLibraryBtn.addEventListener("click", () => {

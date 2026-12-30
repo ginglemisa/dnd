@@ -434,7 +434,7 @@ const createUserCharacterCatalogs = ({
   }
 
   const MISSING_BACKGROUND_TEXT = "這台裝置的資料庫裡找不到這個角色選的自創背景。角色卡會保留這個選擇，但在找回之前不會生效（計算時當作沒有背景）。";
-  const BACKGROUND_EDIT_HINT = "要修改這個背景：選單「角色資料」→「自創房規資料庫」。";
+  const BACKGROUND_EDIT_HINT = "要修改這個背景，請到選單的「房規」。";
   const appendLines = (parent, text) => String(text).split("\n").forEach((line, index) => {
     if (index) parent.appendChild(document.createElement("br"));
     parent.appendChild(document.createTextNode(line));

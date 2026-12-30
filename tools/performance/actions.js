@@ -61,12 +61,10 @@ async function runActions({ page, measure }) {
     if (!spells?.getClientRects().length || spells.options.length <= 1) throw new Error("查閱法術清單未載入");
   }));
 
-  await page.evaluate(async () => {
+  await page.evaluate(() => {
     document.getElementById("spell-browse-name").closest(".app-dialog").querySelector(".app-dialog__close").click();
     document.getElementById("basic-tab-button").click();
     document.getElementById("utility-menu-toggle").click();
-    // 工具選單會背景預載 PDF 引擎，避免這次性的工作落入跑團模式計時。
-    await ensurePdfExportReady();
   });
   await measure("tabletop", () => enterTabletop(page));
   await measure("damage", () => changeHp(page, "damage"));

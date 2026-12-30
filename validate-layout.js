@@ -26,7 +26,7 @@ const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
-const { gotoWorkspaceSheet, clickTabletopUndo } = require("./tools/regression-workspace");
+const { gotoWorkspaceSheet, clickTabletopUndo, openMenu, closeMenu, clickMenuEntry, openSettings, openReference } = require("./tools/regression-workspace");
 
 const REPORT_ONLY = process.argv.includes("--report");
 const WIDTHS = [375, 1280];
@@ -392,8 +392,10 @@ function sheetScreens({ extreme }) {
     { name: "跑團：角色資源", open: resources("character"), root: "#tabletop-panel-resources" },
     { name: "跑團：休息", open: resources("rest"), root: "#tabletop-panel-resources" },
     { name: "跑團：攜帶物品", open: resources("inventory"), root: "#tabletop-panel-resources" },
-    { name: "選單", open: async page => { await tab("basic")(page); await page.locator("#utility-menu-toggle").click(); await page.locator("#utility-menu").waitFor(); }, root: "#utility-menu",
-      after: async page => { if (await page.locator("#utility-menu").isVisible()) await page.locator("#utility-menu-toggle").click(); } },
+    { name: "選單", open: async page => { await tab("basic")(page); await openMenu(page); }, root: "#utility-menu", after: closeMenu, contrast: true },
+    { name: "選單：設定", open: openSettings, root: lastDialog, contrast: true },
+    { name: "選單：匯出與分享", open: async page => { await clickMenuEntry(page, "#menu-export-btn"); await page.locator('.app-dialog[data-variant="menu-export"]').waitFor(); }, root: lastDialog, contrast: true },
+    { name: "資料查閱視窗", open: page => openReference(page), root: lastDialog },
     { name: "自創房規資料庫總覽", open: async page => { await page.evaluate(() => { void window.UserContent.openLibraryOverview(); }); await page.locator(".app-dialog").last().waitFor(); }, root: lastDialog },
     { name: "自訂子職編輯視窗", open: async page => { await page.evaluate(() => { void window.UserContent.openSubclassEditor(window.UserContent.getState()?.subclasses?.[0]?.id || null); }); await page.locator(".app-dialog").last().waitFor(); }, root: lastDialog }
   ];
@@ -580,10 +582,10 @@ async function verifyTabletopVitals(page) {
   await settle(page);
   assert.ok((await damage.boundingBox()).width >= 44, "小手機展開角色圖片仍保留操作寬度");
   await portrait.click();
-  await page.locator("#utility-menu-toggle").click();
+  await openMenu(page);
+  await page.keyboard.press("Escape");
   await page.locator("#tabletop-tab-skills").click();
   await settle(page);
-  assert.equal(await page.locator("#utility-menu-toggle").getAttribute("aria-expanded"), "false");
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await settle(page);
   const tabs = await primary.boundingBox();

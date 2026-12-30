@@ -2241,10 +2241,9 @@ async function verifyWorkspaceEditors() {
     await button("移除作品", await requestRemoval()).click();
     await peer.waitForFunction(() => UserContent.getFeats().length === 0);
     assert.equal(await peer.evaluate(async () => (await WorkspaceCharacters.list())[0].state["feat-choice-fighter-level-4"]), storedFeat.id);
-    const { gotoWorkspaceSheet } = require("./tools/regression-workspace");
+    const { gotoWorkspaceSheet, clickMenuEntry } = require("./tools/regression-workspace");
     await gotoWorkspaceSheet(page, url);
-    await page.locator("#utility-menu-toggle").click();
-    await button("自創房規資料庫").click();
+    await clickMenuEntry(page, "#user-library-btn");
     await page.getByLabel("房規類型", { exact: true }).selectOption("items");
     await button("＋新增自創物品").click();
     await button("武器").click();
@@ -2258,8 +2257,7 @@ async function verifyWorkspaceEditors() {
     await button("加入").click();
     await page.waitForFunction(() => document.activeElement?.id === "mainHand");
     await page.locator("#mainHand").selectOption("巡橋短刃(自訂)");
-    await page.locator("#utility-menu-toggle").click();
-    await button("自創房規資料庫").click();
+    await clickMenuEntry(page, "#user-library-btn");
     await page.getByRole("searchbox", { name: "搜尋房規" }).fill("巡橋");
     await page.getByText(/目前角色：物品欄 1 件.*裝備於主手/).waitFor();
     await button("編輯巡橋短刃").click();

@@ -1,7 +1,7 @@
 "use strict";
 
-// 工具選單「冒險者聯盟規則」：簡短說明與正式站的文件連結（離線版也連正式站）。
-(function setupAdventurersLeagueRules() {
+// 資料查閱的「聯盟規則」：簡短說明與正式站的文件連結（離線版也連正式站）。
+(function attachAdventurersLeagueRules() {
   const AL_RULES_LINKS = [
     { label: "官方英文指南與資源", href: "https://www.dndbeyond.com/forums/dungeons-dragons-discussion/d-d-organized-play/192532-d-d-adventurers-league-resources-links-updated-08", fullWidth: true }
   ];
@@ -91,6 +91,8 @@
       title: "冒險者聯盟規則",
       variant: "al-rules",
       trigger,
+      allowNested: true,
+      stackOnTrigger: true,
       showActions: false,
       renderContent(body) {
         dialogBody = body;
@@ -101,8 +103,5 @@
     dialogBody?.closest(".app-dialog")?.querySelector(".app-dialog__close")?.focus();
   }
 
-  // 按下選單按鈕時選單已先關上，關閉視窗後焦點回到選單開關。
-  document.getElementById("al-rules-btn")?.addEventListener("click", () => {
-    openRules(document.getElementById("utility-menu-toggle"));
-  });
+  window.AdventurersLeagueRules = Object.freeze({ open: openRules });
 })();

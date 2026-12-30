@@ -208,39 +208,9 @@ button.tab-lock-bar__button--danger {
   }
 }
 
-/* 分享模式少掉的選單項目直接隱藏（不只停用），其餘按鈕依序補進兩欄網格，畫面順序與鍵盤焦點順序一致。 */
-html.is-share-mode :is(#help-quick-build-btn, #set-default-abilities, #clear-storage-btn, #user-library-btn, #import-json-btn, .share-url-btn, .utility-menu__setting--auto-calc, .utility-menu__setting--multiclass),
-html.is-share-mode .utility-menu__system:not(:has(#pwa-menu-btn:not([hidden]))) {
+/* 分享模式少掉的功能直接隱藏（不只停用）。選單裡會露出底下的空白骰面。 */
+html.is-share-mode :is(#help-quick-build-btn, #set-default-abilities, #clear-storage-btn, #user-library-btn, .share-url-btn, .tavern-menu__character) {
   display: none;
-}
-
-html.is-share-mode :is(#tabletop-mode-toggle, #switch-character-btn, #pwa-menu-btn) {
-  grid-column: 1 / -1;
-}
-
-html.is-share-mode #tabletop-mode-toggle {
-  background: var(--accent-gradient);
-  color: var(--on-accent);
-  border-color: var(--accent-strong);
-}
-
-html.is-share-mode #tabletop-mode-toggle:hover {
-  background: var(--action-hover, var(--accent-strong));
-}
-
-@media (min-width: 320px) and (max-width: 359.98px) {
-  html.is-share-mode .utility-menu__settings-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 0.75rem;
-  }
-
-  html.is-share-mode .utility-menu__settings-row::before {
-    content: "";
-  }
-
-  html.is-share-mode .utility-menu__setting {
-    gap: 0.25rem;
-  }
 }
 
 /* 分享模式鎖定的角色能力：沒有對應操作的按鈕與提示直接不顯示。缺項提示也不顯示，因為看的人無法補填。 */
@@ -330,12 +300,6 @@ button.share-ac-warning__hide:is(:hover, :focus-visible) {
 
 .spell-prepared-share-rule {
   margin: 0 0 0.5rem;
-}
-
-.utility-menu__button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-  box-shadow: none;
 }
 
 .feature-choice-disclosure {
@@ -706,27 +670,58 @@ html[data-theme="dark"] .feat-icon-btn--add {
 }
 
 /* ===== Floating UI ===== */
-/* 兩種模式共用頁面右下角。頁尾依啟用的按鈕留白，離線版沒有 footer 也適用。 */
+/* 擲骰與捲動按鈕各自在設定選左邊、右邊或不要，狀態寫在 html 的 data-dice-side 與 data-scroll-side。
+   同一邊時捲動按鈕疊在骰子上方，不同邊時都貼齊底部。頁尾依較高的一側留白，離線版沒有 footer 也適用。 */
 body {
+  --page-button-left: max(0.95rem, env(safe-area-inset-left, 0px));
   --page-button-right: max(0.95rem, env(safe-area-inset-right, 0px));
   --page-button-bottom: calc(0.55rem + env(safe-area-inset-bottom, 0px));
-  --dice-button-size: 3rem;
+  --dice-button-size: 3.25rem;
+  --dice-button-room: calc(var(--dice-button-size) + 0.75rem);
   --scroll-button-size: 2.5rem;
-  --scroll-button-right: max(var(--page-button-right), calc((100vw - var(--app-max-width)) / 2 + 0.95rem));
+  --scroll-button-room: calc(2 * var(--scroll-button-size) + 0.5rem);
   --scroll-button-bottom: var(--page-button-bottom);
-  --page-button-clearance: var(--scroll-button-bottom);
+  --content-edge: calc((100vw - var(--app-max-width)) / 2 + 0.95rem);
+  --page-button-clearance: var(--page-button-bottom);
 }
 
-body:where(:has(> #dice-roller-fab:not(.is-hidden))) {
-  --scroll-button-right: calc(var(--page-button-right) + (var(--dice-button-size) - var(--scroll-button-size)) / 2);
-  --scroll-button-bottom: calc(var(--page-button-bottom) + var(--dice-button-size) + 0.75rem);
-  --share-exit-right: calc(var(--page-button-right) + var(--dice-button-size) + 0.5rem);
-  padding-bottom: var(--scroll-button-bottom);
+:where(html[data-dice-side]) body {
+  --page-button-clearance: calc(var(--page-button-bottom) + var(--dice-button-room));
 }
 
-body:where(:has(#scroll-buttons-toggle:checked)) {
-  --page-button-clearance: calc(var(--scroll-button-bottom) + 2 * var(--scroll-button-size) + 0.5rem);
+:where(html[data-scroll-side]) body {
+  --scroll-button-inset: max(var(--page-button-right), var(--content-edge));
+  --page-button-clearance: calc(var(--page-button-bottom) + var(--scroll-button-room));
+}
+
+:where(html[data-scroll-side="left"]) body {
+  --scroll-button-inset: max(var(--page-button-left), var(--content-edge));
+}
+
+:where(html[data-dice-side][data-scroll-side]) body {
+  --page-button-clearance: calc(var(--page-button-bottom) + max(var(--dice-button-room), var(--scroll-button-room)));
+}
+
+:where(html[data-dice-side="left"][data-scroll-side="left"], html[data-dice-side="right"][data-scroll-side="right"]) body {
+  --scroll-button-inset: calc(var(--page-button-right) + (var(--dice-button-size) - var(--scroll-button-size)) / 2);
+  --scroll-button-bottom: calc(var(--page-button-bottom) + var(--dice-button-room));
+  --page-button-clearance: calc(var(--scroll-button-bottom) + var(--scroll-button-room));
+}
+
+:where(html[data-dice-side="left"][data-scroll-side="left"]) body {
+  --scroll-button-inset: calc(var(--page-button-left) + (var(--dice-button-size) - var(--scroll-button-size)) / 2);
+}
+
+:where(html:is([data-dice-side], [data-scroll-side])) body {
   padding-bottom: var(--page-button-clearance);
+}
+
+:where(html[data-scroll-side="right"]) body {
+  --share-exit-right: calc(var(--page-button-right) + var(--scroll-button-size) + 0.25rem);
+}
+
+:where(html[data-dice-side="right"]) body {
+  --share-exit-right: calc(var(--page-button-right) + var(--dice-button-size) + 0.5rem);
 }
 
 #exit-share-mode:not([hidden]) {
@@ -750,7 +745,7 @@ body:where(:has(#scroll-buttons-toggle:checked)) {
 #scrollToTopBtn,
 #scrollToBottomBtn {
   position: fixed;
-  right: var(--scroll-button-right);
+  right: var(--scroll-button-inset);
   width: var(--scroll-button-size);
   height: var(--scroll-button-size);
   min-width: var(--scroll-button-size);
@@ -768,6 +763,11 @@ body:where(:has(#scroll-buttons-toggle:checked)) {
   box-shadow: none;
   opacity: 1;
   transition: none;
+}
+
+html[data-scroll-side="left"] :is(#scrollToTopBtn, #scrollToBottomBtn) {
+  right: auto;
+  left: var(--scroll-button-inset);
 }
 
 #scrollToTopBtn {

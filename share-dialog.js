@@ -3,7 +3,7 @@
 // The tabletop tour only needs a character to show, so only a failed share closes it too.
 function closeShareModeGuideEntries({ includeTabletopTour = false } = {}) {
   const guide = document.getElementById("usage-guide-btn");
-  guide.textContent = "初次遊玩";
+  guide.setAttribute("aria-label", "使用說明：初次遊玩");
   guide.removeAttribute("aria-haspopup");
   ["help-quick-build-btn", "legal-onboarding-btn", ...(includeTabletopTour ? ["usage-guide-btn"] : [])].forEach(id => {
     const control = document.getElementById(id);

@@ -7,11 +7,11 @@ const path = require("node:path");
 const http = require("node:http");
 const { chromium, devices, webkit } = require("playwright");
 require("./tools/regression-legal-notice");
-const { reloadAsOwner } = require("./tools/regression-workspace");
+const { reloadAsOwner, openMenu, closeMenu, clickMenuEntry, openSettings } = require("./tools/regression-workspace");
 const { seedQuickBuild, importQuickBuild } = require("./tools/regression-quick-build");
 
 const TABLETOP_COPY = [
-  ["從這裡進入跑團模式", "角色準備好了，就可以開始冒險！\n\n打開右上角選單，找到「跑團模式」。這裡會集中顯示遊玩時常用的數值、動作與資源。\n\n按「下一步」，一起看看遊戲如何進行。", ["右上角選單", "跑團模式", "下一步"]],
+  ["從這裡進入跑團模式", "角色準備好了，就可以開始冒險！\n\n打開右上角選單，骰子正中央就是「跑團模式」。這裡會集中顯示遊玩時常用的數值、動作與資源。\n\n按「下一步」，一起看看遊戲如何進行。", ["右上角選單", "跑團模式", "下一步"]],
   ["描述你的行動", "DM 會描述目前的情況，你只需要告訴 DM，你的角色打算採取什麼行動。\n\n例如：「我靠近木門，聽聽裡面有沒有聲音。」", []],
   ["需要判定時，再進行擲骰", "當 DM 要求進行檢定時，找到對應的數字加值，擲出 D20，再將兩者相加。\n\n如果手邊沒有骰子，可以從右上角選單開啟擲骰功能。", ["開啟擲骰功能"]],
   ["戰鬥開始時，決定行動順序", "當 DM 說請擲先攻時，擲出 D20 + 先攻加值，決定角色在戰鬥中的行動順序。\n\n你也可以開啟擲骰功能，點擊角色卡上的先攻數值進行擲骰。\n\n角色的速度代表一個回合中可以移動的距離。\n\n使用格線地圖時，通常 5 呎 = 1 格。", ["請擲先攻", "開啟擲骰功能", "速度", "5 呎 = 1 格"]],
@@ -23,11 +23,10 @@ const TABLETOP_COPY = [
 
 const SHEET_COPY = [
   ["⚔️ 建立你的角色", "你的角色由三個選擇組成\n職業：你在冒險中的打法，例如揮劍、施法或潛行。\n背景：你冒險前的人生，會帶來一些技能和屬性加分。\n種族：你天生的血統，帶來特殊能力，例如能在黑暗中視物。\n\n選好後，移動速度、ＨＰ等數值會自動填好，不用自己計算。", 1, ["職業", "背景", "種族"]],
-  ["🎲 決定角色屬性", "六項屬性代表角色的基本能力，並會影響攻擊、技能與各種檢定。\n\n你可以直接輸入屬性數值，也可以從右上角選單開啟決定屬性功能。", 2, ["六項屬性", "決定屬性"]],
-  ["🎲 選擇屬性產生方式", "接下來，選擇角色的屬性產生方式。\n\n點擊決定屬性開始設定。", 2, ["決定屬性"]],
-  ["🎲 選擇購點或擲骰", "27 點購點讓你自行分配屬性，角色能力較為穩定。\n\n屬性擲骰則具有較高的隨機性，通常在 DM 同意使用時採用。\n\n選擇適合目前遊戲的方式後，即可開始配置屬性。", 3, ["27 點購點", "屬性擲骰", "DM 同意"]],
-  ["🎲 配置基礎屬性", "你有 27 點可以分配。每項屬性從 8 開始，最高到 15。\n\n升到 9～13：每升 1 花 1 點\n升到 14、15：每升 1 花 2 點\n\n剩餘點數顯示在下方，花費不能超過 27 點。", 4, ["27 點", "剩餘點數"]],
-  ["🎲 套用背景加值", "選擇背景後，將提供的屬性加值分配至角色屬性。\n\n確認所有數值後，點擊套用完成屬性設定。", 5, ["背景", "套用"]],
+  ["決定角色屬性", "六項屬性代表角色的基本能力，並會影響攻擊、技能與各種檢定。\n\n你可以直接輸入屬性數值，也可以按上方的「決定屬性」，選擇購點或擲骰。", 2, ["六項屬性", "決定屬性"]],
+  ["選擇購點或擲骰", "27 點購點讓你自行分配屬性，角色能力較為穩定。\n\n屬性擲骰則具有較高的隨機性，通常在 DM 同意使用時採用。\n\n選擇適合目前遊戲的方式後，即可開始配置屬性。", 3, ["27 點購點", "屬性擲骰", "DM 同意"]],
+  ["配置基礎屬性", "你有 27 點可以分配。每項屬性從 8 開始，最高到 15。\n\n升到 9～13：每升 1 花 1 點\n升到 14、15：每升 1 花 2 點\n\n剩餘點數顯示在下方，花費不能超過 27 點。", 4, ["27 點", "剩餘點數"]],
+  ["套用背景加值", "選擇背景後，將提供的屬性加值分配至角色屬性。\n\n確認所有數值後，點擊套用完成屬性設定。", 5, ["背景", "套用"]],
   ["🛡️ 選擇武器與護甲", "選擇武器或護甲後，可展開「裝備詳情」查看傷害、防禦與相關特性。選單只列出「攜帶物品」裡有的武器與護甲。\n\n遇到不熟悉的規則名詞，可以直接點擊詳情中的名稱查看說明。", 6, []],
   ["✨ 選擇與管理法術", "選好職業、等級、背景與種族（會施法時再選施法屬性）後，可按「準備法術」管理法術清單。", 7, []],
   ["🔎 搜尋規則資料", "法術與裝備頁面都提供搜尋功能。\n\n輸入名稱或關鍵字即可快速找到相關規則內容。", 8, []]
@@ -128,8 +127,7 @@ async function verifyCharacterHome(browser, url) {
     await page.waitForFunction(() => Boolean(window.WorkspaceCharacters?.getActive() && window.onboardingTour));
     assert.equal(await page.locator("#quick-build-wizard.open").count(), 0, "refresh keeps the card without relaunching its wizard");
     assert.equal(new URL(page.url()).searchParams.get("character"), roleId);
-    await page.locator("#utility-menu-toggle").click();
-    await page.locator("#switch-character-btn").click();
+    await clickMenuEntry(page, "#switch-character-btn");
     await home.locator(".workspace-character").click();
     await page.waitForFunction(() => Boolean(window.WorkspaceCharacters?.getActive() && window.onboardingTour));
     assert.equal(new URL(page.url()).searchParams.get("character"), roleId, "switching returns to the role list with the original role");
@@ -166,7 +164,9 @@ async function verifySubclassShortcut(page, trigger, info, activate) {
 async function verifySubclassMenuGuide(page, trigger, info, width) {
   const activate = width < 500 ? "tap" : "click";
   const toggle = page.locator("#utility-menu-toggle");
+  // 骰面是三角形，亮框照中間的圖示與字。
   const button = page.locator("#user-library-btn");
+  const label = button.locator(".d20-face__label");
   const library = page.locator('.app-dialog[data-variant="user-library-overview"]');
   const open = async (uiTheme = "warm", theme = "light") => {
     await page.evaluate(settings => Object.assign(document.documentElement.dataset, settings), { uiTheme, theme });
@@ -251,11 +251,11 @@ async function verifySubclassMenuGuide(page, trigger, info, width) {
   assert.equal(await library.count(), 0);
   assert(await button.evaluate(el => {
     const ring = document.getElementById("tour-focus-ring").getBoundingClientRect();
-    const box = el.getBoundingClientRect();
+    const box = el.querySelector(".d20-face__label").getBoundingClientRect();
     const menu = document.getElementById("utility-menu").getBoundingClientRect();
     return document.activeElement === el && box.top >= menu.top && box.bottom <= menu.bottom
-      && ring.left <= box.left && ring.right >= box.right && ring.top <= box.top && ring.bottom >= box.bottom;
-  }), "only the library button is highlighted, visible and focused");
+      && ring.width < 120 && ring.left <= box.left && ring.right >= box.right && ring.top <= box.top && ring.bottom >= box.bottom;
+  }), "only the library face is highlighted, visible and focused");
   if (width === 320) {
     const menu = page.locator("#utility-menu");
     const scroll = await menu.evaluate(el => el.scrollTop);
@@ -273,7 +273,7 @@ async function verifySubclassMenuGuide(page, trigger, info, width) {
     assert(await button.evaluate(el => document.activeElement === el));
     await page.keyboard.press("Enter");
   } else {
-    await button.tap();
+    await label.tap();
   }
   await checkSubclassLibrary(page, trigger, "");
   await closed(page);
@@ -351,12 +351,10 @@ async function verifySubclassHelp(browser, url) {
         await reloadAsOwner(page);
         await page.waitForFunction(() => window.WorkspaceCharacters?.getActive() && window.onboardingTour);
         await verifySubclassShortcut(page, shortcut, info, "click");
-        await page.locator("#utility-menu-toggle").click();
-        await page.locator("#user-library-btn").click();
+        await clickMenuEntry(page, "#user-library-btn");
         assert.equal(await page.locator("#user-library-category").inputValue(), "", "the normal menu still opens all categories");
         await page.keyboard.press("Escape");
-        await page.locator("#utility-menu-toggle").click();
-        await page.locator("#switch-character-btn").click();
+        await clickMenuEntry(page, "#switch-character-btn");
         await page.locator("#workspace-home").getByRole("button", { name: "新增角色", exact: true }).click();
         await page.getByRole("button", { name: "建立空白角色", exact: true }).click();
         await page.waitForFunction(id => window.WorkspaceCharacters?.getActive() && WorkspaceCharacters.getActive().id !== id && window.onboardingTour, original);
@@ -585,8 +583,7 @@ async function assertBarHiddenWithTargetAtTop(page, selector, message) {
 }
 
 async function enter(page) {
-  await page.locator("#utility-menu-toggle").click();
-  await page.locator("#usage-guide-btn").click();
+  await clickMenuEntry(page, "#usage-guide-btn");
   if (!await page.evaluate(() => SHARE_MODE)) await page.getByRole("button", { name: "初次遊玩", exact: true }).click();
   await ready(page, 0);
 }
@@ -698,42 +695,21 @@ async function verifyTooltipDragLimits(page, { dicePractice = false } = {}) {
   });
 }
 
-async function assertAbilityMenuGuide(page) {
-  const state = await page.evaluate(() => {
-    const holes = onboardingTour.activeHoles;
-    const targets = ["utility-menu-toggle", "set-default-abilities"]
-      .map(id => document.getElementById(id).getBoundingClientRect());
-    const tip = document.getElementById("tour-tooltip").getBoundingClientRect();
-    const menu = document.getElementById("utility-menu").getBoundingClientRect();
+// 2/8 同時亮起「決定屬性」與六項屬性，兩者都在畫面內，說明不蓋住按鈕。
+async function assertAbilityStep(page) {
+  await assertSheetCopy(page, 1);
+  assert.deepEqual(await page.evaluate(() => {
+    const [hole] = onboardingTour.activeHoles;
+    const [button, grid] = ["#set-default-abilities", "#tab-basic .ability-grid"].map(selector => document.querySelector(selector).getBoundingClientRect());
+    const covers = rect => hole.left < rect.left && hole.right > rect.right && hole.top < rect.top && hole.bottom > rect.bottom;
     return {
-      active: onboardingTour.abilityMenuGuideActive,
-      menuOpen: document.getElementById("utility-menu-toggle").getAttribute("aria-expanded") === "true",
-      holesCoverTargets: holes.length === 2 && holes.every((hole, index) => (
-        hole.left <= targets[index].left && hole.right >= targets[index].right
-        && hole.top <= targets[index].top && hole.bottom >= targets[index].bottom
-      )),
-      buttonVisibleInMenu: targets[1].top >= menu.top && targets[1].bottom <= menu.bottom,
-      buttonReceivesPointer: Boolean(document.elementFromPoint(
-        (targets[1].left + targets[1].right) / 2,
-        (targets[1].top + targets[1].bottom) / 2
-      )?.closest("#set-default-abilities")),
-      tooltipBelowButton: tip.top >= holes[1]?.bottom,
-      tooltipInViewport: tip.left >= 0 && tip.right <= innerWidth && tip.top >= 0 && tip.bottom <= innerHeight,
-      text: document.getElementById("tour-step-text").textContent,
-      emphasis: [...document.querySelectorAll("#tour-step-text .tour-step-emphasis")].map(node => node.textContent)
+      holes: onboardingTour.activeHoles.length, button: covers(button), grid: covers(grid),
+      pressable: Boolean(document.elementFromPoint(button.left + button.width / 2, button.top + button.height / 2)?.closest("#set-default-abilities")),
+      icon: document.querySelector("#tour-step-title use")?.getAttribute("href"),
+      menuOpen: document.getElementById("utility-menu-toggle").getAttribute("aria-expanded")
     };
-  });
-  assert.deepEqual(state, {
-    active: true,
-    menuOpen: true,
-    holesCoverTargets: true,
-    buttonVisibleInMenu: true,
-    buttonReceivesPointer: true,
-    tooltipBelowButton: true,
-    tooltipInViewport: true,
-    text: SHEET_COPY[2][1],
-    emphasis: ["決定屬性"]
-  }, "step 3 opens the menu with two highlights and places its instruction below 決定屬性");
+  }), { holes: 1, button: true, grid: true, pressable: true, icon: "#icon-d20", menuOpen: "false" },
+  "step 2 highlights 決定屬性 together with the ability grid, without opening the menu");
 }
 
 async function assertActionPreview(page, mode, labels, selected, description) {
@@ -794,7 +770,7 @@ async function verifyTour(page, { width, height, caster, mode, complete }) {
   assert.equal(await page.locator("#utility-menu-toggle").getAttribute("aria-expanded"), "true");
   assert.equal(await page.evaluate(() => {
     const hole = onboardingTour.activeHoles[0];
-    const button = document.getElementById("tabletop-mode-toggle").getBoundingClientRect();
+    const button = document.querySelector("#tabletop-mode-toggle .d20-face__label").getBoundingClientRect();
     return hole && hole.left <= button.left && hole.right >= button.right
       && hole.top <= button.top && hole.bottom >= button.bottom;
   }), true, "introduction highlights the mode button after opening the menu");
@@ -1122,8 +1098,7 @@ async function verifyLibraryInstallGuide() {
             return Boolean(event.defaultPrevented);
           }, { trusted, available });
           async function openOverview() {
-            await toggle.click();
-            await page.locator("#user-library-btn").click();
+            await clickMenuEntry(page, "#user-library-btn");
             await overview.waitFor();
           }
           async function assertUnseen() {
@@ -1155,18 +1130,13 @@ async function verifyLibraryInstallGuide() {
             await openOverview();
             await closeOverview();
             await assertUnseen();
-            await button.evaluate(element => { element.disabled = true; });
             assert.equal(await sendPromptEvent(), true, "a capable event is captured for later use");
-            await openOverview();
-            await closeOverview();
-            await assertUnseen();
-            await button.evaluate(element => { element.disabled = false; });
             assert.equal(await sendPromptEvent({ available: false }), false, "an invalid event cannot replace the saved event");
             await openOverview();
             assert.equal(await reminder.count(), 0, "the event does not interrupt an open library");
           } else {
             await button.evaluate(element => { element.style.display = "none"; });
-            assert.equal(await getPlatform(), "safari", "Safari backups are independent of the system menu");
+            assert.equal(await getPlatform(), "safari", "Safari backups are independent of the install entry");
           }
           await closeOverview();
           if (platform === "safari") {
@@ -1190,7 +1160,7 @@ async function verifyLibraryInstallGuide() {
 
           if (platform === "safari" && !desktopSafari) {
             await button.evaluate(element => { element.style.removeProperty("display"); });
-            await toggle.click();
+            const settings = await openSettings(page);
             await button.click();
             const steps = page.getByRole("dialog", { name: "加入主畫面", exact: true });
             await steps.waitFor();
@@ -1201,43 +1171,29 @@ async function verifyLibraryInstallGuide() {
             assert.equal(await steps.getByRole("button", { name: "下載離線資料", exact: true }).count(), 1);
             await screenshot("steps");
             await steps.getByRole("button", { name: "關閉", exact: true }).click();
+            assert.equal(await button.evaluate(element => document.activeElement === element), true, "closing the steps returns to the settings row");
+            await page.keyboard.press("Escape");
+            await settings.waitFor({ state: "detached" });
             assert.equal(await toggle.evaluate(element => document.activeElement === element), true);
           } else if (platform === "android") {
+            // 提醒直接打開安裝視窗，不用再到選單裡找。取消後可以從設定再打開。
             const confirm = reminder.getByRole("button", { name: "查看加入方式" });
-            async function ready() {
-              await page.waitForFunction(() => onboardingTour.active && !onboardingTour.isTransitioning && onboardingTour.activeHoles.length === 1, null, { timeout: 5000 }).catch(async error => {
-                const state = await page.evaluate(() => ({
-                  active: onboardingTour.active, kind: onboardingTour.kind, holes: onboardingTour.activeHoles,
-                  menu: document.getElementById("utility-menu-toggle").getAttribute("aria-expanded"),
-                  button: document.getElementById("pwa-menu-btn").getBoundingClientRect().toJSON(),
-                  dialogs: [...document.querySelectorAll(".app-dialog")].map(dialog => dialog.dataset.variant)
-                }));
-                throw new Error(JSON.stringify({ state, errors }), { cause: error });
-              });
-            }
-            assert.equal(await open(), true);
-            await confirm.click();
-            await ready();
-            assert.equal(await toggle.getAttribute("aria-expanded"), "true");
-            assert.equal(await button.evaluate(element => {
-              const rect = element.getBoundingClientRect();
-              return element.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
-            }), true, "menu install button receives pointer events through the guide");
-            await screenshot("menu");
-            await page.locator("#tour-next-btn").tap();
-            assert.equal(await toggle.getAttribute("aria-expanded"), "false");
-            assert.equal(await toggle.evaluate(element => document.activeElement === element), true);
-            assert.equal(await open(), true);
-            await confirm.tap();
-            await ready();
-            await page.keyboard.press("Escape");
-            assert.equal(await toggle.getAttribute("aria-expanded"), "false");
-            assert.equal(await toggle.evaluate(element => document.activeElement === element), true);
-            assert.equal(await open(), true);
-            await confirm.tap();
-            await ready();
-            await button.tap();
             const install = page.getByRole("dialog", { name: "加入主畫面", exact: true });
+            assert.equal(await open(), true);
+            await confirm.tap();
+            await install.waitFor();
+            assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+            await screenshot("install");
+            await page.keyboard.press("Escape");
+            assert.equal(await toggle.evaluate(element => document.activeElement === element), true);
+            const settings = await openSettings(page);
+            await button.tap();
+            await install.waitFor();
+            await install.getByRole("button", { name: "稍後", exact: true }).tap();
+            await page.keyboard.press("Escape");
+            await settings.waitFor({ state: "detached" });
+            assert.equal(await open(), true);
+            await confirm.tap();
             await install.waitFor();
             assert.equal(await page.evaluate(() => window.installPromptRequested), undefined);
             await install.getByRole("button", { name: "安裝", exact: true }).tap();
@@ -1258,7 +1214,7 @@ async function verifyLibraryInstallGuide() {
           }), null);
           assert.deepEqual(errors, []);
           await openCharacter(page, "https://preview.github.io/dnd-codex/?analytics=owner");
-          assert.equal(await button.evaluate(element => element.hidden), true, "the preview has no PWA menu");
+          assert.equal(await button.evaluate(element => element.hidden), true, "the preview has no install entry");
           assert.equal(await getPlatform(), platform === "safari" ? "safari" : null);
           await openOverview();
           await closeOverview();
@@ -1311,8 +1267,7 @@ async function main() {
       await openCharacter(page, url);
       for (const [name, kind] of [["認識角色卡", "sheet"], ["初次遊玩", "tabletop"]]) {
         const id = await page.evaluate(() => WorkspaceCharacters.getActive().id);
-        await page.locator("#utility-menu-toggle").click();
-        await page.locator("#usage-guide-btn").click();
+        await clickMenuEntry(page, "#usage-guide-btn");
         await page.getByRole("button", { name, exact: true }).click();
         await ready(page, 0);
         assert.deepEqual(await page.evaluate(() => [onboardingTour.kind, WorkspaceCharacters.getActive().id]), [kind, id]);
@@ -1320,6 +1275,7 @@ async function main() {
         await closed(page);
       }
       assert.deepEqual(errors, []);
+      await verifyQuickBuildEntry(browser, url);
       await verifyShareModeEntries(browser, url);
       return;
     }
@@ -1363,6 +1319,7 @@ async function main() {
       () => verifyAbilityGuidance(browser, url),
       () => verifyPointBuyGuidance(browser, url),
       () => verifyFirstTableCharacterData(browser, url),
+      () => verifyQuickBuildEntry(browser, url),
       () => verifyShareModeEntries(browser, url),
       () => verifyTouch(browser, url),
       () => verifyPdfLifecycle(browser, url),
@@ -1428,8 +1385,7 @@ async function main() {
     await page.keyboard.press("Escape");
     assert.equal(await page.evaluate(() => document.activeElement.id), "tabletop-turn-help");
 
-    await page.locator("#utility-menu-toggle").click();
-    await page.locator("#usage-guide-btn").click();
+    await clickMenuEntry(page, "#usage-guide-btn");
     await page.getByRole("button", { name: "認識角色卡", exact: true }).click();
     await ready(page, 0);
     await assertSheetCopy(page, 0);
@@ -1451,36 +1407,21 @@ async function main() {
     await identityDetailsReady(page);
     await page.locator("#tour-next-btn").click();
     await ready(page, 1);
-    await assertSheetCopy(page, 1);
-    assert.equal(await page.evaluate(() => {
-      const holes = onboardingTour.steps[1].getHoles();
-      const hole = holes[0];
-      const rect = document.querySelector("#tab-basic .ability-grid").getBoundingClientRect();
-      return holes.length === 1
-        && hole.left < rect.left && hole.right > rect.right
-        && hole.top < rect.top && hole.bottom > rect.bottom;
-    }), true, "step 2 initially highlights only the ability grid");
-    await assertBarHiddenWithTargetAtTop(page, "#tab-basic .ability-grid", "step 2 hides the tab bar and puts the ability grid at the top");
-    await page.locator("#tour-next-btn").click();
+    await assertAbilityStep(page);
+    await assertBarHiddenWithTargetAtTop(page, "#tab-basic .ability-heading", "step 2 hides the tab bar and puts the ability heading at the top");
+    await page.locator("#set-default-abilities").click();
     await ready(page, 2);
     assert.equal(await page.locator(".tabs-shell").evaluate(el => getComputedStyle(el).visibility), "visible", "step 3 shows the tab bar again");
-    await assertSheetCopy(page, 2);
-    await assertAbilityMenuGuide(page);
-    await page.mouse.click(15, 200);
-    await assertAbilityMenuGuide(page);
-    assert.equal(await page.locator("#ability-choice-modal").isVisible(), false, "backdrop clicks do not advance step 3");
-    await page.locator("#set-default-abilities").click();
-    await page.waitForFunction(() => !onboardingTour.isTransitioning && !onboardingTour.abilityMenuGuideActive);
     assert.equal(await page.locator("#ability-choice-modal").isVisible(), true, "pressing 決定屬性 opens the choice modal");
-    await assertSheetCopy(page, 3);
+    await assertSheetCopy(page, 2);
     await page.locator("#ability-choice-point-buy").click();
     await pointBuyReady(page, 1);
-    await assertSheetCopy(page, 4);
+    await assertSheetCopy(page, 3);
     await assertPointBuyFocus(page);
     assert.equal(await page.locator("#tour-next-btn").textContent(), "下一步", "4/8 advances to 5/8");
     await page.locator("#tour-next-btn").click();
     await pointBuyReady(page, 2);
-    await assertSheetCopy(page, 5);
+    await assertSheetCopy(page, 4);
     await assertPointBuyFullLayout(page, "5/8 restores all six rows");
     assert.equal(await page.evaluate(() => {
       const [background, bonus] = onboardingTour.activeHoles;
@@ -1510,19 +1451,15 @@ async function main() {
     await page.locator("#tour-next-btn").click();
     await ready(page, 1);
     await assertSheetCopy(page, 1);
-    assert.equal(await nextLabel(), "繼續");
-    await page.locator("#tour-next-btn").click();
-    await ready(page, 2);
-    await assertSheetCopy(page, 2);
     assert.equal(await nextLabel(), "開啟決定屬性");
     await page.locator("#tour-next-btn").click();
     await ready(page, 2);
-    await assertSheetCopy(page, 3);
+    await assertSheetCopy(page, 2);
     assert.equal(await nextLabel(), "下一步");
     for (let index = 3; index < 6; index++) {
       await page.locator("#tour-next-btn").click();
       await ready(page, index);
-      await assertSheetCopy(page, index + 3);
+      await assertSheetCopy(page, index + 2);
       assert.equal(await nextLabel(), index === 5 ? "導覽完成" : "下一步");
       if (index === 3) {
         assert.equal(await page.locator("#equipment-loadout-details").evaluate(node => node.open), true, "the tour opens equipment details during the loadout step");
@@ -1546,8 +1483,7 @@ async function main() {
     await closed(page);
     await page.evaluate(() => onboardingTour.jumpToTarget({ tab: "equipment", selector: "#mainHand" }));
     assert.equal(await page.evaluate(() => document.activeElement.id), "mainHand");
-    await page.locator("#utility-menu-toggle").click();
-    await page.locator("#help-quick-build-btn").click();
+    await page.evaluate(() => quickBuild.open());
     assert.equal(await page.locator("#quick-build-wizard").getAttribute("aria-hidden"), "false");
     await page.evaluate(() => quickBuild.close());
     const draft = await page.evaluate(() => quickBuild.getDraft());
@@ -2010,17 +1946,13 @@ async function verifySheetExitSafety(browser, url) {
   page.on("pageerror", error => errors.push(String(error)));
   await openCharacter(page, url);
   await page.waitForFunction(() => window.onboardingTour);
-  const stages = ["identity", "details", "abilities", "menu", "choice", "points", "background", "equipment", "spells", "search"];
+  const stages = ["identity", "details", "abilities", "choice", "points", "background", "equipment", "spells", "search"];
   for (const stage of stages) {
     for (const exit of ["button", "Escape"]) {
-      const index = { identity: 0, details: 0, abilities: 1, menu: 2, choice: 2, points: 2, background: 2, equipment: 3, spells: 4, search: 5 }[stage];
+      const index = { identity: 0, details: 0, abilities: 1, choice: 2, points: 2, background: 2, equipment: 3, spells: 4, search: 5 }[stage];
       await page.evaluate(index => onboardingTour.start(index), index);
       await ready(page, index);
       if (stage === "details") { await page.locator("#tour-next-btn").click(); await identityDetailsReady(page); }
-      if (["choice", "points", "background"].includes(stage)) {
-        await page.locator("#tour-next-btn").click();
-        await ready(page, 2);
-      }
       if (["points", "background"].includes(stage)) {
         await page.locator("#ability-choice-point-buy").click();
         await pointBuyReady(page, 1);
@@ -2084,57 +2016,38 @@ async function verifyAbilityGuidance(browser, url) {
     await page.evaluate(() => window.flushPendingAutosave?.());
     const before = await snapshot(page);
     await page.evaluate(() => onboardingTour.start(1));
-    await page.locator("#tour-next-btn").tap();
-    await ready(page, 2);
-    await assertAbilityMenuGuide(page);
+    await ready(page, 1);
+    await assertAbilityStep(page);
+    if (process.env.DND_ONBOARDING_SCREENSHOT_DIR) await page.screenshot({ path: path.join(process.env.DND_ONBOARDING_SCREENSHOT_DIR, `ability-step-${reducedMotion}.png`) });
+    // 拖曳說明框不會前進，點遮罩也不會前進或關閉。
     await verifyTooltipDrag(page);
-    assert.equal(await page.evaluate(() => onboardingTour.abilityMenuGuideActive), true, "dragging does not advance the guide");
-    const draggedTip = await page.locator("#tour-tooltip").boundingBox();
-    const assertDraggedPosition = async () => {
-      const rect = await page.locator("#tour-tooltip").boundingBox();
-      assert(Math.abs(rect.x - draggedTip.x) <= 1 && Math.abs(rect.y - draggedTip.y) <= 1, "guide changes preserve the dragged tooltip position");
-    };
     const backdropPoint = await page.evaluate(() => ({ x: 5, y: innerHeight - 5 }));
     await page.touchscreen.tap(backdropPoint.x, backdropPoint.y);
     await page.touchscreen.tap(backdropPoint.x, backdropPoint.y);
-    assert.deepEqual(await page.evaluate(() => ({
-      active: onboardingTour.active,
-      index: onboardingTour.currentIndex,
-      transitioning: onboardingTour.isTransitioning,
-      guide: onboardingTour.abilityMenuGuideActive,
-      menuOpen: document.getElementById("utility-menu-toggle").getAttribute("aria-expanded") === "true"
-    })), { active: true, index: 2, transitioning: false, guide: true, menuOpen: true },
-    "backdrop taps cannot advance or close the guide");
-    await assertDraggedPosition();
+    assert.deepEqual(await page.evaluate(() => [onboardingTour.active, onboardingTour.currentIndex, onboardingTour.isTransitioning]), [true, 1, false],
+      "dragging and backdrop taps cannot advance or close the guide");
     await page.locator("#tour-next-btn").tap();
     await ready(page, 2);
-    await page.waitForFunction(() => !onboardingTour.abilityMenuGuideActive);
     assert.equal(await page.locator("#ability-choice-modal").isVisible(), true);
-    await assertDraggedPosition();
+    await assertSheetCopy(page, 2);
     if (process.env.DND_ONBOARDING_SCREENSHOT_DIR) await page.screenshot({ path: path.join(process.env.DND_ONBOARDING_SCREENSHOT_DIR, `ability-guidance-${reducedMotion}.png`) });
     await page.locator("#tour-prev-btn").tap();
     await ready(page, 1);
-    await page.locator("#tour-next-btn").tap();
-    await ready(page, 2);
-    await assertAbilityMenuGuide(page);
+    await assertAbilityStep(page);
     await page.locator("#set-default-abilities").tap();
     await ready(page, 2);
-    await page.waitForFunction(() => !onboardingTour.abilityMenuGuideActive);
     assert.equal(await page.locator("#ability-choice-modal").isVisible(), true, "touching 決定屬性 opens the choice modal");
     await page.locator("#tour-prev-btn").tap();
     await ready(page, 1);
-    await page.locator("#tour-next-btn").tap();
-    await ready(page, 2);
-    await assertAbilityMenuGuide(page);
+    assert.equal(await page.locator("#ability-choice-modal").isVisible(), false, "going back closes the choice modal");
     await page.locator("#tour-skip-btn").tap();
     await closed(page);
-    assert.equal(await page.locator("#utility-menu-toggle").getAttribute("aria-expanded"), "false");
     assert.equal(await page.locator("#ability-choice-modal").isVisible(), false);
     const after = await snapshot(page);
     for (const key of ["data", "storage", "dice", "hash"]) assert.deepEqual(after[key], before[key], `ability guidance preserves ${key}`);
     await page.close();
   }
-  console.log("Ability guidance: open-menu dual highlights, button tap, tooltip placement and dragging, reduced motion, back, cancellation and state preservation passed.");
+  console.log("Ability guidance: heading and grid highlight, button tap, dragging, backdrop, reduced motion, back, cancellation and state preservation passed.");
 }
 
 // 4/8 and 5/8 put their first target at the top and lock the card only when
@@ -2182,8 +2095,6 @@ async function verifyPointBuyGuidance(browser, url) {
     });
     await page.evaluate(() => onboardingTour.start(2));
     await ready(page, 2);
-    await page.locator("#tour-next-btn").tap();
-    await page.waitForFunction(() => !onboardingTour.isTransitioning && !onboardingTour.abilityMenuGuideActive);
     await page.locator("#ability-choice-point-buy").tap();
     await pointBuyReady(page, 1);
     await assertPointBuyFocus(page);
@@ -2234,7 +2145,6 @@ async function verifyPointBuyGuidance(browser, url) {
     }), { modal: "", hidden: 0, empty: true }, "leaving restores the point-buy background choices");
     const after = await snapshot(page);
     for (const key of ["data", "storage", "hash"]) assert.deepEqual(after[key], before[key], `point-buy guidance preserves ${key}`);
-    await page.locator("#utility-menu-toggle").tap();
     await page.locator("#set-default-abilities").tap();
     await page.locator("#ability-choice-point-buy").tap();
     assert.deepEqual(await page.evaluate(() => ({
@@ -2261,16 +2171,14 @@ async function verifyTouch(browser, url) {
     TabletopMode.applyState({ temporaryHp: 7, builtInResourceUsage: { "fighter-second-wind": 1 } });
     TabletopMode.setTabletopFavorites(["official:basic:attack"]);
     TabletopActions.setMode("favorites");
-    const diceToggle = document.getElementById("dice-system-toggle");
-    diceToggle.checked = true;
-    diceToggle.dispatchEvent(new Event("change", { bubbles: true }));
+    DiceRoller.setEnabled(true);
     DiceRoller.rollExpression("1d20+2", { label: "導覽前的測試紀錄" });
   });
   await page.waitForTimeout(700);
   await page.evaluate(async () => { await window.flushPendingAutosave?.(); document.getElementById("utility-menu-toggle").focus(); });
   const before = await snapshot(page);
   await page.locator("#utility-menu-toggle").tap();
-  await page.locator("#usage-guide-btn").tap();
+  await page.locator("#usage-guide-btn .d20-face__label").tap();
   await page.getByRole("button", { name: "初次遊玩", exact: true }).tap();
   await ready(page, 0);
   await assertLayout(page);
@@ -2879,6 +2787,42 @@ async function verifyQuickBuildRaceCards(browser, url) {
   console.log("Quick build race cards, lineage notes and summaries cover every race content option.");
 }
 
+// 快速創角會覆寫整張角色卡，入口只放在還沒開始填的角色卡，填了任何一項就收起。
+async function verifyQuickBuildEntry(browser, url) {
+  for (const width of [320, 1280]) {
+    const page = await browser.newPage({ viewport: { width, height: 720 }, reducedMotion: "reduce" });
+    const errors = [];
+    page.on("pageerror", error => errors.push(String(error)));
+    const entry = page.locator("#help-quick-build-btn");
+    try {
+      await openCharacter(page, url);
+      await entry.waitFor();
+      assert.equal(await page.locator("#tab-basic").evaluate((tab, id) => tab.firstElementChild.id === id, "help-quick-build-btn"), true, "the entry leads the stats page");
+      assert.equal(await entry.evaluate(node => node.scrollWidth <= node.clientWidth && node.getBoundingClientRect().height >= 44), true);
+      if (process.env.DND_ONBOARDING_SCREENSHOT_DIR) await page.screenshot({ path: path.join(process.env.DND_ONBOARDING_SCREENSHOT_DIR, `quick-build-entry-${width}.png`) });
+      await entry.click();
+      await page.locator("#quick-build-wizard.open").waitFor();
+      await page.locator(".quick-build-close").click();
+      assert.equal(await entry.evaluate(node => document.activeElement === node), true, "closing the wizard returns to the entry");
+      for (const [id, value] of [["class", "fighter"], ["level", "2"], ["race", "elf"], ["background", "sage"]]) {
+        await page.locator("#" + id).selectOption(value);
+        assert.equal(await entry.isVisible(), false, `choosing ${id} hides the entry`);
+        await page.locator("#" + id).selectOption("");
+        assert.equal(await entry.isVisible(), true, `clearing ${id} brings the entry back`);
+      }
+      await page.locator("#str").fill("15");
+      await page.locator("#str").blur();
+      assert.equal(await entry.isVisible(), false, "a typed ability score hides the entry");
+      await page.evaluate(() => flushPendingAutosave());
+      await reloadAsOwner(page);
+      await page.waitForFunction(() => window.WorkspaceCharacters?.getActive() && document.getElementById("alignment")?.dataset.autosaveBound === "true");
+      assert.equal(await entry.isVisible(), false, "a started character stays without the entry after a reload");
+      assert.deepEqual(errors, []);
+    } finally { await page.close(); }
+  }
+  console.log("Quick build entry: blank characters only, wizard focus return, hide and restore on each field, reload passed.");
+}
+
 async function verifyShareModeEntries(browser, url) {
   const entries = ["#help-quick-build-btn"];
   const identity = page => page.evaluate(() => ["class", "level", "race", "background"].map(id => {
@@ -2912,15 +2856,16 @@ async function verifyShareModeEntries(browser, url) {
     assert.deepEqual(await identity(shared), locked, "share locks the identity selects");
     assert.equal(await shared.locator("#legal-onboarding-btn").isVisible(), false, "share welcome has no quick-build entry");
     assert.equal(await shared.locator("#legal-onboarding-btn").isDisabled(), true);
-    await shared.locator("#utility-menu-toggle").click();
     for (const selector of entries) {
+      assert.equal(await shared.locator(selector).isVisible(), false, `${selector} is hidden in share mode`);
       assert.equal(await shared.locator(selector).isDisabled(), true, `${selector} is closed in share mode`);
       assert.equal(await shared.locator(selector).getAttribute("title"), "分享模式不提供此功能");
     }
-    await shared.locator("#usage-guide-btn").waitFor();
-    assert.equal(await shared.locator("#usage-guide-btn").innerText(), "初次遊玩", "share offers only the tabletop guide");
-    assert.equal(await shared.locator("#usage-guide-btn").isDisabled(), false, "the tabletop tour stays open in share mode");
-    await shared.locator("#utility-menu-toggle").click();
+    await openMenu(shared);
+    const guide = shared.locator("#usage-guide-btn");
+    assert.deepEqual([await guide.innerText(), await guide.getAttribute("aria-label")], ["說明", "使用說明：初次遊玩"], "share offers only the tabletop guide");
+    assert.equal(await guide.isDisabled(), false, "the tabletop tour stays open in share mode");
+    await closeMenu(shared);
     // Programmatic entries are refused as well, so nothing can re-enable the selects.
     await shared.evaluate(async () => {
       quickBuild.open();
@@ -3177,8 +3122,7 @@ async function verifyImports(browser, url, viewport = { width: 1280, height: 800
       if (scenario === "share") window.copyShareUrl = async () => { window.shareRequested = true; };
     }, scenario);
     if (scenario === "complete") await page.evaluate(() => SpellManagement.setManual(true, { confirm: false }));
-    await page.locator("#utility-menu-toggle").click();
-    await page.locator("#help-quick-build-btn").click();
+    await page.evaluate(() => quickBuild.open());
     await page.locator('[data-import-mobile-card]').click();
     if (scenario === "cancel") {
       const before = await page.evaluate(() => collectStateObject());
@@ -3300,9 +3244,10 @@ async function assertPageInteractive(page) {
   assert.equal(await page.locator(".app-dialog").count(), 0);
   assert.equal(await page.evaluate(() => document.documentElement.classList.contains("app-dialog-open")), false);
   assert.equal(await page.evaluate(() => document.body.style.position), "");
-  await page.locator("#utility-menu-toggle").click();
+  await openMenu(page);
   assert.equal(await page.locator("#utility-menu-toggle").getAttribute("aria-expanded"), "true");
-  await page.locator("#help-quick-build-btn").click();
+  await closeMenu(page);
+  await page.evaluate(() => quickBuild.open());
   await page.locator(".quick-build-close").click();
   assert.equal(await page.locator("#main-content").evaluate(el => el.inert), false);
 }

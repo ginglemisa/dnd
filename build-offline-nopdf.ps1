@@ -160,7 +160,7 @@ $html = Read-SourceText $sourceHtmlPath
 $html = $html -replace '(?m)^\s*<link rel="(?:manifest|apple-touch-icon)"[^>]*>', ''
 $html = $html -replace '(?m)^\s*<script src="pwa\.js[^"]*" defer></script>', ''
 $html = $html -replace '(?m)^\s*<script src="share-short\.js[^"]*" defer></script>', ''
-$html = $html -replace '(?m)^\s*<button type="button" id="pwa-menu-btn"[^>]*>[^<]*</button>', ''
+$html = $html -replace '(?m)^\s*<button type="button" id="pwa-menu-btn"[^>]*>.*?</button>', ''
 $html = $html -replace '(?m)^\s*<p id="legal-pwa-note"[^>]*>.*?</p>', ''
 $faviconPng = Get-Base64BinaryDataUrl -Path (Get-LocalAssetPath "images/icon-192.png") -MimeType "image/png"
 $html = $html.Replace('href="images/icon-192.png"', "href=`"$faviconPng`"")
@@ -478,9 +478,7 @@ $html = [System.Text.RegularExpressions.Regex]::Replace(
   $html,
   '<button\b(?=[^>]*\bid="export-pdf-btn")[^>]*>[\s\S]*?</button>',
   @'
-<button type="button" id="export-pdf-btn" class="utility-menu__button" aria-label="輸出 PDF（停用）" title="此離線精簡版不包含 PDF 匯出功能" disabled aria-disabled="true">
-    📄停用輸出
-  </button>
+<button type="button" id="export-pdf-btn" class="tavern-dish" title="此離線精簡版不包含 PDF 匯出功能" disabled aria-disabled="true"><b class="tavern-dish__name">匯出 PDF</b><span class="tavern-dish__dots" aria-hidden="true"></span><span class="tavern-dish__note">離線版不提供</span></button>
 '@,
   [System.Text.RegularExpressions.RegexOptions]::IgnoreCase
 )

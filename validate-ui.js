@@ -11,7 +11,7 @@ const { loadUserContent } = require("./tools/user-content-scripts");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
 const { keepD20Prompt } = require("./tools/regression-d20-prompt");
-const { gotoWorkspaceSheet, disableClassPrompts, reloadAsOwner } = require("./tools/regression-workspace");
+const { gotoWorkspaceSheet, disableClassPrompts, reloadAsOwner, openMenu, closeMenu, clickMenuEntry, openSettings, chooseSetting, openReference, closeReference } = require("./tools/regression-workspace");
 const { parseCheckArgs, selectChecks, runChecks } = require("./tools/regression-checks");
 const { missingPrivateAssets, privateAssetsSkipped, MISSING_HELP } = require("./tools/copy-private-assets");
 
@@ -409,182 +409,154 @@ async function confirmWorkspaceWorkRemoval(page, name) {
   await review.getByRole("button", { name: "移除作品", exact: true }).click();
 }
 
+const MENU_FACES = ["color-mode-toggle", "menu-settings-btn", "switch-character-btn", "reference-reader-btn", "user-library-btn",
+  "tabletop-mode-toggle", "usage-guide-btn", "menu-export-btn", "adventure-journal-btn", "dice-system-toggle"];
+
+// 骰面選單：十個骰面都完整露出、點得到，鍵盤焦點留在選單裡，點骰子外面會關閉。
 async function verifyUtilityMenuLayout(page) {
-  await page.locator("#utility-menu-toggle").click();
-  for (const [width, height] of [[390, 844], [360, 740], [320, 568], [479, 800], [480, 800], [1280, 800]]) {
-    await page.setViewportSize({ width, height });
-    await page.waitForTimeout(50);
-    const layout = await page.evaluate(() => {
-      const rect = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
-      const menu = document.getElementById("utility-menu");
-      const row = document.querySelector(".utility-menu__settings-row");
-      const line = getComputedStyle(row, "::before");
-      const backdrop = getComputedStyle(document.querySelector(".site-header"), "::before");
-      const menuRect = menu.getBoundingClientRect();
-      return {
-        viewport: innerWidth,
-        menu: menuRect.toJSON(),
-        row: rect(".utility-menu__settings-row"),
-        themeRow: document.querySelector(".utility-menu__theme-row, .utility-menu__segment"),
-        divider: document.querySelector("#utility-menu > .utility-menu__divider").getBoundingClientRect().toJSON(),
-        settingsTitle: (() => { const el = document.querySelector(".utility-menu__settings > legend"); return { text: el.textContent.trim(), ...el.getBoundingClientRect().toJSON() }; })(),
-        line: { top: parseFloat(line.top), bottom: parseFloat(line.bottom), width: line.width, content: line.content },
-        backdrop: backdrop.content,
-        // 選單外的點：遮罩開著時點到的是頁首的遮罩，不是底下的頁面。
-        outside: document.elementFromPoint(Math.max(2, menuRect.left - 4), Math.min(innerHeight - 2, menuRect.bottom + 4))?.closest(".site-header") !== null,
-        menuOverflow: menu.scrollWidth - menu.clientWidth,
-        pageOverflow: document.documentElement.scrollWidth - innerWidth,
-        settingOverflow: [...document.querySelectorAll(".utility-menu__setting")].map(el => el.scrollWidth - el.clientWidth),
-        settings: [...document.querySelectorAll(".utility-menu__setting")].map(el => el.getBoundingClientRect().toJSON()),
-        switches: [...document.querySelectorAll(".utility-menu__switch")].map(el => el.getBoundingClientRect().toJSON()),
-        grids: [...menu.querySelectorAll(".utility-menu__grid")].map(grid => {
-          // 寬按鈕獨占一列，另外檢查上下各有幾顆一般按鈕。
-          const isWide = el => el.classList.contains("utility-menu__button--wide");
-          const gridBox = grid.getBoundingClientRect();
-          const buttons = [...grid.children].filter(el => el.getClientRects().length && !isWide(el)).map(el => el.getBoundingClientRect());
-          const wide = [...grid.children].filter(el => el.getClientRects().length && isWide(el)).map(el => {
-            const box = el.getBoundingClientRect();
-            return { id: el.id, full: Math.abs(box.left - gridBox.left) < 1 && Math.abs(box.right - gridBox.right) < 1,
-              above: buttons.filter(button => button.bottom <= box.top + 1).length, below: buttons.filter(button => button.top >= box.bottom - 1).length };
-          });
-          return { columns: new Set(buttons.map(button => Math.round(button.left))).size, ids: [...grid.children].map(el => el.id || el.className), wide,
-            rows: buttons.reduce((rows, button, index) => (index % 2 ? rows : [...rows, Math.abs(button.top - (buttons[index + 1] || button).top) < 1]), []),
-            overflow: [...grid.children].some(el => el.scrollWidth > el.clientWidth + 1) };
-        }),
-        clear: rect("#clear-storage-btn"),
-        systemTitle: rect("#utility-menu-system-title")
-      };
-    });
-    // C3：主題改成開關「切換主題」、新增「開放兼職」，共六個開關（舊的「經典｜暖紙」分段按鈕拿掉）。
-    assert.equal(layout.themeRow, null, "the theme segmented control is gone");
-    assert.equal(layout.settings.length, 6);
-    assert.equal(layout.switches.length, 6);
-    assert.deepEqual(layout.settingOverflow, [0, 0, 0, 0, 0, 0], `settings fit their column at ${width}`);
-    assert(layout.menuOverflow <= 0 && layout.pageOverflow <= 0, `no horizontal scroll at ${width}`);
-    layout.settings.forEach((setting, index) => assert.equal(layout.switches[index].right, setting.right));
-    if (width < 360) {
-      // 太窄放不下兩欄：照原本順序單欄排列，沒有直線。
-      for (let index = 1; index < layout.settings.length; index++) assert(layout.settings[index - 1].bottom <= layout.settings[index].top);
-      layout.settings.forEach(setting => { assert.equal(setting.left, layout.row.left); assert.equal(setting.right, layout.row.right); });
-      assert.equal(layout.line.content, "none");
-    } else {
-      // 開關分左右兩欄：自動計算｜擲骰功能、捲動按鈕｜切換主題、開放兼職｜暗色模式；直線從「設定」標題下方開始到最後一列。
-      const [auto, dice, scroll, theme, multiclass, dark] = layout.settings;
-      assert.equal(auto.top, dice.top, `first settings row at ${width}`);
-      assert.equal(scroll.top, theme.top, `second settings row at ${width}`);
-      assert.equal(multiclass.top, dark.top, `third settings row at ${width}`);
-      assert(auto.bottom <= scroll.top && scroll.bottom <= multiclass.top, `settings rows stack at ${width}`);
-      [auto, scroll, multiclass].forEach(setting => assert.equal(setting.left, layout.row.left));
-      [dice, theme, dark].forEach(setting => { assert.equal(setting.left, dice.left); assert.equal(setting.right, layout.row.right); });
-      assert.equal(auto.right, scroll.right, `left switches align at ${width}`);
-      assert.equal(auto.right, multiclass.right, `left switches align at ${width}`);
-      assert(auto.right < dice.left, `settings columns do not overlap at ${width}`);
-      assert.equal(layout.line.content, '""');
-      assert.equal(layout.line.width, "1px");
-      assert.equal(layout.line.top, 0, `divider line starts below the settings title at ${width}`);
-      assert.equal(layout.line.bottom, 0, `divider line ends with the last settings row at ${width}`);
-    }
-    // 「設定」標題位在分隔線與開關之間。
-    assert.equal(layout.settingsTitle.text, "設定");
-    assert(layout.settingsTitle.top >= layout.divider.bottom && layout.settingsTitle.bottom <= layout.row.top, `settings title sits above the switches at ${width}`);
-    // 本機未啟用安裝入口：系統區只有「清除紀錄」，橫跨一排；其他區按鈕兩兩一列。
-    assert.deepEqual(layout.grids.map(grid => grid.columns), [2, 2, 2, 1], `visible button columns at ${width}`);
-    layout.grids.slice(0, 3).forEach(grid => assert(grid.rows.every(Boolean) && !grid.overflow, `button rows at ${width}: ${grid.ids}`));
-    assert.deepEqual(layout.grids[1].ids, ["switch-character-btn", "user-library-btn", "export-json-btn", "import-json-btn", "export-pdf-btn", "utility-menu__button share-url-btn"]);
-    assert.deepEqual(layout.grids[1].wide, [], `character data actions share three rows at ${width}`);
-    assert.deepEqual(layout.grids[2].ids, ["usage-guide-btn", "al-rules-btn", "bestiary-viewer-btn", "reference-deities-btn", "open-sheet-download-btn", "open-qr-btn"]);
-    assert.deepEqual(layout.grids[2].wide, [], `usage guide and AL rules share a row at ${width}`);
-    assert.deepEqual([0, 3].map(index => layout.grids[index].wide.length), [0, 0], `no other wide buttons at ${width}`);
-    assert.deepEqual(layout.grids[3].ids, ["pwa-menu-btn", "clear-storage-btn"]);
-    assert(!layout.grids[3].overflow, `system buttons fit at ${width}`);
-    assert(layout.clear.top >= layout.systemTitle.bottom, `clear records sits below the system title at ${width}`);
-    assert(Math.abs(layout.clear.left - layout.row.left) < 1 && Math.abs(layout.clear.right - layout.row.right) < 1, `clear records takes a full row at ${width}`);
-    if (width < 480) {
-      // 手機：左右各留 0.5rem 的全寬面板，開啟時有遮罩。
-      assert(Math.abs(layout.menu.left - 8) < 1 && Math.abs(layout.viewport - layout.menu.right - 8) < 1, `menu spans the viewport at ${width}: ${JSON.stringify(layout.menu)}`);
-      assert.equal(layout.backdrop, '""');
-      assert.equal(layout.outside, true, `backdrop covers the page at ${width}`);
-    } else {
-      assert.equal(layout.backdrop, "none");
-      assert(layout.menu.width <= 22 * 16 + 2, `menu keeps its desktop width at ${width}`);
-    }
-  }
-  await page.setViewportSize({ width: 390, height: 844 });
-  if (process.env.DND_UI_SCREENSHOT_DIR) {
-    fs.mkdirSync(process.env.DND_UI_SCREENSHOT_DIR, { recursive: true });
-    await page.screenshot({ path: path.join(process.env.DND_UI_SCREENSHOT_DIR, "menu.png") });
-  }
-  // 點遮罩關閉選單，點擊不穿透到底下的骰子按鈕。畫面拉高一點，讓骰子按鈕露在選單下方，點它的位置。
-  const menuToggle = page.locator("#utility-menu-toggle");
-  await menuToggle.click();
-  await page.setViewportSize({ width: 390, height: 1060 });
-  await menuToggle.click();
-  const fabTap = await page.evaluate(() => {
-    const fab = document.getElementById("dice-roller-fab").getBoundingClientRect();
-    const menu = document.getElementById("utility-menu").getBoundingClientRect();
-    return { x: fab.left + fab.width / 2, y: fab.top + fab.height / 2, outside: fab.top > menu.bottom };
+  const menu = page.locator("#utility-menu");
+  const toggle = page.locator("#utility-menu-toggle");
+  const focused = () => page.evaluate(() => document.activeElement?.id);
+  const measure = () => menu.evaluate(menu => {
+    const box = element => element.getBoundingClientRect();
+    const center = element => { const r = box(element); return [r.left + r.width / 2, r.top + r.height / 2]; };
+    // 圖示和字的四角都點得到自己的骰面，代表沒被三角形裁掉。圓角按鈕改量四邊中點。
+    const hits = (points, target) => points.every(([x, y]) => target.contains(document.elementFromPoint(x, y)));
+    const cornersOf = r => [[r.left + 1, r.top + 1], [r.right - 1, r.top + 1], [r.left + 1, r.bottom - 1], [r.right - 1, r.bottom - 1]];
+    const edgesOf = r => [[r.left + 2, (r.top + r.bottom) / 2], [r.right - 2, (r.top + r.bottom) / 2], [(r.left + r.right) / 2, r.top + 2], [(r.left + r.right) / 2, r.bottom - 2]];
+    const faces = Array.from(menu.querySelectorAll(".d20-face"));
+    const [closeAt, toggleAt] = ["utility-menu-close", "utility-menu-toggle"].map(id => center(document.getElementById(id)));
+    return {
+      faces: faces.map(face => face.id),
+      clipped: faces.filter(face => !Array.from(face.querySelector(".d20-face__label").children).every(part => hits(cornersOf(box(part)), face))).map(face => face.id),
+      smallestText: Math.min(...faces.map(face => parseFloat(getComputedStyle(face.querySelector(".d20-face__label")).fontSize))),
+      covered: ["utility-menu-close", "clear-storage-btn"].filter(id => !hits(edgesOf(box(document.getElementById(id))), document.getElementById(id))),
+      deleteHeight: box(document.getElementById("clear-storage-btn")).height,
+      closeOffset: Math.max(Math.abs(closeAt[0] - toggleAt[0]), Math.abs(closeAt[1] - toggleAt[1])),
+      overflow: [document.documentElement.scrollWidth - innerWidth, menu.scrollWidth - menu.clientWidth, menu.scrollHeight - menu.clientHeight]
+    };
   });
-  assert(fabTap.outside, "the dice button sits below the open menu");
-  await page.waitForFunction(({ x, y }) => document.elementFromPoint(x, y) === document.querySelector(".site-header"), fabTap);
-  await page.mouse.click(fabTap.x, fabTap.y);
-  assert.equal(await page.locator("#dice-roller-modal").evaluate(el => el.classList.contains("is-open")), false, "the backdrop tap does not reach the page");
-  assert.equal(await page.locator("#utility-menu-toggle").getAttribute("aria-expanded"), "false", "tapping the backdrop closes the menu");
-  assert.equal(await page.locator("#utility-menu").getAttribute("aria-hidden"), "true");
-  assert.equal(await page.evaluate(() => document.getElementById("utility-menu").inert), true);
-  // 跑團模式的選單按鈕在右上角，手機上的選單同樣是左右各留 0.5rem 的全寬面板。
+  for (const [width, height] of [[360, 740], [320, 568], [740, 360], [1280, 800], [390, 844]]) {
+    const at = `${width}×${height}`;
+    await page.setViewportSize({ width, height });
+    await openMenu(page);
+    const layout = await measure();
+    assert.deepEqual(layout.faces, MENU_FACES);
+    assert.deepEqual([layout.clipped, layout.covered], [[], []], `every face, the close button and the delete link are fully visible at ${at}`);
+    assert(layout.smallestText >= 13, `face labels stay readable at ${at}: ${layout.smallestText}px`);
+    assert(layout.deleteHeight >= 44 && layout.closeOffset <= 1, `the close button covers the menu button at ${at}`);
+    assert.deepEqual(layout.overflow, [0, 0, 0], `nothing scrolls at ${at}`);
+    assert.equal(await page.evaluate(() => Boolean(document.querySelector(".tabs-shell").closest("[inert]"))), true, "the page behind is locked");
+    if (width === 390 && process.env.DND_UI_SCREENSHOT_DIR) {
+      fs.mkdirSync(process.env.DND_UI_SCREENSHOT_DIR, { recursive: true });
+      await page.screenshot({ path: path.join(process.env.DND_UI_SCREENSHOT_DIR, "menu.png") });
+    }
+    // 焦點從中央的骰面開始，照畫面順序走，不會跑到背景，也不會把選單捲歪。
+    assert.equal(await focused(), "tabletop-mode-toggle");
+    const order = [];
+    for (let step = 0; step < 6; step++) {
+      await page.keyboard.press("Tab");
+      order.push(await focused());
+      const ring = await page.evaluate(() => [document.activeElement.matches(".d20-face"), getComputedStyle(document.activeElement, "::before").opacity]);
+      if (ring[0]) assert.equal(ring[1], "1", "the focused face shows its ring");
+    }
+    assert.deepEqual(order, ["usage-guide-btn", "menu-export-btn", "adventure-journal-btn", "dice-system-toggle", "clear-storage-btn", "dice-roller-fab"]);
+    assert.equal(await menu.evaluate(menu => menu.scrollLeft), 0, `keyboard focus keeps the die in place at ${at}`);
+    await closeMenu(page);
+    assert.deepEqual([await toggle.getAttribute("aria-expanded"), await menu.getAttribute("aria-hidden"), await menu.evaluate(menu => menu.inert)], ["false", "true", true]);
+    assert.equal(await page.evaluate(() => document.querySelector(".tabs-shell").closest("[inert]")), null, "closing the menu unlocks the page");
+  }
+  // 點骰子外面只關選單，不會點到底下的頁面。
+  await openMenu(page);
+  const outside = await page.locator(".d20-die").evaluate(die => { const r = die.getBoundingClientRect(); return [r.left + 6, r.top + 6]; });
+  await page.evaluate(() => { window.menuTestTaps = 0; document.querySelector(".tabs-shell").parentElement.addEventListener("click", () => { window.menuTestTaps++; }); });
+  await page.mouse.click(...outside);
+  assert.equal(await toggle.getAttribute("aria-expanded"), "false", "tapping outside the die closes the menu");
+  assert.equal(await page.evaluate(() => window.menuTestTaps), 0, "the tap does not reach the page");
+  // 擲骰按鈕浮在選單上，可以直接開始擲。關上後背景要解鎖。
+  await openMenu(page);
+  await page.locator("#dice-roller-fab").click();
+  await page.locator("#dice-roller-modal.is-open").waitFor();
+  assert.equal(await toggle.getAttribute("aria-expanded"), "false", "opening the dice roller closes the menu");
+  await page.keyboard.press("Escape");
+  await page.locator("#dice-roller-modal").waitFor({ state: "hidden" });
+  assert.equal(await page.evaluate(() => document.querySelector(".tabs-shell").closest("[inert]")), null);
+  // 跑團模式的中央骰面改成返回角色卡。
+  const center = page.locator("#tabletop-mode-toggle-label");
+  assert.equal(await center.textContent(), "跑團模式");
   await page.evaluate(() => TabletopMode.setMode("tabletop"));
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 844 });
-    await page.locator("#utility-menu-toggle").click();
-    const box = await page.locator("#utility-menu").boundingBox();
-    assert(Math.abs(box.x - 8) < 1 && Math.abs(width - box.x - box.width - 8) < 1, `tabletop menu spans the viewport at ${width}: ${JSON.stringify(box)}`);
+    await openMenu(page);
+    assert.equal(await center.textContent(), "返回角色卡");
+    assert.deepEqual((await measure()).clipped, [], `tabletop faces fit at ${width}`);
     await page.keyboard.press("Escape");
-    assert.equal(await page.evaluate(() => document.activeElement?.id), "utility-menu-toggle", "Escape returns focus to the toggle");
+    assert.equal(await focused(), "utility-menu-toggle", "Escape returns focus to the toggle");
   }
   await page.evaluate(() => TabletopMode.setMode("sheet"));
   await page.setViewportSize({ width: 390, height: 844 });
+  await verifyMenuPages(page);
 }
 
+// 設定、匯出與分享：窄手機不左右捲，每個選項都有 44px 高，角落留給擲骰與捲動按鈕預覽。
+async function verifyMenuPages(page) {
+  const expected = {
+    "menu-settings": { title: "設定", sections: ["這張角色", "這台裝置"], names: ["自動計算", "開放兼職", "擲骰功能", "捲動按鈕", "主題"] },
+    "menu-export": { title: "匯出與分享", sections: ["這張角色", "給桌友"], names: ["分享連結", "匯出 PDF", "匯出 JSON", "空白角色紙", "網站 QR Code"] }
+  };
+  for (const [width, height] of [[320, 568], [1280, 800], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    for (const [id, { title, sections, names }] of Object.entries(expected)) {
+      const at = `${id} at ${width}px`;
+      await clickMenuEntry(page, `#${id}-btn`);
+      const dialog = page.locator(`.app-dialog[data-variant="${id}"]`);
+      await dialog.waitFor();
+      assert.equal(await page.locator("#utility-menu-toggle").getAttribute("aria-expanded"), "false", "picking a face closes the die");
+      assert.equal(await dialog.getByRole("heading", { level: 2 }).textContent(), title);
+      const layout = await dialog.evaluate(dialog => {
+        const box = element => element.getBoundingClientRect();
+        const shown = selector => Array.from(dialog.querySelectorAll(selector)).filter(element => element.getClientRects().length);
+        const surface = box(dialog.querySelector(".app-dialog__surface")), body = dialog.querySelector(".app-dialog__body");
+        const dice = box(document.getElementById("dice-roller-fab"));
+        return {
+          sections: shown("h3").map(node => node.textContent),
+          names: shown(".tavern-option__copy b, .tavern-dish__name").map(node => node.textContent),
+          fits: body.scrollWidth <= body.clientWidth && surface.left >= 0 && surface.right <= innerWidth && surface.bottom <= innerHeight,
+          short: shown(".tavern-choice, .tavern-dish").filter(node => box(node).height < 44).map(node => node.textContent),
+          cut: shown(".tavern-option, .tavern-dish").filter(node => node.scrollWidth > node.clientWidth + 1).map(node => node.textContent),
+          clearOfDice: surface.bottom <= dice.top || surface.right <= dice.left
+        };
+      });
+      assert.deepEqual([layout.sections, layout.names], [sections, names], at);
+      assert.deepEqual([layout.fits, layout.short, layout.cut], [true, [], []], `${at} fits without sideways scrolling`);
+      if (id === "menu-settings") assert.equal(layout.clearOfDice, true, `${at} leaves the corner free for the preview`);
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "detached" });
+      assert.equal(await page.evaluate(() => document.activeElement?.id), "utility-menu-toggle");
+      assert.equal(await page.locator(`#menu-pages > #${id}`).count(), 1, "the page goes back to its place and keeps its controls");
+    }
+  }
+}
+
+// 分享模式沒有的功能不留按鈕，選單裡露出空白骰面，設定只剩這台裝置的偏好。
 async function verifyShareMenuLayout(page) {
+  const names = selector => page.locator(selector).evaluateAll(nodes => nodes.filter(node => node.getClientRects().length).map(node => node.textContent));
   for (const width of [320, 390, 1100]) {
     await page.setViewportSize({ width, height: 900 });
-    await page.locator("#utility-menu-toggle").click();
-    const menu = page.locator("#utility-menu");
-    const layout = await menu.evaluate(root => {
-      // 從實際位置讀出每一列；獨立一列的按鈕也必須真的佔滿兩欄。
-      const rows = grid => {
-        const result = [];
-        const bounds = grid.getBoundingClientRect();
-        let top;
-        for (const item of grid.children) {
-          if (!item.getClientRects().length) continue;
-          const box = item.getBoundingClientRect();
-          if (box.top !== top) result.push([]);
-          top = box.top;
-          const id = item.id || item.querySelector("input").id;
-          const full = Math.abs(box.width - bounds.width) < 1;
-          result[result.length - 1].push(full ? id + ":full" : id);
-        }
-        return result;
-      };
-      return {
-        groups: Array.from(root.querySelectorAll(".utility-menu__grid"), rows),
-        settings: rows(root.querySelector(".utility-menu__settings-row")),
-        fits: Array.from(root.querySelectorAll(".utility-menu__button, .utility-menu__setting")).every(item => item.scrollWidth <= item.clientWidth + 1)
-      };
-    });
-    assert.deepEqual(layout.groups, [
-      [["tabletop-mode-toggle:full"]],
-      [["switch-character-btn:full"], ["export-json-btn", "export-pdf-btn"]],
-      [["usage-guide-btn", "al-rules-btn"], ["bestiary-viewer-btn", "reference-deities-btn"], ["open-sheet-download-btn", "open-qr-btn"]],
-      []
-    ], `share menu rows at ${width}px`);
-    assert.deepEqual(layout.settings, [["dice-system-toggle", "scroll-buttons-toggle"], ["classic-theme-toggle", "color-mode-toggle"]]);
-    assert(layout.fits, `share menu labels fit at ${width}px`);
-    assert.equal(await menu.locator(".utility-menu__system").isVisible(), false);
-    assert.equal(await menu.locator("#multiclass-toggle").isDisabled(), true);
-    assert.equal(await menu.locator("#usage-guide-btn").isEnabled(), true);
-    await page.locator("#utility-menu-toggle").click();
+    await openMenu(page);
+    const faces = await page.locator("#utility-menu .d20-face").evaluateAll(nodes => nodes.filter(node => node.getClientRects().length).map(node => node.id));
+    assert.deepEqual(faces, MENU_FACES.filter(id => !["user-library-btn", "adventure-journal-btn"].includes(id)), `share menu faces at ${width}px`);
+    assert.equal(await page.locator("#clear-storage-btn").isVisible(), false);
+    assert.equal(await page.locator("#usage-guide-btn").isEnabled(), true);
+    await closeMenu(page);
+    const settings = await openSettings(page);
+    assert.deepEqual(await names("#menu-settings :is(h3, .tavern-option__copy b)"), ["這台裝置", "擲骰功能", "捲動按鈕", "主題"], `share settings at ${width}px`);
+    assert.equal(await settings.locator("#multiclass-toggle").isDisabled(), true);
+    await page.keyboard.press("Escape");
+    await clickMenuEntry(page, "#menu-export-btn");
+    await page.locator('.app-dialog[data-variant="menu-export"]').waitFor();
+    assert.deepEqual(await names("#menu-export .tavern-dish__name"), ["匯出 PDF", "匯出 JSON", "空白角色紙", "網站 QR Code"], `share export at ${width}px`);
+    await page.keyboard.press("Escape");
   }
 }
 
@@ -601,11 +573,12 @@ async function verifyAppearanceAndLayout(browser, page, url) {
   await page.locator("#class").selectOption("rogue");
   await page.locator("#level").selectOption("3");
   await page.locator("#race").selectOption("human");
-  await page.locator("#utility-menu-toggle").click();
   for (const family of ["classic", "warm"]) for (const mode of ["light", "dark"]) {
     const stateBefore = await page.evaluate(() => JSON.stringify(collectStateObject()));
-    if (await page.locator("#classic-theme-toggle").isChecked() !== (family === "classic")) await page.locator(".utility-menu__setting--theme").click();
-    if (await page.evaluate(() => document.documentElement.dataset.theme) !== mode) await page.locator(".utility-menu__setting--dark").click();
+    await openSettings(page);
+    await chooseSetting(page, "ui-theme", family);
+    await page.keyboard.press("Escape");
+    if (await page.evaluate(() => document.documentElement.dataset.theme) !== mode) await clickMenuEntry(page, "#color-mode-toggle");
     assert.deepEqual(await page.evaluate(() => [document.documentElement.dataset.uiTheme, document.documentElement.dataset.theme]), [family, mode]);
     assert.equal(await page.evaluate(() => JSON.stringify(collectStateObject())), stateBefore, "appearance controls must not change character JSON");
     await reloadAsOwner(page);
@@ -771,32 +744,31 @@ async function verifyAppearanceAndLayout(browser, page, url) {
       el.classList.remove("is-calculation-enabled");
       return line;
     }), "none", `${family}-${mode}: weapon attack numbers that open the calculation popup have no underline`);
-    await page.locator("#utility-menu-toggle").click();
+    await openMenu(page);
     await screenshot(`${family}-${mode}-menu`);
-    await page.locator(".utility-menu__setting--dark").waitFor({ state: "visible" });
-    // 暗色模式與切換主題都是 role="switch" 的勾選框，狀態跟著目前明暗與主題（C3：切換主題開著是經典、關著是暖紙）。
-    assert.deepEqual(await page.evaluate(() => ({
-      dark: document.getElementById("color-mode-toggle").checked,
-      role: document.getElementById("color-mode-toggle").getAttribute("role"),
-      classic: document.getElementById("classic-theme-toggle").checked,
-      themeRole: document.getElementById("classic-theme-toggle").getAttribute("role"),
-      old: [document.getElementById("theme-toggle"), document.getElementById("theme-classic-option"), document.getElementById("theme-current-label")]
-    })), { dark: mode === "dark", role: "switch", classic: family === "classic", themeRole: "switch", old: [null, null, null] });
-    await page.locator("#color-mode-toggle").focus();
-    assert.equal(await page.locator("#color-mode-toggle").evaluate(el => document.activeElement === el), true, "dark mode switch receives keyboard focus");
+    // 亮暗是骰面上的開關，按了留在選單。主題在設定裡圈選，兩者互不影響。
+    const lamp = page.locator("#color-mode-toggle");
+    assert.deepEqual([await lamp.getAttribute("role"), await lamp.getAttribute("aria-checked")], ["switch", String(mode === "dark")]);
+    await lamp.focus();
     await page.keyboard.press("Space");
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), mode === "dark" ? "light" : "dark");
+    assert.equal(await lamp.getAttribute("aria-checked"), String(mode !== "dark"));
     await page.keyboard.press("Space");
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), mode, "Space restores brightness");
-    await page.locator("#classic-theme-toggle").focus();
-    await page.keyboard.press("Space");
-    const switchedTo = family === "warm" ? "classic" : "warm";
-    assert.equal(await page.evaluate(() => document.documentElement.dataset.uiTheme), switchedTo, "Space switches the theme");
-    await page.waitForFunction(text => Array.from(document.querySelectorAll(".app-toast")).some(toast => toast.textContent === text), `已切換主題：${switchedTo === "warm" ? "暖紙" : "經典"}`);
-    await page.keyboard.press("Space");
-    assert.deepEqual(await page.evaluate(() => [document.documentElement.dataset.uiTheme, document.documentElement.dataset.theme]), [family, mode], "keyboard switches are independent");
-    assert.equal(await page.locator("#utility-menu").getAttribute("aria-hidden"), "false", "appearance controls keep the menu open");
-    await page.locator("#utility-menu-toggle").click();
+    assert.equal(await page.locator("#utility-menu").getAttribute("aria-hidden"), "false", "the brightness face keeps the menu open");
+    await closeMenu(page);
+    const settings = await openSettings(page);
+    await screenshot(`${family}-${mode}-settings`);
+    const chosenTheme = settings.locator('input[name="ui-theme"]:checked');
+    assert.equal(await chosenTheme.inputValue(), family);
+    await chosenTheme.focus();
+    await page.keyboard.press("ArrowRight");
+    assert.deepEqual(await page.evaluate(() => [document.documentElement.dataset.uiTheme, dndStorage.getItem("dnd.uiTheme.v1")]),
+      family === "warm" ? ["classic", "classic"] : ["warm", "warm"], "arrow keys switch the theme");
+    await page.keyboard.press("ArrowRight");
+    assert.deepEqual(await page.evaluate(() => [document.documentElement.dataset.uiTheme, document.documentElement.dataset.theme]), [family, mode], "theme and brightness are independent");
+    await page.keyboard.press("Escape");
+    await settings.waitFor({ state: "detached" });
 
     for (const width of [320, 360, 390, 430, 720, 1024]) {
       await page.setViewportSize({ width, height: 900 });
@@ -1127,17 +1099,32 @@ async function verifyAppearanceAndLayout(browser, page, url) {
     await sheetDialog.locator(".app-dialog__button--primary").click();
     await sheetDialog.waitFor({ state: "hidden" });
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page.evaluate(() => {
-      const toggle = document.getElementById("dice-system-toggle");
-      toggle.checked = true;
-      toggle.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+    await page.evaluate(() => DiceRoller.setEnabled(true));
     const dice = page.locator("#dice-roller-fab");
-    assert.equal(await dice.evaluate(button => {
-      const style = getComputedStyle(button);
-      return button.textContent.trim() === "🎲" && parseFloat(style.borderRadius) >= button.offsetWidth / 2
-        && style.backgroundColor !== "rgba(0, 0, 0, 0)";
-    }), true, `${family} ${mode} 保留骰子圖案和圓形底色`);
+    // 擲骰按鈕是 D20 圖形。亮色靠骰體、暗色靠稜線和頁面分開，稜線在骰體上也要看得清楚。
+    const die = await dice.evaluate(button => {
+      const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+      const paint = (color, under) => {
+        context.fillStyle = under; context.fillRect(0, 0, 1, 1);
+        context.fillStyle = color; context.fillRect(0, 0, 1, 1);
+        return Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3));
+      };
+      const luminance = rgb => { const [r, g, b] = rgb.map(value => { value /= 255; return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+      const contrast = (a, b) => { const [light, dark] = [a, b].map(color => luminance(paint(color, "#fff"))).sort((x, y) => y - x); return (light + 0.05) / (dark + 0.05); };
+      const token = name => {
+        const probe = document.createElement("span");
+        probe.style.cssText = `transition: none; color: var(${name})`;
+        button.append(probe);
+        const color = getComputedStyle(probe).color;
+        probe.remove();
+        return color;
+      };
+      const page = getComputedStyle(document.documentElement).backgroundColor, body = token("--die-face-2"), line = token("--die-line");
+      return { text: button.textContent.trim(), icon: button.querySelector("use")?.getAttribute("href"),
+        outline: Math.max(contrast(body, page), contrast(line, page)), lines: contrast(line, body) };
+    });
+    assert.deepEqual([die.text, die.icon], ["", "#icon-d20-solid"], "the dice button shows a D20 instead of an emoji");
+    assert(die.outline >= 3 && die.lines >= 3, `${family}-${mode} the die stands out from the page: ${JSON.stringify(die)}`);
     await dice.click();
     await page.locator('[data-die="20"]').click();
     await page.locator("#dice-roller-roll").click();
@@ -1149,7 +1136,6 @@ async function verifyAppearanceAndLayout(browser, page, url) {
     // Start each family/mode check with the same character data.
     await page.evaluate(() => showTab("basic"));
     await page.locator("#class").selectOption("rogue");
-    await page.locator("#utility-menu-toggle").click();
   }
 
   // Existing users retain their brightness, including when no family is saved.
@@ -1170,14 +1156,20 @@ async function verifyAppearanceAndLayout(browser, page, url) {
   await setup.close();
   await gotoWorkspaceSheet(blocked, url);
   assert.equal(await blocked.evaluate(() => dndStorage.setItem("dnd.theme.v1", "dark")), false);
-  await blocked.locator("#utility-menu-toggle").click();
-  await blocked.locator(".utility-menu__setting--dark").click();
-  await blocked.locator(".utility-menu__setting--theme").click();
+  await clickMenuEntry(blocked, "#color-mode-toggle");
+  await closeMenu(blocked);
+  await openSettings(blocked);
+  await chooseSetting(blocked, "ui-theme", "classic");
   assert.deepEqual(await blocked.evaluate(() => [document.documentElement.dataset.uiTheme, document.documentElement.dataset.theme]), ["classic", "dark"]);
   await context.close();
-  console.log("Appearance: four themes, persistence, keyboard, blocked storage, menu, skill layouts, tabletop and Quick Build passed.");
+  console.log("Appearance: four themes, persistence, keyboard, blocked storage, die menu, settings and export pages, skill layouts, tabletop and Quick Build passed.");
 }
 
+// 骰子換邊時會滾過去，停下來才量得準。
+const diceSettled = page => page.evaluate(() =>
+  Promise.all(document.getElementById("dice-roller-fab").getAnimations().map(animation => animation.finished)).then(() => {}));
+
+// 骰子與捲動按鈕各自選左邊或右邊。同一邊時捲動按鈕疊在骰子上方，不同邊時都貼齊底部。
 async function verifyFloatingDice(browser, url) {
   for (const [width, height] of [[320, 568], [412, 915], [1280, 800]]) {
     const mobile = width < 720;
@@ -1185,14 +1177,16 @@ async function verifyFloatingDice(browser, url) {
     try {
       await gotoWorkspaceSheet(page, url);
       const cdp = await page.context().newCDPSession(page);
-      const safe = width === 412 ? { bottom: 34, right: 26 } : { bottom: 0, right: 0 };
+      const safe = width === 412 ? { bottom: 34, right: 26, left: 22 } : { bottom: 0, right: 0, left: 0 };
       if (safe.bottom) await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: safe });
       const dice = page.locator("#dice-roller-fab");
       const up = page.locator("#scrollToTopBtn");
       const down = page.locator("#scrollToBottomBtn");
-      const toggleScroll = () => page.evaluate(() => document.getElementById("scroll-buttons-toggle").click());
+      const setScroll = position => page.evaluate(position => ScrollButtons.setPosition(position), position);
       const focused = () => page.evaluate(() => document.activeElement.id);
       const center = box => box.x + box.width / 2;
+      const inset = (box, side, frame = { x: 0, width }) => side === "left" ? box.x - frame.x : frame.x + frame.width - box.x - box.width;
+      const below = box => height - box.y - box.height;
       const assertFooter = async label => {
         await page.waitForFunction(() => document.documentElement.scrollHeight - scrollY - innerHeight < 2);
         assert.deepEqual(await page.evaluate(() => {
@@ -1205,69 +1199,173 @@ async function verifyFloatingDice(browser, url) {
           }).map(link => link.textContent);
         }), [], `${label} 捲到底後每個頁尾連結都能點`);
       };
-      const initial = await dice.boundingBox();
-      assert.ok(initial, `${width}px 角色載入時顯示骰子`);
-      const right = width - initial.x - initial.width;
-      const bottom = height - initial.y - initial.height;
-      assert.ok(initial.width === initial.height && Math.abs(initial.width - 48) <= 2
-        && right >= safe.right && right <= safe.right + 24 && bottom >= safe.bottom && bottom <= safe.bottom + 24,
-        `${width}px 骰子固定在畫面右下且避開安全區 ${JSON.stringify(initial)}`);
+      assert.equal(await page.evaluate(() => document.documentElement.dataset.diceSide), "right", "骰子預設在右邊");
+      for (const side of ["right", "left"]) {
+        await page.evaluate(side => DiceRoller.setSide(side), side);
+        await diceSettled(page);
+        const initial = await dice.boundingBox();
+        assert.ok(initial, `${width}px 角色載入時顯示骰子`);
+        const gap = inset(initial, side);
+        const bottom = below(initial);
+        assert.ok(initial.width === initial.height && Math.abs(initial.width - 52) <= 2
+          && gap >= safe[side] && gap <= safe[side] + 24 && bottom >= safe.bottom && bottom <= safe.bottom + 24,
+          `${width}px 骰子固定在畫面${side}下角且避開安全區 ${JSON.stringify(initial)}`);
 
-      for (const mode of ["sheet", "tabletop"]) {
-        const label = `${width}px ${mode}`;
-        assert.equal(await page.evaluate(() => TabletopMode.getMode()), mode);
-        assert.equal(await up.isVisible(), false);
-        assert.equal(await down.isVisible(), false);
-        assert.deepEqual(await dice.boundingBox(), initial, `${label} 切換模式不移動骰子`);
-        if (!mobile) {
-          await dice.hover();
-          await page.waitForFunction(() => getComputedStyle(document.getElementById("dice-roller-fab"), "::after").opacity === "1");
-          assert.equal(await dice.evaluate(el => getComputedStyle(el, "::after").content), '"點我擲骰"');
-          // 偽元素沒有 getBoundingClientRect，直接量 Chromium 畫出的提示框。
-          const { root } = await cdp.send("DOM.getDocument");
-          const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector: "#dice-roller-fab" });
-          const { node } = await cdp.send("DOM.describeNode", { nodeId, depth: 1 });
-          const after = node.pseudoElements.find(el => el.pseudoType === "after");
-          const { model } = await cdp.send("DOM.getBoxModel", { backendNodeId: after.backendNodeId });
-          assert.ok(model.border.every((p, i) => p >= 0 && p <= (i % 2 ? height : initial.x)), `${label} 懸浮提示完整顯示在骰子左側`);
-          await page.mouse.move(0, 0);
+        for (const mode of ["sheet", "tabletop"]) {
+          const label = `${width}px ${mode} ${side}`;
+          assert.equal(await page.evaluate(() => TabletopMode.getMode()), mode);
+          assert.equal(await up.isVisible(), false);
+          assert.equal(await down.isVisible(), false);
+          assert.deepEqual(await dice.boundingBox(), initial, `${label} 切換模式不移動骰子`);
+          if (!mobile) {
+            await dice.hover();
+            await page.waitForFunction(() => getComputedStyle(document.getElementById("dice-roller-fab"), "::after").opacity === "1");
+            assert.equal(await dice.evaluate(el => getComputedStyle(el, "::after").content), '"點我擲骰"');
+            // 偽元素沒有 getBoundingClientRect，直接量 Chromium 畫出的提示框。
+            const { root } = await cdp.send("DOM.getDocument");
+            const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector: "#dice-roller-fab" });
+            const { node } = await cdp.send("DOM.describeNode", { nodeId, depth: 1 });
+            const after = node.pseudoElements.find(el => el.pseudoType === "after");
+            const { model } = await cdp.send("DOM.getBoxModel", { backendNodeId: after.backendNodeId });
+            const [from, to] = side === "right" ? [0, initial.x] : [initial.x + initial.width, width];
+            assert.ok(model.border.every((p, i) => i % 2 ? p >= 0 && p <= height : p >= from && p <= to), `${label} 懸浮提示完整顯示在骰子內側`);
+            await page.mouse.move(width / 2, 0);
+          }
+          await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+          await assertFooter(label);
+          await setScroll(side);
+          await down.click();
+          await assertFooter(label + " 開啟捲動按鈕");
+          const [upper, lower] = await Promise.all([up.boundingBox(), down.boundingBox()]);
+          assert.ok(Math.abs(center(upper) - center(initial)) < 1 && Math.abs(center(lower) - center(initial)) < 1
+            && upper.y + upper.height <= lower.y && lower.y + lower.height <= initial.y, `${label} ▲、▼、骰子由上到下排成一列`);
+          assert.deepEqual(await dice.boundingBox(), initial, `${label} 捲到底和開啟捲動按鈕不移動骰子`);
+          await page.locator("#footer-bug-report").focus();
+          for (const id of ["scrollToTopBtn", "scrollToBottomBtn", "dice-roller-fab"]) {
+            await page.keyboard.press("Tab");
+            assert.equal(await focused(), id, `${label} Tab 依畫面順序`);
+          }
+          await page.keyboard.press("Enter");
+          await page.locator("#dice-roller-modal.is-open").waitFor();
+          await page.keyboard.press("Escape");
+          await page.locator("#dice-roller-modal").waitFor({ state: "hidden" });
+          assert.equal(await focused(), "dice-roller-fab", `${label} 關閉視窗還原焦點`);
+
+          // 改到另一邊：兩者都貼齊底部，互不影響。
+          const other = side === "right" ? "left" : "right";
+          await setScroll(other);
+          await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+          await assertFooter(label + " 捲動按鈕在另一邊");
+          const [content, apart] = await Promise.all([page.locator("body").boundingBox(), down.boundingBox()]);
+          assert.deepEqual(await dice.boundingBox(), initial, `${label} 移動捲動按鈕不影響骰子`);
+          assert.ok(Math.abs(below(apart) - bottom) < 1 && inset(apart, other, content) >= 0 && inset(apart, other, content) <= safe[other] + 24,
+            `${label} 捲動按鈕貼齊另一側的底部 ${JSON.stringify(apart)}`);
+
+          await setScroll(side);
+          await page.evaluate(() => DiceRoller.setEnabled(false));
+          assert.equal(await dice.isVisible(), false);
+          const [body, top, base] = await Promise.all([page.locator("body").boundingBox(), up.boundingBox(), down.boundingBox()]);
+          assert.ok(Math.abs(below(base) - bottom) < 1 && Math.abs(inset(base, side, body) - gap) < 1
+            && top.x === base.x && top.y + top.height === base.y, `${label} 關閉擲骰時捲動按鈕回到內容區的下角`);
+          await setScroll("off");
+          await page.evaluate(() => DiceRoller.setEnabled(true, { announce: false }));
+          await dice.focus();
+          await page.evaluate(next => TabletopMode.setMode(next), mode === "sheet" ? "tabletop" : "sheet");
+          assert.equal(await focused(), "dice-roller-fab", `${label} 切換模式時骰子保留焦點`);
         }
-        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-        await assertFooter(label);
-        await toggleScroll();
-        await down.click();
-        await assertFooter(label + " 開啟捲動按鈕");
-        const [upper, lower] = await Promise.all([up.boundingBox(), down.boundingBox()]);
-        assert.ok(Math.abs(center(upper) - center(initial)) < 1 && Math.abs(center(lower) - center(initial)) < 1
-          && upper.y + upper.height <= lower.y && lower.y + lower.height <= initial.y, `${label} ▲、▼、骰子由上到下排成一列`);
-        assert.deepEqual(await dice.boundingBox(), initial, `${label} 捲到底和開啟捲動按鈕不移動骰子`);
-        await page.locator("#footer-bug-report").focus();
-        for (const id of ["scrollToTopBtn", "scrollToBottomBtn", "dice-roller-fab"]) {
-          await page.keyboard.press("Tab");
-          assert.equal(await focused(), id, `${label} Tab 依畫面順序`);
-        }
-        await page.keyboard.press("Enter");
-        await page.locator("#dice-roller-modal.is-open").waitFor();
-        await page.keyboard.press("Escape");
-        await page.locator("#dice-roller-modal").waitFor({ state: "hidden" });
-        assert.equal(await focused(), "dice-roller-fab", `${label} 關閉視窗還原焦點`);
-        await page.evaluate(() => DiceRoller.setEnabled(false));
-        assert.equal(await dice.isVisible(), false);
-        const [body, top, base] = await Promise.all([page.locator("body").boundingBox(), up.boundingBox(), down.boundingBox()]);
-        assert.ok(Math.abs(height - base.y - base.height - bottom) < 1
-          && Math.abs(body.x + body.width - base.x - base.width - right) < 1
-          && top.x === base.x && top.y + top.height === base.y, `${label} 關閉擲骰時捲動按鈕回到內容區右下角`);
-        await toggleScroll();
-        await page.evaluate(() => DiceRoller.setEnabled(true, { announce: false }));
-        await dice.focus();
-        await page.evaluate(next => TabletopMode.setMode(next), mode === "sheet" ? "tabletop" : "sheet");
-        assert.equal(await focused(), "dice-roller-fab", `${label} 切換模式時骰子保留焦點`);
       }
     } finally { await page.close(); }
   }
 }
 
-// 工具選單「捲動按鈕」：有視窗開著時改捲最上層視窗的內容區，按鈕貼在內容區右下角、不蓋住底部操作列；
+// 設定頁：骰子與捲動按鈕各自選邊、即時預覽，記在裝置上，不寫進角色、匯出或分享。
+async function verifyMenuSettings(browser, url) {
+  const { context, page } = await newUiContext(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+  const settings = page.locator('.app-dialog[data-variant="menu-settings"]');
+  const positions = async () => {
+    await diceSettled(page);
+    return page.evaluate(() => ["dice-roller-fab", "scrollToTopBtn"].map(id => {
+      const box = document.getElementById(id).getBoundingClientRect();
+      return !box.width ? "off" : box.left + box.width / 2 < innerWidth / 2 ? "left" : "right";
+    }));
+  };
+  const chosen = () => settings.locator("input[type=radio]:checked").evaluateAll(inputs => inputs.map(input => input.name + "=" + input.value));
+  const saved = () => page.evaluate(() => ["dnd.diceSystemEnabled.v1", "dnd.diceSide.v1", "dnd.scrollButtonsVisible.v1", "dnd.scrollButtonsSide.v1"].map(key => localStorage.getItem(key)));
+  const character = () => page.evaluate(() => JSON.stringify(collectStateObject()));
+  try {
+    await gotoWorkspaceSheet(page, url);
+    await page.evaluate(() => { applyStateObject({ class: "fighter", level: "2", race: "human", background: "soldier", con: "14" }); return saveAllFields(); });
+    const before = await character();
+    assert.deepEqual(await positions(), ["right", "off"], "舊裝置沒有選過哪一邊時，骰子維持在右邊");
+    await openSettings(page);
+    assert.deepEqual(await chosen(), ["dice-position=right", "scroll-position=off", "ui-theme=warm"]);
+    await chooseSetting(page, "scroll-position", "right");
+    assert.deepEqual(await positions(), ["right", "right"]);
+    await chooseSetting(page, "dice-position", "left");
+    assert.deepEqual(await positions(), ["left", "right"], "骰子和捲動按鈕可以放在不同邊");
+    // 預覽中的按鈕看得到、點不到，也不改捲設定視窗。
+    assert.deepEqual(await page.evaluate(() => ["dice-roller-fab", "scrollToTopBtn", "scrollToBottomBtn"].map(id => getComputedStyle(document.getElementById(id)).pointerEvents)), ["none", "none", "none"]);
+    assert.equal(await page.evaluate(() => document.getElementById("scroll-buttons").classList.contains("is-in-modal")), false);
+    await chooseSetting(page, "scroll-position", "left");
+    assert.deepEqual(await positions(), ["left", "left"]);
+    await chooseSetting(page, "scroll-position", "right");
+    await chooseSetting(page, "dice-position", "off");
+    assert.deepEqual([await positions(), await page.evaluate(() => DiceRoller.isEnabled())], [["off", "right"], false], "不要骰子時捲動按鈕留在原處");
+
+    // 開關文字：點已經圈起來的字不變，點另一個字或名稱才切換。存進角色的只有自動計算。
+    const auto = settings.getByRole("switch", { name: "自動計算", exact: true });
+    assert.equal(await settings.getByRole("switch", { name: "開放兼職", exact: true }).isChecked(), false);
+    const row = settings.locator("label:has(#auto-calculate-key-stats-toggle)");
+    await row.locator('[data-switch-value="on"]').click();
+    assert.equal(await auto.isChecked(), true);
+    await row.locator('[data-switch-value="off"]').click();
+    assert.equal(await auto.isChecked(), false);
+    await row.locator('[data-switch-value="off"]').click();
+    assert.equal(await auto.isChecked(), false);
+    await row.locator("b").click();
+    assert.equal(await auto.isChecked(), true);
+    await auto.focus();
+    await page.keyboard.press("Space");
+    assert.equal(await auto.isChecked(), false);
+    // 手填的數字和計算結果不同時會先確認。確認視窗疊在設定上，取消就維持關閉。
+    await page.evaluate(() => {
+      const skill = document.getElementById("skill-運動");
+      skill.value = "+9";
+      skill.dispatchEvent(new Event("input", { bubbles: true }));
+      skill.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const confirm = page.getByRole("alertdialog", { name: "開啟自動計算", exact: true });
+    for (const [answer, expected] of [["繼續手動", false], ["開啟並更新", true]]) {
+      await row.locator('[data-switch-value="on"]').click();
+      await confirm.getByRole("button", { name: answer, exact: true }).click();
+      await confirm.waitFor({ state: "detached" });
+      assert.deepEqual([await auto.isChecked(), await settings.isVisible()], [expected, true], answer);
+    }
+    await page.keyboard.press("Escape");
+    await settings.waitFor({ state: "detached" });
+    assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById("scrollToTopBtn")).pointerEvents), "auto", "關閉設定後按鈕可以使用");
+
+    // 骰面的擲骰開關回到上次選的左邊，選單留著。
+    await clickMenuEntry(page, "#dice-system-toggle");
+    assert.deepEqual([await positions(), await page.locator("#dice-system-toggle").getAttribute("aria-checked")], [["left", "right"], "true"]);
+    assert.equal(await page.locator("#utility-menu-toggle").getAttribute("aria-expanded"), "true");
+    await page.locator(".app-toast", { hasText: "骰子放上桌了。" }).waitFor();
+    await closeMenu(page);
+
+    assert.deepEqual(await saved(), ["true", "left", "true", "right"]);
+    await reloadAsOwner(page);
+    await page.waitForFunction(() => window.WorkspaceCharacters?.getActive() && document.getElementById("alignment")?.dataset.autosaveBound === "true");
+    assert.deepEqual(await positions(), ["left", "right"], "重新整理後記得兩邊的選擇");
+    await openSettings(page);
+    assert.deepEqual(await chosen(), ["dice-position=left", "scroll-position=right", "ui-theme=warm"]);
+    await page.keyboard.press("Escape");
+    assert.equal(await character(), before, "這台裝置的偏好不寫進角色");
+    assert.doesNotMatch(await page.evaluate(() => [collectJsonExportText().text, JSON.stringify(collectShareState())].join()), /diceSide|scrollButtonsSide|dice-position|scroll-position|ui-theme/u);
+  } finally { await context.close(); }
+  console.log("Menu settings: independent sides, live preview, option words, keyboard, die face switch, reload and character isolation passed.");
+}
+
+// 捲動按鈕：有視窗開著時改捲最上層視窗的內容區，按鈕貼在內容區選定那一側的下角、不蓋住底部操作列；
 // 最上層視窗沒有可捲的內容時不顯示，關掉視窗後回到捲整頁。
 async function verifyScrollButtonsInModals(browser, url) {
   const page = await newUiPage(browser, { viewport: { width: 390, height: 700 }, reducedMotion: "reduce" });
@@ -1283,7 +1381,7 @@ async function verifyScrollButtonsInModals(browser, url) {
         visible,
         inModal: document.getElementById("scroll-buttons").classList.contains("is-in-modal"),
         inert: Boolean(top.closest("[inert]")),
-        inline: [top, bottom].map(button => [button.style.right, button.style.bottom, button.style.zIndex].join("|")),
+        inline: [top, bottom].map(button => [button.style.left, button.style.right, button.style.bottom, button.style.zIndex].join("|")),
         hit: visible ? [hit(top), hit(bottom)] : null,
         buttons: visible ? [rect(top), rect(bottom)] : null,
         target: target ? rect(target) : null,
@@ -1314,10 +1412,6 @@ async function verifyScrollButtonsInModals(browser, url) {
       await page.locator("#scrollToTopBtn").click();
       await page.waitForFunction(target => document.querySelector(target).scrollTop === 0, selector);
     };
-    const openMenuButton = async id => {
-      if (!await page.locator(`#${id}`).isVisible()) await page.locator("#utility-menu-toggle").click();
-      await page.locator(`#${id}`).click();
-    };
 
     assert.equal((await state()).visible, false, "scroll buttons start hidden");
     // 搜尋鈕首次出現及換頁後都要緊接頁籤列，包含同一幀內接連切換。
@@ -1333,9 +1427,9 @@ async function verifyScrollButtonsInModals(browser, url) {
     }
     await page.evaluate(() => showTab("basic"));
     await settled();
-    await page.evaluate(() => document.getElementById("scroll-buttons-toggle").click());
+    await page.evaluate(() => ScrollButtons.setPosition("right"));
     const onPage = await state();
-    assert.deepEqual([onPage.visible, onPage.inModal, onPage.inline], [true, false, ["||", "||"]], "on the page the buttons keep the stylesheet position");
+    assert.deepEqual([onPage.visible, onPage.inModal, onPage.inline], [true, false, ["|||", "|||"]], "on the page the buttons keep the stylesheet position");
 
     // 角色能力視窗（職業／特性／背景／種族共用），沒有底部操作列。
     await page.locator("#class").selectOption("druid");
@@ -1365,28 +1459,38 @@ async function verifyScrollButtonsInModals(browser, url) {
     }
     await settled();
     const afterDialog = await state();
-    assert.deepEqual([afterDialog.visible, afterDialog.inModal, afterDialog.inline], [true, false, ["||", "||"]], "closing the modal returns the buttons to the page");
+    assert.deepEqual([afterDialog.visible, afterDialog.inModal, afterDialog.inline], [true, false, ["|||", "|||"]], "closing the modal returns the buttons to the page");
 
     // 有底部操作列的 AppDialog：按鈕在內容區裡，不蓋住操作列。
     await page.evaluate(() => { void AppDialog.showMessage({ title: "長內容", message: "一行\n".repeat(200) }); });
     await scrollBothWays(".app-dialog__body", "dialog with footer");
     const footerTop = await page.locator(".app-dialog__actions").evaluate(el => el.getBoundingClientRect().top);
-    assert((await state(".app-dialog__body")).buttons[1].bottom <= footerTop + 1, "buttons stay above the dialog actions");
+    const onRight = await state(".app-dialog__body");
+    assert(onRight.buttons[1].bottom <= footerTop + 1, "buttons stay above the dialog actions");
+    assert(onRight.target.right - onRight.buttons[0].right <= 24, "the right side follows the dialog's right edge");
+    await page.evaluate(() => ScrollButtons.setPosition("left"));
+    await scrollBothWays(".app-dialog__body", "dialog with footer, left side");
+    const onLeft = await state(".app-dialog__body");
+    assert(onLeft.buttons[0].left - onLeft.target.left <= 8, "the left side follows the dialog's left edge");
+    await page.evaluate(() => ScrollButtons.setPosition("right"));
     await page.keyboard.press("Escape");
 
-    // 認識神祇。
-    assert.equal(await page.locator("#deity-info-content .deity-item").count(), 0);
-    await openMenuButton("reference-deities-btn");
-    assert.equal(await page.locator("#deity-info-content .deity-item").count(),
+    // 資料查閱的神祇：疊在查閱視窗上，關掉後回到查閱視窗，再關才回到頁面。
+    assert.equal(await page.locator(".deity-item").count(), 0);
+    await openReference(page, "deity");
+    assert.equal(await page.locator(".deity-item").count(),
       await page.evaluate(() => ReferenceData.deities.groups.reduce((sum, group) => sum + group.items.length, 0)));
-    await scrollBothWays(".deity-info-content", "deities");
+    await scrollBothWays('.app-dialog[data-variant="deities"] .app-dialog__body', "deities");
+    await page.keyboard.press("Escape");
+    await settled();
+    assertInside(await state('.app-dialog[data-variant="reference-reader"] .app-dialog__body'), "reference directory");
     await page.keyboard.press("Escape");
     await settled();
     assert.equal((await state()).inModal, false, "closing deities returns the buttons to the page");
 
     // 冒險日誌：內容區在標頭與頁尾之間。先放一頁舊格式的日誌（開啟時搬進 IndexedDB），矮視窗確保要捲。
     await page.evaluate(() => dndStorage.setItem("dnd.adventureJournal.v1", JSON.stringify({ kind: "twd20-adventure-journal", version: 1, entries: [{ id: "scroll", characterName: "角色甲", classLevel: "遊俠 3 級", race: "精靈", adventureDate: "2026-10-01", adventureName: "森林調查", dmName: "DM", notes: "一行\n".repeat(40), gold: 1, downtime: 1, magicItems: "" }] })));
-    await openMenuButton("adventure-journal-btn");
+    await clickMenuEntry(page, "#adventure-journal-btn");
     await page.waitForFunction(() => document.querySelector("#adventure-journal")?.getAttribute("aria-busy") === "false");
     await page.setViewportSize({ width: 390, height: 420 });
     await scrollBothWays("#adventure-journal .journal-body", "journal");
@@ -1395,15 +1499,16 @@ async function verifyScrollButtonsInModals(browser, url) {
     await page.locator('#adventure-journal [data-journal-action="close"]').click();
     await page.setViewportSize({ width: 390, height: 700 });
 
-    // 快速創角：整頁被固定住，只捲精靈的內容區；按鈕不蓋住「下一步」。
-    await openMenuButton("help-quick-build-btn");
+    // 快速創角：整頁被固定住，只捲精靈的內容區；按鈕不蓋住「下一步」。入口只在空白角色卡的數值頁。
+    for (const id of ["class", "level", "background", "race"]) await page.locator("#" + id).selectOption("");
+    await page.locator("#help-quick-build-btn").click();
     await page.locator("#quick-build-wizard.open").waitFor();
     await scrollBothWays("#quick-build-wizard .quick-build-body", "quick build");
     const wizardFooterTop = await page.locator("#quick-build-wizard .quick-build-footer:not([hidden])").evaluate(el => el.getBoundingClientRect().top);
     assert((await state("#quick-build-wizard .quick-build-body")).buttons[1].bottom <= wizardFooterTop + 1, "buttons stay above the quick build footer");
 
-    // 關掉開關後，視窗裡也不顯示。
-    await page.evaluate(() => document.getElementById("scroll-buttons-toggle").click());
+    // 選「不要」後，視窗裡也不顯示。
+    await page.evaluate(() => ScrollButtons.setPosition("off"));
     assert.equal((await state()).visible, false, "the toggle hides the buttons inside modals too");
     console.log("Scroll buttons: page, character features tabs, nested short dialog, dialog footer, deities, journal, quick build and toggle passed.");
   } finally { await page.close(); }
@@ -1431,15 +1536,14 @@ async function verifyAboutRoutes(browser, url) {
   console.log("About: lazy loading retry, routes, close and hash lifecycle passed.");
 }
 
-// 工具選單「冒險者聯盟規則」：官方資源連結、譯本公告、視窗寬度與焦點還原。
+// 資料查閱的「聯盟規則」：官方資源連結、譯本公告、視窗寬度與焦點還原。
 async function verifyAdventurersLeagueRules(browser, url, viewport) {
   const page = await newUiPage(browser, { viewport });
   const officialResource = "https://www.dndbeyond.com/forums/dungeons-dragons-discussion/d-d-organized-play/192532-d-d-adventurers-league-resources-links-updated-08";
   try {
     await gotoWorkspaceSheet(page, url);
     await page.evaluate(() => window.onboardingTour?.finish?.());
-    await page.locator("#utility-menu-toggle").click();
-    await page.locator("#al-rules-btn").click();
+    const reader = await openReference(page, "league");
     const dialog = page.locator('.app-dialog[data-variant="al-rules"]');
     await dialog.waitFor();
     assert.equal(await page.locator("#utility-menu").getAttribute("aria-hidden"), "true", "the menu closes behind the dialog");
@@ -1458,6 +1562,9 @@ async function verifyAdventurersLeagueRules(browser, url, viewport) {
     }), true, `the dialog fits a ${viewport.width}px screen`);
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "detached" });
+    assert.equal(await page.evaluate(() => document.activeElement?.dataset.readerGroup), "league", "focus returns to the directory");
+    await page.keyboard.press("Escape");
+    await reader.waitFor({ state: "detached" });
     assert.equal(await page.evaluate(() => document.activeElement?.id), "utility-menu-toggle", "focus returns to the menu toggle");
     // 以來源標記與模擬頁面驗證 al-return.js。即使譯本暫停公開，仍保留回到角卡的案例。
     const site = await browser.newContext({ viewport, serviceWorkers: "block" });
@@ -3091,11 +3198,6 @@ async function verifyShareAttachments(browser, url) {
     return Twd20Data.transaction(Twd20Data.JOURNAL_STORES, "readwrite",
       (tx, done, fail) => AdventureJournal.replaceIn(tx, owner, revision, book, done, fail));
   }, { book, revision });
-  const menuButton = async (target, id) => {
-    const button = target.locator("#" + id);
-    if (!await button.isVisible()) await target.locator("#utility-menu-toggle").click();
-    await button.click();
-  };
   const verifyPreview = async (target, readOnly) => {
     await target.evaluate(() => TabletopMode.setMode("tabletop"));
     const thumbnail = target.getByRole("button", { name: "放大角色頭像", exact: true });
@@ -3216,7 +3318,9 @@ async function verifyShareAttachments(browser, url) {
     const sharedUrl = value => { const address = new URL(value); address.searchParams.set("analytics", "owner"); return address.href; };
     await recipient.goto(sharedUrl(plainUrl));
     await recipient.locator("#save-shared-character-btn").waitFor();
+    await openMenu(recipient);
     assert.ok(await recipient.locator("#adventure-journal-btn").isHidden());
+    await closeMenu(recipient);
     assert.ok(await recipient.locator("#tabletop-avatar-image").isHidden());
     await recipient.route("**/api/share/Abc1234", route => route.fulfill({
       json: sent.snapshot, headers: { "Access-Control-Allow-Origin": "*" }
@@ -3229,7 +3333,7 @@ async function verifyShareAttachments(browser, url) {
     await recipient.goto(sharedUrl(fullUrl));
     await recipient.locator("#save-shared-character-btn").waitFor();
     await verifyPreview(recipient, true);
-    await menuButton(recipient, "adventure-journal-btn");
+    await clickMenuEntry(recipient, "#adventure-journal-btn");
     const sharedBook = recipient.getByRole("dialog", { name: "冒險日誌", exact: true });
     await sharedBook.getByText("測試團錄 林中小路", { exact: true }).waitFor();
     assert.equal(await sharedBook.getByRole("button", { name: "修改", exact: true }).count(), 0);
@@ -3249,7 +3353,7 @@ async function verifyShareAttachments(browser, url) {
     assert.equal(saved.image, sent.avatar);
     assert.deepEqual(saved.journal, sent.journal);
     assert.equal(await recipient.evaluate(() => window.SHARE_MODE), true, "saving leaves the viewer on the shared card");
-    await menuButton(recipient, "export-json-btn");
+    await clickMenuEntry(recipient, "#export-json-btn");
     const exported = recipient.getByRole("dialog", { name: "匯出 JSON", exact: true });
     const [download] = await Promise.all([recipient.waitForEvent("download"),
       exported.getByRole("button", { name: "角色備份（含冒險日誌）", exact: true }).click()]);
@@ -3917,7 +4021,6 @@ async function verifyUserBackgroundEditor(browser, url) {
       return [option.textContent, option.label, option.parentElement.label];
     }, saved.id), ["自訂冒險", "自訂冒險(自創)", "自創背景"], "the menu's last group");
     // 購點也能選自創背景（21.35 #14）：打開購點時同步選單。
-    await page.locator("#utility-menu-toggle").click();
     await page.locator("#set-default-abilities").click();
     await page.locator("#ability-choice-point-buy").click();
     await page.locator("#point-buy-modal").waitFor({ state: "visible" });
@@ -3942,7 +4045,7 @@ async function verifyUserBackgroundEditor(browser, url) {
     assert.equal(await page.locator("#backgroundFeatures .background-guide-section").textContent(),
       `裝備：A、B 二擇一(A) ${equipmentA.replace("\n", "")}(B) 50 金幣＊點按 (B) 取得 50 金幣；裝備 (A) 請自己加進物品欄`);
     assert.equal(await page.locator("#backgroundFeatures .user-background-intro").innerText(), description);
-    assert.equal(await page.locator("#backgroundFeatures .user-background-edit-hint").textContent(), "要修改這個背景：選單「角色資料」→「自創房規資料庫」。");
+    assert.equal(await page.locator("#backgroundFeatures .user-background-edit-hint").textContent(), "要修改這個背景，請到選單的「房規」。");
     assert.equal(await page.locator("#backgroundFeatures img").count(), 0, "player text stays text");
     assert.deepEqual(await page.evaluate(() => [window.customBackgroundInjected, window.customEquipmentInjected]), [undefined, undefined]);
     assert.deepEqual(await page.evaluate(id => Array.from(document.querySelectorAll('[data-feature-picker="background"] .character-features-picker__user-row [data-picker-value]'),
@@ -4037,8 +4140,7 @@ async function verifyUserBackgroundEditor(browser, url) {
     await chooseSelectAsPlayer(page, "background", saved.id);
     assert.ok(await page.evaluate(() => saveAllFields()));
     const roleId = new URL(page.url()).searchParams.get("character");
-    await page.locator("#utility-menu-toggle").click();
-    await page.locator("#clear-storage-btn").click();
+    await clickMenuEntry(page, "#clear-storage-btn");
     await page.getByRole("alertdialog", { name: "刪除角色？", exact: true })
       .getByRole("button", { name: "刪除角色", exact: true }).click();
     const home = page.locator("#workspace-home");
@@ -4222,8 +4324,7 @@ async function verifyUserBackground(browser, url) {
     await chooseSelectAsPlayer(page, "background", "sage");
     assert.ok(await page.evaluate(() => saveAllFields()));
     const characterBefore = await savedWorkspaceCharacter(page);
-    await page.locator("#utility-menu-toggle").click();
-    await page.locator("#user-library-btn").click();
+    await clickMenuEntry(page, "#user-library-btn");
     const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
     const preview = page.getByRole("dialog", { name: "匯入預覽", exact: true });
     for (const count of [1, 0]) {
@@ -6993,8 +7094,7 @@ async function verifyAdventureJournal(browser, url) {
     if (await role.isVisible()) await role.click();
     await page.waitForFunction(() => window.WorkspaceCharacters?.getActive() &&
       document.getElementById("alignment")?.dataset.autosaveBound === "true");
-    if (!await page.locator("#adventure-journal-btn").isVisible()) await page.locator("#utility-menu-toggle").click();
-    await page.locator("#adventure-journal-btn").click();
+    await clickMenuEntry(page, "#adventure-journal-btn");
     await page.waitForFunction(() => document.querySelector("#adventure-journal")?.getAttribute("aria-busy") === "false", undefined, { timeout: loadTimeout });
   };
   const action = (page, name) => page.locator(`#adventure-journal [data-journal-action="${name}"]`);
@@ -7382,7 +7482,7 @@ async function verifyAutoCalculatedChecks(browser, url) {
       tabIndex: document.getElementById("save-dex").tabIndex,
       buttons: Array.from(document.querySelectorAll("#tab-skills .skill-calc-button"), button => button.hidden),
       hints: document.querySelectorAll("#tab-skills .skill-action-hint").length,
-      label: document.getElementById(toggle).closest("label").textContent.trim()
+      label: document.getElementById(toggle).closest("label").querySelector("b").textContent
     }), TOGGLE), { auto: true, readOnly: [true, true], aria: "true", tabIndex: -1, buttons: [true, true], hints: 0, label: "自動計算" });
 
     // Blank abilities stay blank instead of showing +0.
@@ -8060,8 +8160,7 @@ async function verifyClassOptionMemory(browser, url) {
     await chooseAsPlayer("class", "wizard");
 
     // Deleting the card leaves a new card with its own memories.
-    await page.locator("#utility-menu-toggle").click();
-    await page.locator("#clear-storage-btn").click();
+    await clickMenuEntry(page, "#clear-storage-btn");
     await page.getByRole("button", { name: "刪除角色", exact: true }).click();
     await page.getByRole("heading", { name: "還沒有角色", exact: true }).waitFor();
     await gotoWorkspaceSheet(page, url);
@@ -8971,7 +9070,7 @@ async function verifySubclassSelection(browser, url) {
 
 // 第一次開啟（沒有角色存檔）：擲骰與負重開啟，之後記住玩家的選擇；已有存檔的裝置維持原本的狀態。
 async function verifyFirstLoadDefaults(browser, url) {
-  const state = page => page.evaluate(() => [document.getElementById("dice-system-toggle").checked, document.getElementById("inventory-weight-toggle").getAttribute("aria-pressed")]);
+  const state = page => page.evaluate(() => [DiceRoller.isEnabled(), document.getElementById("inventory-weight-toggle").getAttribute("aria-pressed")]);
   const context = await browser.newContext();
   const returning = await browser.newContext();
   try {
@@ -8987,8 +9086,7 @@ async function verifyFirstLoadDefaults(browser, url) {
     await page.waitForFunction(() => window.WorkspaceCharacters?.getActive() &&
       document.getElementById("alignment")?.dataset.autosaveBound === "true");
     assert.deepEqual(await state(page), [false, "false"], "the player's own choices survive a reload without an autosave");
-    await page.locator("#utility-menu-toggle").click();
-    await page.locator("#clear-storage-btn").click();
+    await clickMenuEntry(page, "#clear-storage-btn");
     await page.getByRole("alertdialog", { name: "刪除角色？", exact: true }).getByRole("button", { name: "刪除角色", exact: true }).click();
     await page.getByRole("heading", { name: "還沒有角色", exact: true }).waitFor();
     await gotoWorkspaceSheet(page, url);
@@ -10438,8 +10536,7 @@ async function verifySaveFormat(browser, url) {
         share };
     });
     const downloadCharacter = async () => {
-      if (await page.locator("#utility-menu-toggle").getAttribute("aria-expanded") !== "true") await page.locator("#utility-menu-toggle").click();
-      await page.locator("#export-json-btn").click();
+      await clickMenuEntry(page, "#export-json-btn");
       const [download] = await Promise.all([page.waitForEvent("download"),
         page.getByRole("dialog", { name: "匯出 JSON", exact: true }).getByRole("button", { name: "角色備份", exact: true }).click()]);
       return JSON.parse(await fs.promises.readFile(await download.path(), "utf8")).character.state;
@@ -11073,12 +11170,13 @@ async function verifyMulticlassSheetUi(browser, url) {
     assert.deepEqual(await page.evaluate(() => [document.getElementById("multiclass-footer").hidden, document.getElementById("multiclass-entries").hidden,
       document.querySelector("[data-class-field-label]").textContent, document.querySelectorAll(".multiclass-entry").length]), [true, true, "職業", 0], "off: the class card is unchanged");
 
-    // 開關在漢堡選單「設定」區的「開放兼職」（C3，取代 C2 特性頁標題列的「兼職」）：打開、關閉都不確認，只跳一句提示（A9）。
-    const menuButton = page.locator("#utility-menu-toggle");
-    const closeMenu = async () => { if (await menuButton.getAttribute("aria-expanded") === "true") await menuButton.click(); };
+    // 開關是選單「設定」的「開放兼職」（C3，取代 C2 特性頁標題列的「兼職」）：打開、關閉都不確認，只跳一句提示（A9）。
+    const settings = page.locator('.app-dialog[data-variant="menu-settings"]');
+    const closeSettings = async () => { if (await settings.count()) await page.keyboard.press("Escape"); };
     const flipSwitch = async () => {
-      if (await menuButton.getAttribute("aria-expanded") !== "true") await menuButton.click();
-      await page.locator(".utility-menu__setting--multiclass").click();
+      if (!await settings.count()) await openSettings(page);
+      const next = await page.locator("#multiclass-toggle").isChecked() ? "off" : "on";
+      await settings.locator(`label:has(#multiclass-toggle) [data-switch-value="${next}"]`).click();
     };
     const toastShown = text => page.waitForFunction(text => Array.from(document.querySelectorAll(".app-toast")).some(toast => toast.textContent === text), text);
     assert.deepEqual(await page.evaluate(() => { const toggle = document.getElementById("multiclass-toggle");
@@ -11086,7 +11184,7 @@ async function verifyMulticlassSheetUi(browser, url) {
     ["switch", false, "true", 0], "the switch lives in the menu and is not saved by itself");
     await flipSwitch();
     await toastShown("已開放兼職。可以在數值頁的職業區塊新增職業。");
-    assert.equal(await page.locator(".app-dialog").count(), 0, "turning multiclass on asks nothing");
+    assert.equal(await page.locator('.app-dialog:not([data-variant="menu-settings"])').count(), 0, "turning multiclass on asks nothing");
     assert.deepEqual(await page.evaluate(() => [isCharacterMulticlassEnabled(), document.getElementById("multiclass-toggle").checked,
       document.getElementById("multiclass-footer").hidden, document.querySelector("[data-class-field-label]").textContent, document.getElementById("character-total-level").value,
       document.getElementById("multiclass-add-btn").textContent, document.querySelector(".multiclass-footer__add > .mini-stat-label")?.textContent]),
@@ -11097,7 +11195,7 @@ async function verifyMulticlassSheetUi(browser, url) {
     assert.deepEqual(await page.evaluate(() => [isCharacterMulticlassEnabled(), document.getElementById("multiclass-footer").hidden, Object.hasOwn(collectStateObject(), "__multiclass")]),
       [false, true, false], "close: back to a single class with no new save fields");
     await flipSwitch();
-    await closeMenu();
+    await closeSettings();
 
     // 新增：職業待選、等級 1，焦點移到新那一組的職業下拉，讀屏念提示。
     await page.locator("#multiclass-add-btn").click();
@@ -11110,7 +11208,7 @@ async function verifyMulticlassSheetUi(browser, url) {
     assert.equal(await dialogText("無法關閉兼職"), "這個角色還有一個職業待選的兼職。請先在數值頁的職業區塊移除它，再關閉兼職。");
     await dialog("無法關閉兼職").getByRole("button", { name: "確定", exact: true }).click();
     assert.deepEqual(await page.evaluate(() => [isCharacterMulticlassEnabled(), document.getElementById("multiclass-toggle").checked]), [true, true], "the switch springs back on");
-    await closeMenu();
+    await closeSettings();
 
     // 畫面先擋：起始職業在兼職的下拉裡停用；選了戰士後，起始職業下拉的戰士停用。職業圖示只查閱（C3），角色擁有的戰士、德魯伊右下角有小點。
     assert.deepEqual(await page.evaluate(() => Array.from(document.getElementById("multiclass-class-0").options).filter(option => option.disabled).map(option => option.label)),
@@ -11209,7 +11307,7 @@ async function verifyMulticlassSheetUi(browser, url) {
     await flipSwitch();
     assert.equal(await dialogText("無法關閉兼職"), "這個角色還有其他職業：找不到的職業 2 級、1 個職業待選的兼職。請先在數值頁的職業區塊移除這些兼職，再關閉兼職。");
     await dialog("無法關閉兼職").getByRole("button", { name: "確定", exact: true }).click();
-    await closeMenu();
+    await closeSettings();
     // 起始職業改回待選：總等級「—」，不能新增。
     await page.selectOption("#class", "");
     assert.deepEqual(await page.evaluate(() => [document.getElementById("character-total-level").value, document.getElementById("multiclass-add-btn").disabled,
@@ -11336,6 +11434,58 @@ async function verifyMulticlassHitDice(browser, url) {
     assert.deepEqual(pageErrors, [], "no page errors in the hit dice UI");
     console.log("Multiclass hit dice: button and dialog, conversion when multiclass opens and closes, autosave, reload and the share page.");
   } finally { await page.close(); }
+}
+
+// 關閉自動計算的角色：開關不論排在存檔的哪裡都最先還原，手填的數字不會被計算結果蓋掉。
+async function verifyManualStatsRestore(browser, url) {
+  const toggle = "auto-calculate-key-stats-toggle";
+  const manual = { "hp-display": "91", "ac-display": "23", "initiative-input": "+9", "speed-display": "45", "passive-perception": "19",
+    "skill-運動": "+12", "save-str": "+11", "spell-save-dc": "21", "spell-attack-bonus": "+13" };
+  const page = await newUiPage(browser, { reducedMotion: "reduce" });
+  const fresh = await newUiPage(browser, { reducedMotion: "reduce" });
+  const ready = target => target.waitForFunction(toggle => window.derivedChecksReady !== false && (window.SHARE_MODE
+    ? document.getElementById(toggle)?.dataset.shareLocked === "true"
+    : window.WorkspaceCharacters?.getActive() && document.getElementById("alignment")?.dataset.autosaveBound === "true"), toggle);
+  const assertManual = async (target, message) => assert.deepEqual(await target.evaluate(([toggle, ids]) =>
+    [document.getElementById(toggle).checked, Object.fromEntries(ids.map(id => [id, document.getElementById(id).value]))], [toggle, Object.keys(manual)]), [false, manual], message);
+  const savedState = async target => (await savedWorkspaceCharacter(target)).state;
+  try {
+    await gotoWorkspaceSheet(page, url);
+    assert.equal(await page.evaluate(state => { applyStateObject(state); return saveAllFields(); }, { class: "paladin", level: "5", race: "human",
+      background: "soldier", str: "16", dex: "12", con: "14", int: "8", wis: "10", cha: "18", hp: "20", [toggle]: false, ...manual }), true);
+    await reloadAsOwner(page);
+    await ready(page);
+    await assertManual(page, "reload");
+    // 開著設定時，開關整個移進視窗。這時存檔也要寫在最前面，舊版網站讀這份存檔才不會先套用計算結果。
+    await openSettings(page);
+    assert.equal(await page.evaluate(() => {
+      const hp = document.getElementById("hp");
+      hp.value = "19";
+      hp.dispatchEvent(new Event("input", { bubbles: true }));
+      return saveAllFields();
+    }), true);
+    const saved = await savedState(page);
+    assert.deepEqual([Object.keys(saved)[0], saved.hp], [toggle, "19"], "the switch leads the saved fields even while settings is open");
+    await reloadAsOwner(page);
+    await ready(page);
+    await assertManual(page, "reload after saving with settings open");
+    // 全新的頁面從自動計算開著的狀態，還原欄位順序顛倒的資料。
+    await gotoWorkspaceSheet(fresh, url);
+    await fresh.evaluate(state => applyStateObject(state), Object.fromEntries(Object.entries(saved).reverse()));
+    await assertManual(fresh, "reversed field order on a new sheet");
+    await importWorkspaceCharacter(fresh, saved, "manual-stats.json");
+    await ready(fresh);
+    await assertManual(fresh, "JSON import");
+    const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    await fresh.goto("about:blank");
+    await fresh.goto(url + hash);
+    await ready(fresh);
+    await assertManual(fresh, "share link");
+  } finally {
+    await page.close();
+    await fresh.close();
+  }
+  console.log("Manual stats: reload, saving with settings open, reversed field order, JSON import and share keep hand-typed numbers.");
 }
 
 async function verifyCharacterDataSafety(browser, url) {
@@ -11728,6 +11878,7 @@ async function verifyShareReadonlyMode(browser, url) {
       applyStateObject({ class: "fighter", level: "2", characterName: "看的人角色" });
       dndStorage.setItem("dnd.tabletopActionPreferences.v1", JSON.stringify({ version: 1, customActions: [{ id: "viewer", label: "看的人動作", mode: "action", description: "本機" }], hiddenKeys: [], notes: "看的人筆記" }));
       dndStorage.setItem("dnd.diceSystemEnabled.v1", "false");
+      dndStorage.setItem("dnd.diceSide.v1", "left");
       dndStorage.setItem("dnd.scrollButtonsVisible.v1", "true");
       dndStorage.setItem("dnd.theme.v1", "dark");
       return saveAllFields();
@@ -11735,8 +11886,8 @@ async function verifyShareReadonlyMode(browser, url) {
     const before = await snapshotShareViewerStorage(page);
     await openHash(shared.hash);
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "dark", "the viewer's theme still applies");
-    assert.equal(await page.evaluate(() => document.getElementById("dice-system-toggle").checked), true, "dice start on");
-    assert.equal(await page.evaluate(() => document.getElementById("scroll-buttons-toggle").checked), false, "scroll buttons start off");
+    assert.deepEqual(await page.evaluate(() => [DiceRoller.isEnabled(), document.documentElement.dataset.diceSide]), [true, "left"], "dice start on, on the viewer's own side");
+    assert.equal(await page.evaluate(() => ScrollButtons.getPosition()), "off", "scroll buttons start off");
     assert.equal(await page.locator("#inventory-weight-toggle").getAttribute("aria-pressed"), "true", "weight starts visible");
     assert.deepEqual(await page.evaluate(() => { const prefs = TabletopMode.getTabletopActionPreferences();
       return [prefs.customActions.map(action => action.label), prefs.notes, Object.hasOwn(prefs, "customSpells"), UserContent.getSpells().map(spell => spell.nameZh)]; }),
@@ -11751,7 +11902,7 @@ async function verifyShareReadonlyMode(browser, url) {
       TabletopMode.addCustomTabletopAction({ label: "看的人新增", mode: "action", description: "當頁" });
       TabletopMode.setCharacterName("看的人改的名字");
       document.getElementById("dice-system-toggle").click();
-      document.getElementById("scroll-buttons-toggle").click();
+      document.querySelector('input[name="scroll-position"][value="right"]').click();
       document.getElementById("hp").value = "3";
       document.getElementById("hp").dispatchEvent(new Event("input", { bubbles: true }));
     });
@@ -11767,8 +11918,8 @@ async function verifyShareReadonlyMode(browser, url) {
     await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.TabletopMode && !autosaveRestoreBlocked);
     assert.deepEqual(await page.evaluate(() => { const prefs = TabletopMode.getTabletopActionPreferences();
-      return [prefs.notes, prefs.customActions[0].label, document.getElementById("dice-system-toggle").checked, document.getElementById("scroll-buttons-toggle").checked]; }),
-      ["看的人筆記", "看的人動作", false, true], "leaving the share restores the viewer's own settings");
+      return [prefs.notes, prefs.customActions[0].label, DiceRoller.isEnabled(), ScrollButtons.getPosition()]; }),
+      ["看的人筆記", "看的人動作", false, "right"], "leaving the share restores the viewer's own settings");
 
     // 舊連結沒帶跑團資料：從空白開始，也不顯示本機的自訂動作。
     await openShare(character("fighter", 3));
@@ -16069,8 +16220,7 @@ async function verifyOfficialOptionsViewer(browser, url) {
   try {
     await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
-    await page.locator("#utility-menu-toggle").click();
-    await page.locator("#user-library-btn").click();
+    await clickMenuEntry(page, "#user-library-btn");
     const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
     const dialog = page.locator('.app-dialog[data-variant="user-official-options"]');
     for (const [kind, name, meta, text] of [
@@ -16399,8 +16549,7 @@ async function verifyUserCreatures(browser, url) {
       true, true, true, true, false, 8], "user creatures join the catalog last, SRD names win, the card renders every entry kind and player text stays text");
 
     // 查詢視窗：自創標籤、「共 N 隻（自創 2）」及來源篩選。總數包含本機可查閱的 MM 卡。
-    await page.locator("#utility-menu-toggle").click();
-    await page.locator("#bestiary-viewer-btn").click();
+    await openReference(page, "monster");
     const viewer = page.locator('.app-dialog[data-variant="bestiary-viewer"]');
     await viewer.waitFor();
     const total = await page.evaluate(() => BestiaryCatalog.listForBrowse().length);
@@ -16424,11 +16573,12 @@ async function verifyUserCreatures(browser, url) {
     ]), [intro, intro, 0, "monster-srd__type"], "the introduction precedes the stats and displays literal text with line breaks");
     assert.deepEqual(await card.evaluate(dialog => [dialog.querySelector(".bestiary-card__name-en").textContent, dialog.querySelector(".bestiary-card__token").textContent,
       dialog.querySelector(".bestiary-card__source").textContent, dialog.querySelector(".bestiary-card__star").disabled]),
-    ["自創生物", "作品的說明寫 {霧沼狼} 會變成可點開這張資料卡的名稱複製", "自創生物・存在這台裝置的資料庫（到選單「自創房規資料庫」編輯）", false],
+    ["自創生物", "作品的說明寫 {霧沼狼} 會變成可點開這張資料卡的名稱複製", "自創生物・存在這台裝置的資料庫（到選單的「房規」編輯）", false],
     "the user card says 自創生物, offers the {name} hint and can be bookmarked");
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await viewer.waitFor({ state: "detached" });
+    await closeReference(page);
 
     // 說明裡的 {生物名稱}：自訂專長的說明變成可點的名稱（怪物資料與自創），不認得的照原文，{熟練} 照舊換成文字；點了開資料卡。
     await page.evaluate(async wolf => {
@@ -16532,8 +16682,7 @@ async function verifyUserCreatureEditor(browser, url) {
       __userContent: { version: 1, creatures: [wolf], feats: [{ id: "user-feat-fogpact1", name: "霧中契約", type: "origin", effects: [{ name: "契約", text: "召喚 {霧沼狼}。" }] }] }
     }), wolf);
     // 入口只在「自創房規資料庫」總覽：生物一組、「＋新增自訂生物」。
-    await page.click("#utility-menu-toggle");
-    await page.click("#user-library-btn");
+    await clickMenuEntry(page, "#user-library-btn");
     const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
     await overview.waitFor();
     const creatureLimit = await page.evaluate(() => UserContent.ADD_LIMITS.creatures);
@@ -17278,8 +17427,7 @@ async function verifyBestiaryViewer(browser, url) {
   const card = page.locator('.app-dialog[data-variant="bestiary-card"]');
   const ids = () => viewer.evaluate(dialog => Array.from(dialog.querySelectorAll(".bestiary-viewer__item"), row => row.dataset.creatureId));
   const openViewer = async target => {
-    await target.locator("#utility-menu-toggle").click();
-    await target.locator("#bestiary-viewer-btn").click();
+    await openReference(target, "monster");
     await target.locator('.app-dialog[data-variant="bestiary-viewer"]').waitFor();
   };
   try {
@@ -17385,11 +17533,12 @@ async function verifyBestiaryViewer(browser, url) {
     ["法師", "Mage", "★", "譯自 SRD 5.2.1（CC BY 4.0）", 0, "0px", "0px"], "the card has the bookmark star, the source line, no footer and text links");
     await card.locator("[data-bestiary-spell]").first().click();
     const spellDialog = page.locator(".app-dialog").last();
-    await page.waitForFunction(() => document.querySelectorAll(".app-dialog").length === 3);
+    // 由下往上是資料查閱、怪物清單、資料卡、法術。
+    await page.waitForFunction(() => document.querySelectorAll(".app-dialog").length === 4);
     assert.equal(await spellDialog.locator("h2").textContent(), await page.evaluate(() => SpellCatalog.getReferenceSpell(document.querySelector('.app-dialog[data-variant="bestiary-card"] [data-bestiary-spell]').dataset.bestiarySpell).nameZh),
       "a spell link opens the spell detail on top of the card");
     await page.keyboard.press("Escape");
-    await page.waitForFunction(() => document.querySelectorAll(".app-dialog").length === 2);
+    await page.waitForFunction(() => document.querySelectorAll(".app-dialog").length === 3);
     // 卡片上取消書籤，清單跟著更新。
     await card.locator(".bestiary-card__star").click();
     await card.locator(".app-dialog__close").click();
@@ -17467,10 +17616,10 @@ async function verifyBestiaryViewer(browser, url) {
     await viewer.locator('.bestiary-viewer__item[data-creature-id="wolf"] .bestiary-viewer__star').click();
     assert.deepEqual(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).ids, KEY), ["user-creature-a1b2c3d4"], "removing one bookmark keeps the others");
     await viewer.locator(".app-dialog__close").click();
+    await closeReference(page);
     // 刪除角色不刪裝置上的書籤。
     const id = new URL(page.url()).searchParams.get("character");
-    await page.locator("#utility-menu-toggle").click();
-    await page.locator("#clear-storage-btn").click();
+    await clickMenuEntry(page, "#clear-storage-btn");
     await page.getByRole("alertdialog", { name: "刪除角色？", exact: true }).getByRole("button", { name: "刪除角色", exact: true }).click();
     await page.locator("#workspace-home").getByRole("button", { name: "新增角色", exact: true }).waitFor();
     assert.equal(await page.evaluate(id => WorkspaceCharacters.get(id), id), undefined);
@@ -17521,8 +17670,7 @@ async function verifyBestiaryLists(browser, url) {
   const card = page.locator('[data-variant="bestiary-card"]');
   const treasure = page.locator('[data-variant="treasure-tables"]');
   const open = async () => {
-    await page.locator("#utility-menu-toggle").click();
-    await page.locator("#bestiary-viewer-btn").click();
+    await openReference(page, "monster");
     await viewer.waitFor();
   };
   const ids = () => viewer.locator("[data-creature-id]").evaluateAll(rows => rows.map(row => row.dataset.creatureId).sort());
@@ -17607,14 +17755,14 @@ async function verifyPrivateMonsterPlay(browser, url) {
     window.privateBestiaryDescriptions = { mm_fixture: "測試私人介紹" };
   };
   const open = async id => {
-    await page.locator("#utility-menu-toggle").click();
-    await page.locator("#bestiary-viewer-btn").click();
+    await openReference(page, "monster");
     await viewer.locator('[data-creature-id="' + id + '"] .bestiary-viewer__row').click();
     await card.locator(".monster-srd__abilities").waitFor();
   };
   const close = async () => {
     await card.locator(".app-dialog__close").click();
     await viewer.locator(".app-dialog__close").click();
+    await closeReference(page);
   };
   try {
     // 即使本機預覽有私人包，重讀工作區時也只模擬這隻測試夥伴的資料暫缺。
@@ -17767,20 +17915,19 @@ async function verifyUserFeatShare(browser, url) {
     [["user-feat-nightow1", "user-feat-guard001"], "locked", "locked", false, 2], "share mode exports the shared feats and blocks library writes");
     assert.deepEqual(await page.evaluate(() => [document.getElementById("derived-feat-fighter-level-4").value,
       document.querySelector("#derived-feat-fighter-level-4-desc .feat-desc-title").textContent]), ["user-feat-guard001", "雙持防禦"], "the shared selection shows the custom feat");
-    // 分享模式沒有「自創房規資料庫」總覽的入口（選單「系統」區只剩「加入主畫面」，這裡沒有它，整區收起），API 也開不了。
-    await page.locator("#utility-menu-toggle").click();
-    assert.deepEqual(await page.evaluate(() => [getComputedStyle(document.getElementById("user-library-btn")).display,
-      getComputedStyle(document.querySelector(".utility-menu__system")).display]), ["none", "none"], "share mode has no custom content entry");
-    // 正式站可以安裝時：「系統」區只剩「加入主畫面」，橫跨兩欄。
-    assert.deepEqual(await page.evaluate(() => {
-      const pwa = document.getElementById("pwa-menu-btn");
-      pwa.hidden = false;
-      const result = [getComputedStyle(document.getElementById("user-library-btn")).display, getComputedStyle(document.getElementById("clear-storage-btn")).display,
-        Math.abs(pwa.getBoundingClientRect().width - pwa.parentElement.getBoundingClientRect().width) < 1];
-      pwa.hidden = true;
-      return result;
-    }), ["none", "none", true], "in share mode the install button alone spans the system row");
-    await page.locator("#utility-menu-toggle").click();
+    // 分享模式沒有「自創房規資料庫」總覽的入口，API 也開不了。正式站可以安裝時，設定裡照常提供「加入主畫面」。
+    await openMenu(page);
+    assert.deepEqual([await page.locator("#user-library-btn").isVisible(), await page.locator("#clear-storage-btn").isVisible()], [false, false], "share mode has no custom content entry");
+    await closeMenu(page);
+    await openSettings(page);
+    assert.equal(await page.evaluate(() => {
+      const install = document.getElementById("pwa-menu-btn");
+      install.hidden = false;
+      const shown = install.getClientRects().length > 0;
+      install.hidden = true;
+      return shown;
+    }), true, "share mode keeps the install row");
+    await page.keyboard.press("Escape");
     await page.evaluate(() => { void UserContent.openLibraryOverview(); void UserContent.openFeatEditor(); });
     assert.equal(await page.locator('.app-dialog[data-variant="user-library-overview"], .app-dialog[data-variant="user-feat-editor"]').count(), 0, "the overview cannot open in share mode");
     // 「查看」開專長詳情（唯讀）。
@@ -18205,8 +18352,7 @@ async function verifyWorkspaceLibraryLimitOverview(browser, url) {
     const library = makeWorkspaceLibrary();
     for (const full of [false, true]) {
       if (full) await page.evaluate(data => seedWorkspaceTestLibrary(data), library);
-      await page.locator("#utility-menu-toggle").click();
-      await page.locator("#user-library-btn").click();
+      await clickMenuEntry(page, "#user-library-btn");
       for (const [kind, limit] of Object.entries(limits)) {
         if (kind === "classOptions") continue;
         const options = kind === "optionLibraries";
@@ -18276,8 +18422,7 @@ async function verifyWorkspaceLibraryDeletion(browser, url) {
     }, library));
     const before = await snapshot();
     assert.deepEqual(await race(), [USER_RACE.id, "35"]);
-    await page.locator("#utility-menu-toggle").click();
-    await page.locator("#user-library-btn").click();
+    await clickMenuEntry(page, "#user-library-btn");
     for (const width of [1280, 520, 414, 360, 320]) {
       await page.setViewportSize({ width, height: 720 });
       const control = await button("批次刪除").evaluate(node => {
@@ -18773,8 +18918,7 @@ async function verifyUnreadableLibraryTabs(browser, url) {
   const merge = overview.getByRole("button", { name: "從檔案加入房規", exact: true });
   const alert = page.locator("#library-alert");
   const openOverview = async () => {
-    await page.locator("#utility-menu-toggle").click();
-    await page.locator("#user-library-btn").click();
+    await clickMenuEntry(page, "#user-library-btn");
     await overview.waitFor();
   };
   const closeOverview = () => overview.getByRole("button", { name: "關閉", exact: true }).click();
@@ -18973,8 +19117,7 @@ async function verifyWorkspaceLibraryRetention(browser, url) {
       assert.deepEqual(await legacyBytes(), [JSON.stringify(legacy), existing ? JSON.stringify(existing) : null]);
 
       const openDeletion = async () => {
-        await page.locator("#utility-menu-toggle").click();
-        await page.locator("#clear-storage-btn").click();
+        await clickMenuEntry(page, "#clear-storage-btn");
         return page.getByRole("alertdialog", { name: "刪除角色？", exact: true });
       };
       const dialog = await openDeletion();
@@ -19066,8 +19209,7 @@ async function verifyUserLibraryMerge(browser, url) {
   const library = () => page.evaluate(() => Twd20Data.readLibrary());
   const characterState = () => page.evaluate(() => collectStateObject());
   const openOverview = async () => {
-    await page.locator("#utility-menu-toggle").click();
-    await page.locator("#user-library-btn").click();
+    await clickMenuEntry(page, "#user-library-btn");
     await overview.waitFor();
   };
   const closeOverview = () => overview.getByRole("button", { name: "關閉", exact: true }).click();
@@ -19107,29 +19249,6 @@ async function verifyUserLibraryMerge(browser, url) {
       assert.deepEqual(await savedWorkspaceCharacter(page), saved);
       assert.deepEqual(await characterState(), character);
     };
-
-    // 房規入口在切換角色右側、匯入正上方。
-    await page.click("#utility-menu-toggle");
-    assert.deepEqual(await page.evaluate(() => {
-      const library = document.getElementById("user-library-btn");
-      const switcher = document.getElementById("switch-character-btn").getBoundingClientRect();
-      const importer = document.getElementById("import-json-btn").getBoundingClientRect();
-      const box = library.getBoundingClientRect();
-      const grid = document.querySelector(".utility-menu__system .utility-menu__grid").getBoundingClientRect();
-      const clear = document.getElementById("clear-storage-btn").getBoundingClientRect();
-      return [library.textContent, library.closest("section").getAttribute("aria-labelledby"), box.top === switcher.top && box.left >= switcher.right,
-        box.left === importer.left && box.bottom <= importer.top, document.getElementById("pwa-menu-btn").hidden, Math.abs(clear.width - grid.width) < 1];
-    }), ["自創房規資料庫", "utility-menu-data-title", true, true, true, true], "library beside the switcher and above import; clear records spans the system row");
-    // 正式站可以安裝時：「加入主畫面」在左、「清除紀錄」在右同一排。
-    assert.deepEqual(await page.evaluate(() => {
-      const pwa = document.getElementById("pwa-menu-btn");
-      pwa.hidden = false;
-      const grid = document.querySelector(".utility-menu__system .utility-menu__grid").getBoundingClientRect();
-      const [install, clear] = ["pwa-menu-btn", "clear-storage-btn"].map(id => document.getElementById(id).getBoundingClientRect());
-      pwa.hidden = true;
-      return [Math.abs(install.top - clear.top) < 1, Math.abs(install.left - grid.left) < 1, install.right <= clear.left, Math.abs(clear.right - grid.right) < 1];
-    }), [true, true, true, true], "with the install button it sits left of clear records on one row");
-    await page.click("#utility-menu-toggle");
 
     const changedNight = { ...night, effects: [{ name: "夜視", text: "朋友改過的版本。" }] };
     const added = feat("mergecc1", "鐵壁");
@@ -19284,8 +19403,7 @@ async function verifyLibraryOverviewInstallReminder(browser, url) {
     };
   });
   const openOverview = async tab => {
-    await tab.locator("#utility-menu-toggle").click();
-    await tab.locator("#user-library-btn").click();
+    await clickMenuEntry(tab, "#user-library-btn");
     await overview(tab).waitFor();
   };
   const closeOverview = async (tab, method = "footer") => {
@@ -19296,7 +19414,7 @@ async function verifyLibraryOverviewInstallReminder(browser, url) {
   };
   const closeReminder = async tab => {
     await reminder(tab).getByRole("button", { name: "稍後", exact: true }).click();
-    assert.equal(await tab.evaluate(() => document.activeElement.id), "utility-menu-toggle", "focus returns to the menu");
+    assert.equal(await tab.evaluate(() => document.activeElement.id), "utility-menu-toggle", "focus returns to the menu button");
   };
   const assertUnseen = async tab => {
     assert.equal(await reminder(tab).count(), 0);
@@ -19389,8 +19507,7 @@ async function verifyUserLibraryOverviewLayout(browser, url) {
   const feat = (id, name, type = "general") => ({ id: `user-feat-${id}`, name, type, effects: [{ name: "效果", text: "說明" }] });
   const feats = [feat("layout01", "雙持防禦"), feat("layout02", "夜行者", "origin"), feat("layout03", "星辰庇佑的不朽傳奇", "epic")];
   const openOverview = async () => {
-    await page.click("#utility-menu-toggle");
-    await page.click("#user-library-btn");
+    await clickMenuEntry(page, "#user-library-btn");
     await overview.waitFor();
     const header = overview.locator(".app-dialog__header");
     assert.equal(await header.locator("h2").textContent(), "自創房規資料庫");
@@ -20114,10 +20231,9 @@ async function verifyUserFeatDialogs(browser, url) {
   const shownMessage = locator => locator.locator('.user-content-field-message[data-kind="error"]:not([hidden])')
     .evaluateAll(nodes => nodes[0]?.textContent ?? "");
   const discardPrompt = page.getByRole("alertdialog").filter({ hasText: "放棄這次的修改？" });
-  // 自訂專長只從選單「角色資料」區的「自創房規資料庫」總覽進去（2026-11-25 使用者決定：唯一入口），專長自動、自行管理兩種模式都一樣。
+  // 自訂專長只從選單「房規」的總覽進去（2026-11-25 使用者決定：唯一入口），專長自動、自行管理兩種模式都一樣。
   const openManager = async () => {
-    await page.click("#utility-menu-toggle");
-    await page.click("#user-library-btn");
+    await clickMenuEntry(page, "#user-library-btn");
     await manager.waitFor();
   };
   const closeManager = async () => {
@@ -21170,8 +21286,7 @@ async function verifyJsonImportTransaction(browser, url) {
     assert.equal(await page.evaluate(key => dndStorage.getItem(key), avatarKey), avatar);
     assert.equal(await page.evaluate(() => TabletopMode.getTabletopActionPreferences().notes), preferences.notes);
     assert.equal(await page.evaluate(() => UserContent.getBackgrounds().length), 1, "importing the same old background twice preserves one work");
-    await page.locator("#utility-menu-toggle").click();
-    await page.locator("#export-json-btn").click();
+    await clickMenuEntry(page, "#export-json-btn");
     const [download] = await Promise.all([page.waitForEvent("download"),
       page.getByRole("dialog", { name: "匯出 JSON", exact: true }).getByRole("button", { name: "角色備份", exact: true }).click()]);
     const backup = JSON.parse(await fs.promises.readFile(await download.path(), "utf8"));
@@ -21180,8 +21295,7 @@ async function verifyJsonImportTransaction(browser, url) {
     assert.equal(backup.library.backgrounds[0].id, background.id);
 
     const removed = await active();
-    if (await page.locator("#utility-menu-toggle").getAttribute("aria-expanded") !== "true") await page.locator("#utility-menu-toggle").click();
-    await page.locator("#clear-storage-btn").click();
+    await clickMenuEntry(page, "#clear-storage-btn");
     await page.getByRole("button", { name: "刪除角色", exact: true }).click();
     await page.locator("#workspace-home .workspace-home__roles").waitFor();
     assert.equal((await records()).some(record => record.id === removed), false);
@@ -21285,22 +21399,23 @@ async function verifyOfflineCache(browser) {
     const versionedScript = await page.locator('script[src^="dice-roller.js"]').getAttribute("src");
     for (const width of [1280, 360]) {
       await page.setViewportSize({ width, height: 780 });
-      await page.locator("#utility-menu-toggle").click();
-      const system = page.getByRole("region", { name: "系統" });
-      await system.scrollIntoViewIfNeeded();
-      const [install, clear] = await system.getByRole("button").evaluateAll(buttons =>
-        buttons.map(button => button.getBoundingClientRect().toJSON()));
-      assert(install && clear && install.y === clear.y && install.right < clear.left, JSON.stringify({ width, install, clear }));
-      assert(Math.abs(install.width - clear.width) < 1 && install.height === clear.height);
+      const settings = await openSettings(page);
+      const install = settings.locator("#pwa-menu-btn");
+      assert.equal((await install.innerText()).replace(/\s+/g, " ").trim(), "加入主畫面 沒網路也能用");
+      assert(await install.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().height >= 44), "install row fits at " + width);
       if (process.env.DND_UI_SCREENSHOT_DIR) {
         fs.mkdirSync(process.env.DND_UI_SCREENSHOT_DIR, { recursive: true });
-        await system.screenshot({ path: path.join(process.env.DND_UI_SCREENSHOT_DIR, `system-${width}.png`) });
+        await settings.screenshot({ path: path.join(process.env.DND_UI_SCREENSHOT_DIR, `settings-install-${width}.png`) });
       }
-      await page.locator("#pwa-menu-btn").click();
+      await install.click();
       const dialog = page.getByRole("dialog", { name: "加入主畫面" });
       await dialog.getByRole("status").filter({ hasText: "可以離線使用" }).waitFor();
       assert(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "install dialog fits at " + width);
+      // 疊在設定上面，關掉後回到剛才那一列。
       await page.keyboard.press("Escape");
+      assert(await install.evaluate(el => el === document.activeElement));
+      await page.keyboard.press("Escape");
+      await settings.waitFor({ state: "detached" });
       assert(await page.locator("#utility-menu-toggle").evaluate(el => el === document.activeElement));
     }
 
@@ -21317,12 +21432,13 @@ async function verifyOfflineCache(browser) {
         userChoice: Promise.resolve({ outcome: "dismissed" })
       });
     });
-    await page.locator("#utility-menu-toggle").click();
+    await openSettings(page);
     await page.locator("#pwa-menu-btn").click();
     assert.equal(await page.evaluate(() => window.installRequests), 0);
     await page.getByRole("button", { name: "安裝", exact: true }).click();
     assert.equal(await page.evaluate(() => window.installRequests), 1);
     await page.waitForFunction(() => window.trackedEvents.some(([name]) => name === "pwa_install_prompt"));
+    await page.keyboard.press("Escape");
     await page.evaluate(() => window.dispatchEvent(new Event("appinstalled")));
     assert.deepEqual(await page.evaluate(() => window.trackedEvents), [
       ["pwa_install_guide", { platform: "other" }],
@@ -21368,7 +21484,7 @@ async function verifyOfflineCache(browser) {
       await mobile.goto(origin + "/?analytics=owner" + share);
       await mobile.evaluate(() => registerOfflineCache());
       assert.equal(await mobile.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length), 0);
-      await mobile.locator("#utility-menu-toggle").click();
+      await openSettings(mobile);
       await mobile.locator("#pwa-menu-btn").click();
       const guide = mobile.getByRole("dialog", { name: "加入主畫面" });
       assert.match(await guide.innerText(), /加入主畫面/);
@@ -21381,9 +21497,10 @@ async function verifyOfflineCache(browser) {
       await guide.getByRole("button", { name: "下載離線資料" }).click();
       await guide.getByRole("status").filter({ hasText: "可以離線使用" }).waitFor();
       await mobile.keyboard.press("Escape");
+      await mobile.keyboard.press("Escape");
       await mobile.evaluate(() => Object.defineProperty(navigator, "standalone", { value: true }));
       await mobile.evaluate(() => registerOfflineCache());
-      await mobile.locator("#utility-menu-toggle").click();
+      await openSettings(mobile);
       await mobile.locator("#pwa-menu-btn").click();
       await mobile.getByRole("dialog", { name: "離線狀態" }).waitFor();
     } finally { broken = false; await iphone.close(); }
@@ -21443,7 +21560,7 @@ async function verifyOfflineCache(browser) {
       Object.defineProperty(navigator, "standalone", { value: true, configurable: true });
       return registerOfflineCache();
     });
-    await page.locator("#utility-menu-toggle").click();
+    await openSettings(page);
     await page.locator("#pwa-menu-btn").click();
     const offlineDialog = page.getByRole("dialog", { name: "離線狀態" });
     await offlineDialog.getByText("PDF 匯出：可以離線使用").waitFor({ timeout: 60000 });
@@ -21542,7 +21659,7 @@ async function verifyOfflineCache(browser) {
     await sharePage.goto(origin + "/?analytics=owner" + share);
     await sharePage.waitForFunction(() => window.SHARE_MODE === true && navigator.serviceWorker.controller);
     await sharePage.keyboard.press("Shift");
-    await page.locator("#utility-menu-toggle").click();
+    await openSettings(page);
     await page.locator("#pwa-menu-btn").click();
     await page.getByRole("dialog", { name: "離線狀態" }).or(page.getByRole("dialog", { name: "加入主畫面" })).waitFor();
     mode = "online";
@@ -21552,6 +21669,7 @@ async function verifyOfflineCache(browser) {
     await page.waitForTimeout(1500);
     assert.equal(await page.locator('meta[name="pwa-test-release"]').count(), 0, "an open dialog defers the update");
     assert.equal(await page.evaluate(async () => Boolean((await navigator.serviceWorker.getRegistration()).waiting)), true);
+    await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await page.waitForSelector('meta[name="pwa-test-release"]', { state: "attached", timeout: 15000 });
     await appReady();
@@ -21843,7 +21961,7 @@ function listChecks(sections) {
   if (all || sections.has("--data-only")) add(
     verifyJsonImportTransaction, verifySaveFormat, verifyMulticlassSaveFormat, verifyMulticlassSheetUi,
     verifyMulticlassProficienciesAndHp, verifyMulticlassClassOptions, verifyMulticlassC7Data, verifyMulticlassHitDice,
-    verifyLevelTenPersistence, verifyCharacterDataSafety, verifyFieldDetailsIntro, verifyFirstLoadDefaults,
+    verifyLevelTenPersistence, verifyManualStatsRestore, verifyCharacterDataSafety, verifyFieldDetailsIntro, verifyFirstLoadDefaults,
     verifySubclassSelection, verifySubclassAppend, verifyClassPicks, verifyClassOptionMemory, verifyBackgroundChoiceMemory,
     verifyBackgroundSkillAutoTick, verifyAutoCalculatedChecks, verifyInventoryPersistence, verifyPrivateMagicItemPersistence, verifyUserFeatPersistence
   );
@@ -21871,7 +21989,7 @@ function listChecks(sections) {
   // 角色表單、動態欄位與技能的針對性重跑，這些案例也全部包含在 --data-only。
   if (sections.has("--class-picks-only")) add(verifyClassPicks);
   if (sections.has("--character-fields-only")) add(
-    verifySaveFormat, verifyMulticlassProficienciesAndHp, verifyClassOptionMemory, verifyBackgroundSkillAutoTick,
+    verifySaveFormat, verifyManualStatsRestore, verifyMulticlassProficienciesAndHp, verifyClassOptionMemory, verifyBackgroundSkillAutoTick,
     verifyAutoCalculatedChecks, verifyShareReadonlyMode
   );
   if (all || sections.has("--data-only") || sections.has("--character-safety-only")) add(verifyAutosaveTiming, verifyExitCopy);
@@ -21913,7 +22031,7 @@ function listChecks(sections) {
     verifyUserSubclassOptionsShare, verifyUserClassOptionsShare, verifyOptionLibrariesShare, verifyUserItemsShare,
     verifyShareItemDialog, verifyUserArmorShownName
   );
-  if (all || sections.has("--appearance-only")) add(verifyAppearance, verifyFloatingDice);
+  if (all || sections.has("--appearance-only")) add(verifyAppearance, verifyFloatingDice, verifyMenuSettings);
   if (all || sections.has("--gestures-only") || sections.has("--dialogs-only")) add(verifyToasts, verifyToastPlacement);
   if (all || sections.has("--gestures-only")) add(verifyPageSwipe);
   if (all || sections.has("--dialogs-only")) add(

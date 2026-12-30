@@ -1013,8 +1013,7 @@ async function main() {
       field("hp", 1); field("lifedicen", 3);
       check(TabletopMode.spendHitDice().ok && context().hp === 2 && context().hitDice === 2 && rolls === 1, "minimum one HP and exactly one roll");
       window.DiceRoller = originalRoller;
-      const toggle = document.getElementById("dice-system-toggle");
-      toggle.checked = false; toggle.dispatchEvent(new Event("change", { bubbles: true }));
+      DiceRoller.setEnabled(false);
       field("hp", context().maximumHp - 1); field("lifedicen", 3);
       check(!TabletopMode.spendHitDice().ok && context().hitDice === 3, "ordinary hit dice retain disabled gate");
       check(TabletopMode.spendHitDice({ count: 3, forceRoll: true }).spent === 1

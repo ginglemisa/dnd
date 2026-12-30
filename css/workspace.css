@@ -308,6 +308,16 @@
   text-underline-offset: 0.22em;
 }
 
+/* 從設定視窗移來的「加入主畫面」，在這裡只留名稱。 */
+.workspace-home__link .tavern-dish__name {
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+.workspace-home__link :is(.tavern-dish__dots, .tavern-dish__note) {
+  display: none;
+}
+
 .workspace-home a.workspace-home__link {
   display: inline-flex;
   align-items: center;

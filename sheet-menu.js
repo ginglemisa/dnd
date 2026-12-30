@@ -2,6 +2,7 @@ const SPELL_QR_IMAGE_SRC = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAA
 
 function setupSpellQrModal() {
   const openBtn = document.getElementById("open-qr-btn");
+  const returnTarget = document.getElementById("utility-menu-toggle");
   const modal = document.getElementById("spell-qr-modal");
   if (!openBtn || !modal) return;
 
@@ -10,7 +11,7 @@ function setupSpellQrModal() {
   if (qrImage) qrImage.src = SPELL_QR_IMAGE_SRC;
 
   const setOpen = (open) => {
-    if (!open && modal.contains(document.activeElement)) openBtn.focus();
+    if (!open && modal.contains(document.activeElement)) returnTarget?.focus();
     modal.inert = !open;
     modal.classList.toggle("open", open);
     modal.setAttribute("aria-hidden", String(!open));
@@ -48,7 +49,7 @@ function setupSheetDownloadDialog() {
       variant: "sheet-download",
       content,
       confirmLabel: "關閉",
-      trigger: document.getElementById("utility-menu-toggle") || openBtn
+      trigger: document.getElementById("utility-menu-toggle")
     });
     // The hint sits under the title, above the header's divider; without a header it stays above the image.
     const surface = hint?.closest(".app-dialog__surface");
@@ -63,22 +64,89 @@ function setupSheetDownloadDialog() {
   });
 }
 
+// 「設定」「匯出與分享」的內容平時收在 #menu-pages。開啟時整塊移進視窗、關閉後移回，控制項的狀態和事件都留著。
+function openMenuPage(id, { title, note, onOpen, onClose } = {}) {
+  const page = document.getElementById(id);
+  const mount = document.getElementById("menu-pages");
+  if (!page || page.parentElement !== mount || !window.AppDialog) return null;
+  const headerNote = document.createElement("p");
+  headerNote.className = "dialog-header-note";
+  headerNote.textContent = note;
+  let controls = null;
+  void window.AppDialog.showContent({
+    title,
+    headerNote,
+    variant: id,
+    trigger: document.getElementById("utility-menu-toggle"),
+    allowNested: true,
+    showActions: false,
+    renderContent(body, dialog) {
+      controls = dialog;
+      body.appendChild(page);
+    },
+    onClose() {
+      mount.appendChild(page);
+      page.classList.remove("is-ready");
+      onClose?.();
+    }
+  });
+  const closeButton = page.closest(".app-dialog")?.querySelector(".app-dialog__close");
+  closeButton?.setAttribute("aria-label", `關閉${title}`);
+  closeButton?.focus({ preventScroll: true });
+  // 開啟後才套用圈選動畫，免得每次打開都重畫一遍。
+  requestAnimationFrame(() => requestAnimationFrame(() => page.classList.add("is-ready")));
+  onOpen?.();
+  return controls;
+}
+
+function setupMenuPages() {
+  document.getElementById("menu-settings-btn")?.addEventListener("click", () => {
+    const root = document.documentElement;
+    openMenuPage("menu-settings", {
+      title: "設定",
+      note: "照你的口味調整",
+      onOpen: () => { root.dataset.menuPreview = ""; },
+      onClose: () => { delete root.dataset.menuPreview; }
+    });
+  });
+  // 點到目前沒圈的那個字才切換，點已經圈起來的字不變。
+  document.getElementById("menu-settings")?.addEventListener("click", (event) => {
+    const choice = event.target.closest("[data-switch-value]");
+    const input = choice?.closest("label")?.control;
+    if (input && input.checked === (choice.dataset.switchValue === "on")) event.preventDefault();
+  });
+
+  let exportPage = null;
+  document.getElementById("menu-export-btn")?.addEventListener("click", () => {
+    exportPage = openMenuPage("menu-export", { title: "匯出與分享", note: "打包帶走", onClose: () => { exportPage = null; } });
+    // 打開這一頁才在背景預熱 PDF 引擎，一般創角與跑團不下載任何 PDF 資源。
+    ensurePdfExportReady().catch((error) => {
+      console.warn("PDF 匯出引擎背景載入失敗：", error);
+    });
+  });
+  // 先關上這一頁，再由各自的模組開啟下一個視窗。
+  document.getElementById("menu-export")?.addEventListener("click", (event) => {
+    if (event.target.closest("button")) exportPage?.close(null);
+  }, true);
+}
+
 function setupUtilityMenu() {
-  const shell = document.querySelector(".tabs-shell");
   const toggle = document.getElementById("utility-menu-toggle");
   const menu = document.getElementById("utility-menu");
-  if (!shell || !toggle || !menu) return;
+  const die = menu?.querySelector(".d20-die");
+  if (!toggle || !menu || !die) return;
 
   let isOpen = false;
+  let lockedBackground = [];
   const themeKey = "dnd.theme.v1";
   const uiThemeKey = "dnd.uiTheme.v1";
-  // 主題是一個開關「切換主題」（C3 定案 A16）：#classic-theme-toggle 勾著是經典、沒勾是暖紙（預設）。
-  const classicThemeToggle = document.getElementById("classic-theme-toggle");
   const colorModeToggle = document.getElementById("color-mode-toggle");
+  const uiThemeInputs = Array.from(document.querySelectorAll('input[name="ui-theme"]'));
 
   const updateThemeControls = () => {
-    if (classicThemeToggle) classicThemeToggle.checked = document.documentElement.dataset.uiTheme !== "warm";
-    if (colorModeToggle) colorModeToggle.checked = document.documentElement.dataset.theme === "dark";
+    const { theme, uiTheme } = document.documentElement.dataset;
+    colorModeToggle?.setAttribute("aria-checked", String(theme === "dark"));
+    uiThemeInputs.forEach((input) => { input.checked = input.value === (uiTheme === "warm" ? "warm" : "classic"); });
   };
 
   const applyTheme = (theme, { persist = true } = {}) => {
@@ -95,87 +163,92 @@ function setupUtilityMenu() {
   };
 
   applyTheme(document.documentElement.dataset.theme, { persist: false });
-  const applyUiTheme = () => {
-    const nextTheme = classicThemeToggle?.checked ? "classic" : "warm";
-    document.documentElement.dataset.uiTheme = nextTheme;
-    window.dndStorage.setItem(uiThemeKey, nextTheme);
-    updateThemeControls();
-    window.AppDialog?.notify(`已切換主題：${nextTheme === "warm" ? "暖紙" : "經典"}`);
-  };
-  classicThemeToggle?.addEventListener("change", applyUiTheme);
-  colorModeToggle?.addEventListener("change", () => {
-    applyTheme(colorModeToggle.checked ? "dark" : "light");
+  colorModeToggle?.addEventListener("click", () => {
+    applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
   });
+  uiThemeInputs.forEach((input) => input.addEventListener("change", () => {
+    document.documentElement.dataset.uiTheme = input.value;
+    window.dndStorage.setItem(uiThemeKey, input.value);
+    updateThemeControls();
+  }));
 
-  const updateMenuHeight = () => {
+  // 關閉鈕蓋在選單按鈕上，骰子也從那裡滾進來。offset 不受滾動動畫影響。
+  const placeDie = () => {
     if (!isOpen) return;
-    // offsetTop excludes the menu's entrance transform; include the shell border.
-    const shellRect = shell.getBoundingClientRect();
-    const top = shellRect.top + shell.clientTop + menu.offsetTop;
-    menu.style.setProperty("--utility-menu-top", `${top}px`);
-    // 窄螢幕的全寬面板以視窗左右邊為準；選單相對導覽列定位，所以記下導覽列內框到視窗兩側的距離。
-    const shellLeft = shellRect.left + shell.clientLeft;
-    menu.style.setProperty("--utility-menu-shell-left", `${shellLeft}px`);
-    menu.style.setProperty("--utility-menu-shell-right", `${document.documentElement.clientWidth - shellLeft - shell.clientWidth}px`);
+    const rect = toggle.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    menu.style.setProperty("--menu-toggle-x", `${x}px`);
+    menu.style.setProperty("--menu-toggle-y", `${y}px`);
+    menu.style.setProperty("--roll-x", `${x - die.offsetLeft - die.offsetWidth / 2}px`);
+    menu.style.setProperty("--roll-y", `${y - die.offsetTop - die.offsetHeight / 2}px`);
   };
-  window.addEventListener("resize", updateMenuHeight);
-  if (typeof ResizeObserver === "function") {
-    const menuPositionObserver = new ResizeObserver(updateMenuHeight);
-    menuPositionObserver.observe(shell);
-  }
+  window.addEventListener("resize", placeDie);
+
+  // 選單蓋住整頁，背景一律鎖住。原本就鎖著的（導覽）不動，關閉時只解開自己鎖的。
+  const lockBackground = () => {
+    const usable = new Set(["utility-menu", "app-toast", "tour-overlay", "dice-roller-fab"]);
+    lockedBackground = Array.from(document.body.children)
+      .filter((element) => element instanceof HTMLElement && !usable.has(element.id) && !element.inert);
+    lockedBackground.forEach((element) => { element.inert = true; });
+  };
+  const unlockBackground = () => {
+    lockedBackground.forEach((element) => { element.inert = false; });
+    lockedBackground = [];
+  };
 
   const setOpen = (open, { restoreFocus = false } = {}) => {
+    if (isOpen === !!open) return;
     isOpen = !!open;
-    shell.classList.toggle("utility-menu-open", isOpen);
+    const hadFocus = menu.contains(document.activeElement);
+    document.documentElement.classList.toggle("d20-menu-open", isOpen);
     document.body.classList.toggle("utility-menu-open", isOpen);
-    if (!isOpen && menu.contains(document.activeElement)) toggle.focus();
-    menu.classList.toggle("open", isOpen);
-    menu.setAttribute("aria-hidden", String(!isOpen));
-    menu.inert = !isOpen;
     toggle.setAttribute("aria-expanded", String(isOpen));
-    toggle.setAttribute("aria-label", isOpen ? "關閉工具選單" : "開啟工具選單");
+    menu.setAttribute("aria-hidden", String(!isOpen));
     if (isOpen) {
-      updateMenuHeight();
-      // 工具選單出現後才在背景預熱 PDF 引擎；一般創角流程不下載任何 PDF 資源。
-      ensurePdfExportReady().catch((error) => {
-        console.warn("PDF 匯出引擎背景載入失敗：", error);
-      });
+      placeDie();
+      menu.inert = false;
+      menu.classList.add("open");
+      document.getElementById("tabletop-mode-toggle")?.focus({ preventScroll: true });
+      lockBackground();
+      return;
     }
-    if (!isOpen && restoreFocus) toggle.focus();
+    unlockBackground();
+    if (hadFocus || restoreFocus) toggle.focus({ preventScroll: true });
+    menu.classList.remove("open");
+    menu.inert = true;
   };
 
-  toggle.addEventListener("click", (event) => {
-    setOpen(!isOpen);
-  });
+  toggle.addEventListener("click", () => setOpen(!isOpen));
+  // 亮暗與擲骰是開關，按了留在選單。其他骰面先關上選單，再由各自的模組開啟功能。點骰子以外的地方也關閉。
   menu.addEventListener("click", (event) => {
     const button = event.target.closest("button");
-    if (button) setOpen(false);
+    if (button ? !button.disabled && !button.matches('[role="switch"]') : !event.target.closest(".d20-die__body > *")) setOpen(false);
   }, true);
-  shell.addEventListener("click", (event) => {
-    if (isOpen && event.target.closest("[data-tabletop-tab]")) setOpen(false);
+  // 擲骰按鈕浮在選單上方。先解開背景再開擲骰視窗，兩邊的背景鎖才不會互相蓋掉。
+  document.addEventListener("click", (event) => {
+    if (isOpen && event.target.closest?.("#dice-roller-fab")) setOpen(false);
   }, true);
-
-  // 窄螢幕開啟時頁首的 ::before 是蓋住頁面的遮罩，點到它的事件目標是頁首本身。
-  const header = shell.closest(".site-header");
-  const isBackdropTarget = (event) => event.target === header
-    && getComputedStyle(header, "::before").content !== "none";
-  document.addEventListener("pointerdown", (event) => {
-    if (!isOpen || shell.contains(event.target)) return;
-    // 遮罩等 click 才關閉：在 pointerdown 就關的話遮罩先消失，這次點擊會落到底下的按鈕。
-    if (isBackdropTarget(event)) return;
-    setOpen(false);
-  });
-  header?.addEventListener("click", (event) => {
-    if (isOpen && isBackdropTarget(event)) setOpen(false);
-  });
-
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && isOpen) setOpen(false, { restoreFocus: true });
   });
+  window.addEventListener("tabchange", () => setOpen(false));
 
-  window.addEventListener("tabchange", () => {
-    setOpen(false);
+  // 按哪一面，骰子就往那一面傾。
+  menu.addEventListener("pointerdown", (event) => {
+    const face = event.target.closest(".d20-face:not(:disabled)");
+    if (!face || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const x = (face.offsetLeft + face.offsetWidth / 2) / die.offsetWidth - 0.5;
+    const y = (face.offsetTop + face.offsetHeight / 2) / die.offsetHeight - 0.5;
+    die.style.setProperty("--tilt-x", `${(-y * 34).toFixed(1)}deg`);
+    die.style.setProperty("--tilt-y", `${(x * 36).toFixed(1)}deg`);
   });
+  ["pointerup", "pointercancel"].forEach((type) => window.addEventListener(type, () => {
+    die.style.removeProperty("--tilt-x");
+    die.style.removeProperty("--tilt-y");
+  }));
+
+  setupMenuPages();
 }
 
 document.addEventListener("change", (e) => {

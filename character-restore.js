@@ -126,9 +126,19 @@ function applyStateObjectNow(data) {
     if (hasClass) CharacterFields.restore("class", data.class);
     if (hasClass || hasLevel) refreshClassAndLevel(hasClass);
 
+    // 自動計算開關要比手填的數字先套用，數字才不會被計算結果蓋掉。存檔把開關寫在最前面，排在後面的資料遇到第一個數字時就先套用。
+    // 沒有存數字的舊檔照原本的位置套用，關閉前算好的結果留著當起點。
+    const automaticToggle = "auto-calculate-key-stats-toggle";
+    const handTyped = new Set([...AUTOMATIC_KEY_STAT_IDS, ...AUTOMATIC_SPELL_STAT_IDS]);
+    let automaticPending = Object.hasOwn(data, automaticToggle);
+
     const fieldIds = Object.keys(data);
     for (const [index, id] of fieldIds.entries()) {
-      if (id === "class" || id === "level" || id === "spellcasting-ability") continue;
+      if (automaticPending && (id === automaticToggle || handTyped.has(id))) {
+        automaticPending = false;
+        CharacterFields.restore(automaticToggle, data[automaticToggle]);
+      }
+      if (id === automaticToggle || id === "class" || id === "level" || id === "spellcasting-ability") continue;
       // 職業詳情已用相同子職建立，略過無變化的重畫。下方仍核對缺失與無效子職。
       if (id === "subclass" && (hasClass || hasLevel) && data.subclass === document.getElementById(id)?.value) continue;
       if (id === "manual-feat-management" || id === "manual-spell-management") continue;

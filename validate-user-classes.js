@@ -8,7 +8,7 @@ const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
-const { expandAction, gotoWorkspaceSheet, targetPicker } = require("./tools/regression-workspace");
+const { expandAction, gotoWorkspaceSheet, targetPicker, clickMenuEntry, openSettings } = require("./tools/regression-workspace");
 const { verifyUserApplication } = require("./tools/regression-user-application");
 
 const LIBRARY_KEY = "dnd.userContentLibrary.v1";
@@ -18,15 +18,9 @@ const library = page => page.locator('.app-dialog[data-variant="user-library-ove
 const setting = (page, selector) => dialog(page).locator(`.user-editor-fold:has(${selector}) > summary`);
 const tableResource = (page, id) => page.evaluate(id => TabletopMode.collectState().builtInResourceUsage?.[id + "-f1-r"] || 0, id);
 
-async function openMenu(page) {
-  const toggle = page.locator("#utility-menu-toggle");
-  if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
-}
-
 async function openLibrary(page) {
   if (await library(page).isVisible()) return;
-  await openMenu(page);
-  await page.locator("#user-library-btn").click();
+  await clickMenuEntry(page, "#user-library-btn");
   await library(page).waitFor();
 }
 
@@ -314,16 +308,13 @@ async function closeLegalNotice(page) {
 }
 
 async function exportCharacter(page) {
-  await openMenu(page);
-  await page.locator("#export-json-btn").click();
+  await clickMenuEntry(page, "#export-json-btn");
   const [download] = await Promise.all([page.waitForEvent("download"), action(page, "角色備份").click()]);
   return download;
 }
 
 async function importCharacter(page, file) {
-  await openMenu(page);
-  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator("#import-json-btn").click()]);
-  await chooser.setFiles(file);
+  await page.locator("#import-json-file").setInputFiles(file);
   await Promise.all([page.waitForEvent("load"), action(page, "合併並匯入").click()]);
   await page.waitForFunction(() => window.WorkspaceCharacters?.getActive()
     && document.getElementById("alignment")?.dataset.autosaveBound === "true");
@@ -470,8 +461,7 @@ async function test(browser, url) {
     assert.equal(await mobile.locator('#class option[value="user-cl-island01"]').textContent(), "尋島人");
     assert.equal(await mobile.evaluate(() => document.getElementById("class").value), id, "adding a friend's work keeps the existing character on a phone");
 
-    await openMenu(page);
-    await page.locator(".share-url-btn").click();
+    await clickMenuEntry(page, ".share-url-btn");
     await dialog(page).getByRole("button", { name: /完整資料網址/u }).click();
     const shareUrl = await page.getByRole("textbox", { name: "分享連結", exact: true }).inputValue();
     await page.keyboard.press("Escape");
@@ -490,9 +480,9 @@ async function test(browser, url) {
     await page.evaluate(() => { TabletopMode.setMode("sheet"); showTab("basic"); });
     await page.locator("#class").selectOption("fighter");
     await page.locator("#level").selectOption("5");
-    await page.locator("#utility-menu-toggle").click();
+    await openSettings(page);
     await page.locator("#multiclass-toggle").check();
-    await page.locator("#utility-menu-toggle").click();
+    await page.keyboard.press("Escape");
     await page.locator("#multiclass-add-btn").click();
     await page.locator("#multiclass-class-0").selectOption(id);
     await page.locator("#multiclass-level-0").selectOption("9");
@@ -1357,11 +1347,7 @@ async function verifyMainClassSpellGrant(page, classId) {
   await action(page, "施法").click();
   assert.equal(await page.evaluate(key => SpellManagement.getFreeUse(key, 0), grantKey), true);
   await page.evaluate(() => {
-    const toggle = document.getElementById("dice-system-toggle");
-    if (!toggle.checked) {
-      toggle.checked = true;
-      toggle.dispatchEvent(new Event("change", { bubbles: true }));
-    }
+    if (!DiceRoller.isEnabled()) DiceRoller.setEnabled(true);
   });
   const builtinGrantKey = grantKey.replace(/-s1$/u, "-s3");
   await page.locator(`#tabletop-selected-spells button[data-spell-source-key="${builtinGrantKey}"]`).click();
@@ -1900,11 +1886,7 @@ async function testClassActionConfirmation(browser, url) {
       applyStateObject({ class: record.id, level: "3", con: "12", hp: "18", race: "human" });
       TabletopMode.setMode("tabletop");
       TabletopMode.setPanel("overview");
-      const toggle = document.getElementById("dice-system-toggle");
-      if (!toggle.checked) {
-        toggle.checked = true;
-        toggle.dispatchEvent(new Event("change", { bubbles: true }));
-      }
+      if (!DiceRoller.isEnabled()) DiceRoller.setEnabled(true);
     }, record);
     await page.locator(`[data-tabletop-state="${id}-f2"]:visible`).getByRole("button", { name: "啟動白潮", exact: true }).click();
     await action(page, "啟動白潮").click();

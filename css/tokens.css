@@ -130,6 +130,19 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="light"] {
   --classic-heading-text: #223664;
   --classic-muted-text: #667085;
   --classic-line-strong: #526fae;
+
+  /* 骰面選單與擲骰按鈕：由亮到暗五個骰面、稜線、字、點亮的燈與背後的遮罩。 */
+  --die-face-1: #2F5CE4;
+  --die-face-2: #2852D6;
+  --die-face-3: #2147B2;
+  --die-face-4: #1B3A92;
+  --die-face-5: #162F78;
+  --die-line: #DCE6FF;
+  --die-text: #FFFFFF;
+  --die-lit: #FFD777;
+  --die-lit-soft: rgba(255, 215, 119, 0.35);
+  --die-scrim: rgba(16, 26, 54, 0.68);
+  --die-link: #DCE6FF;
 }
 
 :root:where([data-ui-theme="warm"]),
@@ -260,6 +273,19 @@ html:where([data-ui-theme="warm"])[data-theme="light"] {
   --ink: #38281D;
   --shadow-ink: #6E4932;
   --shadow-control: 2px 2px 0 var(--shadow-ink);
+
+  /* 骰面選單與擲骰按鈕：由亮到暗五個骰面、稜線、字、點亮的燈與背後的遮罩。 */
+  --die-face-1: #C43B32;
+  --die-face-2: #B5342C;
+  --die-face-3: #A02B25;
+  --die-face-4: #84211D;
+  --die-face-5: #6F1916;
+  --die-line: #FEF1D8;
+  --die-text: #FFF9EF;
+  --die-lit: #FFD777;
+  --die-lit-soft: rgba(255, 215, 119, 0.35);
+  --die-scrim: rgba(38, 24, 16, 0.72);
+  --die-link: #FFCABB;
 }
 
 html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] {
@@ -362,6 +388,19 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] {
   --classic-heading-text: var(--text);
   --classic-muted-text: var(--text-muted);
   --classic-line-strong: var(--border-strong);
+
+  /* 骰面選單與擲骰按鈕：由亮到暗五個骰面、稜線、字、點亮的燈與背後的遮罩。 */
+  --die-face-1: #24395C;
+  --die-face-2: #1E3150;
+  --die-face-3: #192943;
+  --die-face-4: #142237;
+  --die-face-5: #101B2D;
+  --die-line: #DFC48F;
+  --die-text: #F7EFDD;
+  --die-lit: #FFD777;
+  --die-lit-soft: rgba(255, 215, 119, 0.35);
+  --die-scrim: rgba(4, 9, 18, 0.78);
+  --die-link: #EAD3A4;
 }
 
 html:where([data-ui-theme="warm"])[data-theme="dark"] {
@@ -454,5 +493,18 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] {
   --ink: #A18A70;
   --shadow-ink: #100E0C;
   --shadow-control: 1px 1px 0 var(--shadow-ink);
+
+  /* 骰面選單與擲骰按鈕：由亮到暗五個骰面、稜線、字、點亮的燈與背後的遮罩。 */
+  --die-face-1: #7E2A24;
+  --die-face-2: #70241F;
+  --die-face-3: #5F1E1A;
+  --die-face-4: #4C1815;
+  --die-face-5: #3E1311;
+  --die-line: #C9A27F;
+  --die-text: #F6EAD6;
+  --die-lit: #FFD777;
+  --die-lit-soft: rgba(255, 215, 119, 0.35);
+  --die-scrim: rgba(8, 6, 5, 0.8);
+  --die-link: #EBB8A5;
 }
 

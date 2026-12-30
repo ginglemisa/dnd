@@ -20,11 +20,15 @@
 	      }
 	    });
 	    // 分享連結（含讀取失敗的）開的頁面不讀也不寫看的人裝置上的資料，這頁的設定只留在頁面記憶體。
-	    // 例外照常用本機：主題與亮暗（跟看的人）、GA 角色閘門、怪物資料的書籤（bestiary-viewer.js，看的人的裝置偏好）。
-	    // 開頁狀態：擲骰與負重開啟，其他都用預設值。
+	    // 例外照常用本機：主題與亮暗、查閱與怪物的書籤（都是看的人的裝置偏好），以及 GA 角色閘門。
+	    // 開頁狀態：擲骰與負重開啟，骰子與捲動按鈕沿用看的人平常放的那一邊，其他都用預設值。
 	    const isSharePage = /^#(?:s2?|share)=/.test(location.hash);
-	    const deviceKeys = new Set([themeKey, "dnd.uiTheme.v1", "twd20.analyticsRole.v1", "dnd.bestiaryBookmarks.v1"]);
+	    const deviceKeys = new Set([themeKey, "dnd.uiTheme.v1", "twd20.analyticsRole.v1", "dnd.bestiaryBookmarks.v1", "dnd.referenceBookmarks.v1"]);
 	    const pageOnly = new Map([["dnd.diceSystemEnabled.v1", "true"]]);
+	    ["dnd.diceSide.v1", "dnd.scrollButtonsSide.v1"].forEach((key) => {
+	      const side = local.getItem(key);
+	      if (side) pageOnly.set(key, side);
+	    });
 	    // 舊版角色格由 character-tab-lock.js 掛上 guard。分頁暫停存檔時，
     // 角色資料那幾格的寫入先留在頁面記憶體（guard.write 回傳 true／false；回傳 undefined 表示照常寫進本機），讀取先看暫存。
     // raw 給 guard 讀本機目前的內容（比對另一個分頁有沒有存過）。
@@ -151,25 +155,26 @@
   <link rel="apple-touch-icon" href="images/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#39231E">
-  <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
-  <link rel="stylesheet" href="css/base.css?v=20261221-tabletop-layout">
+  <link rel="stylesheet" href="css/tokens.css?v=20261230-d20-menu">
+  <link rel="stylesheet" href="css/base.css?v=20261230-d20-menu">
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261212-homebrew-ux">
   <link rel="stylesheet" href="css/sheet-equipment.css?v=20261229-monster-rules">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261227-casting">
-  <link rel="stylesheet" href="css/utility.css?v=20261229-toast">
-  <link rel="stylesheet" href="css/dice.css?v=20261229-dice-position">
-  <link rel="stylesheet" href="css/dialogs.css?v=20261209-css-prefix-order">
+  <link rel="stylesheet" href="css/utility.css?v=20261230-d20-menu">
+  <link rel="stylesheet" href="css/menu.css?v=20261230-d20-menu">
+  <link rel="stylesheet" href="css/dice.css?v=20261230-d20-menu">
+  <link rel="stylesheet" href="css/dialogs.css?v=20261230-d20-menu">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261209-css-prefix-order">
   <link rel="stylesheet" href="css/tabletop.css?v=20261229-toast">
   <link rel="stylesheet" href="css/tabletop-hud.css?v=20261229-dice-position">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261226-attack-steps">
   <link rel="stylesheet" href="css/tabletop-resolution-editor.css?v=20261225-cleric">
-  <link rel="stylesheet" href="css/late-overrides.css?v=20261226-druid">
+  <link rel="stylesheet" href="css/late-overrides.css?v=20261230-d20-menu">
   <link rel="stylesheet" href="css/quick-build.css?v=20261114-ability-float">
-  <link rel="stylesheet" href="css/workspace.css?v=20261223-guide">
-  <link rel="stylesheet" href="css/reference-reader.css?v=20261229-monster-rules">
-  <script src="scroll-to-top.js?v=20261229-toast" defer></script>
-  <script src="dice-roller.js?v=20261227-d20" defer></script>
+  <link rel="stylesheet" href="css/workspace.css?v=20261230-d20-menu">
+  <link rel="stylesheet" href="css/reference-reader.css?v=20261230-d20-menu">
+  <script src="scroll-to-top.js?v=20261230-d20-menu" defer></script>
+  <script src="dice-roller.js?v=20261230-d20-menu" defer></script>
   <script src="magic-item-content.generated.js?v=0" defer></script>
   <script src="magic-items.js?v=20261229-treasure" defer></script>
   <script src="bestiary-index.generated.js?v=0" defer></script>
@@ -192,8 +197,8 @@
   <script src="workspace-data.js?v=20261204-character-journals" defer></script>
   <script src="workspace-characters.js?v=20261226-exit-copy" defer></script>
   <script src="workspace-backup.js?v=20261215-import" defer></script>
-  <script src="workspace-ui.js?v=20261225-notices" defer></script>
-  <script src="workspace-app.js?v=20261228-homebrew-usage" defer></script>
+  <script src="workspace-ui.js?v=20261230-d20-menu" defer></script>
+  <script src="workspace-app.js?v=20261230-d20-menu" defer></script>
   <script src="share-short.js?v=20261204-workspace" defer></script>
   <script src="tabletop-resolution.js?v=20261227-d20-2" defer></script>
   <script src="tabletop-resolution-editor.js?v=20261205-spell-scaling" defer></script>
@@ -209,7 +214,7 @@
   <script src="user-content-ids.js?v=20261214-content2" defer></script>
   <script src="user-content-character-effects.js?v=20261225-effect-cards" defer></script>
   <script src="user-content-character-classes.js?v=20261229-pdf" defer></script>
-  <script src="user-content-character-catalogs.js?v=20261220-tool-summary" defer></script>
+  <script src="user-content-character-catalogs.js?v=20261230-d20-menu" defer></script>
   <script src="user-content-character-options.js?v=20261227-translations" defer></script>
   <script src="user-content-merge.js?v=20261216-summons" defer></script>
   <script src="user-content-backup.js?v=20261229-mm-play" defer></script>
@@ -226,7 +231,7 @@
   <script src="user-content-editor-option-library.js?v=20261225-notices" defer></script>
   <script src="user-content-editor-creature.js?v=20261225-notices" defer></script>
   <script src="user-content-editor-item.js?v=20261225-notices" defer></script>
-  <script src="user-content-overview.js?v=20261225-notices" defer></script>
+  <script src="user-content-overview.js?v=20261230-d20-menu" defer></script>
   <script src="user-content.js?v=20261229-mm-play" defer></script>
   <script src="user-class-editor.js?v=20261229-mm-play" defer></script>
   <script src="adventure-journal.js?v=20261206-share-attachments" defer></script>
@@ -236,12 +241,12 @@
   <script src="tabletop-effects.js?v=20261227-d20" defer></script>
   <script src="tabletop-display.js?v=20261229-mm-play" defer></script>
   <script src="tabletop-condition-dialog.js?v=20261227-d20-2" defer></script>
-  <script src="tabletop-mode.js?v=20261229-dice-position" defer></script>
+  <script src="tabletop-mode.js?v=20261230-d20-menu" defer></script>
   <script src="tabletop-avatar.js?v=20261214-tabletop" defer></script>
-  <script src="bestiary-viewer.js?v=20261229-monster-rules" defer></script>
+  <script src="bestiary-viewer.js?v=20261230-d20-menu" defer></script>
   <script src="creature-dialog.js?v=20261229-mm-play" defer></script>
   <script src="tabletop-states.js?v=20261227-casting" defer></script>
-  <script src="tabletop-druid.js?v=20261229-mm-play" defer></script>
+  <script src="tabletop-druid.js?v=20261230-d20-menu" defer></script>
   <script src="tabletop-resources.js?v=20261227-casting" defer></script>
   <script src="tabletop-actions.js?v=20261229-mm-play" defer></script>
   <script src="tabletop-metamagic.js?v=20261227-casting" defer></script>
@@ -258,8 +263,8 @@
   <script src="tabletop-custom-spells.js?v=20261227-d20-2" defer></script>
   <script src="tabletop-spells.js?v=20261227-d20-2" defer></script>
   <script src="legal-modal.js?v=20261207-official-books" defer></script>
-  <script src="onboarding-tour.js?v=20261229-dice-position" defer></script>
-  <script src="quick-build.js?v=20261227-translations" defer></script>
+  <script src="onboarding-tour.js?v=20261230-d20-menu" defer></script>
+  <script src="quick-build.js?v=20261230-d20-menu" defer></script>
   <script src="spellbook.js?v=20261227-casting" defer></script>
   <script src="spell-management.js?v=20261227-casting" defer></script>
   <script src="share-readonly.js?v=20261219-inline-preview" defer></script>
@@ -268,11 +273,27 @@
   <script src="multiclass-ui.js?v=20261223-class-options" defer></script>
   <script src="class-ritual.js?v=20261220-stamp" defer></script>
   <script src="page-swipe.js?v=20261213-dom" defer></script>
-  <script src="deity-info.js?v=20261213-dom" defer></script>
-  <script src="al-rules.js?v=20261212-al-rules" defer></script>
+  <script src="deity-info.js?v=20261230-d20-menu" defer></script>
+  <script src="al-rules.js?v=20261230-d20-menu" defer></script>
 
 </head>
 <body>
+<!-- 選單、擲骰按鈕與導覽共用的線條圖示。顏色跟著文字，實心骰子取用 tokens.css 的 --die-*。 -->
+<div hidden>
+  <svg xmlns="http://www.w3.org/2000/svg">
+    <symbol id="icon-d20" viewBox="0 0 24 24"><path d="M12 2l8.7 5v10L12 22l-8.7-5V7zM12 7l5 8.5H7zM12 2v5M3.3 7L7 15.5M3.3 7L12 7L20.7 7L17 15.5M3.3 17L7 15.5L12 22L17 15.5L20.7 17"/></symbol>
+    <symbol id="icon-d20-solid" viewBox="0 0 24 24"><path class="d20-solid__body" d="M12 1.5l9.1 5.25v10.5L12 22.5l-9.1-5.25V6.75z"/><path class="d20-solid__lines" d="M12 2l8.7 5v10L12 22l-8.7-5V7zM12 7l5 8.5H7zM12 2v5M3.3 7L7 15.5M3.3 7L12 7L20.7 7L17 15.5M3.3 17L7 15.5L12 22L17 15.5L20.7 17"/></symbol>
+    <symbol id="icon-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M8.5 15c0-2-2.5-3-2.5-6.2a6 6 0 0 1 12 0c0 3.2-2.5 4.2-2.5 6.2z"/></symbol>
+    <symbol id="icon-gear" viewBox="0 0 24 24"><path d="M10.27 5.53L10.47 2.83L13.53 2.83L13.73 5.53L15.35 6.2L17.4 4.43L19.57 6.6L17.8 8.65L18.47 10.27L21.17 10.47L21.17 13.53L18.47 13.73L17.8 15.35L19.57 17.4L17.4 19.57L15.35 17.8L13.73 18.47L13.53 21.17L10.47 21.17L10.27 18.47L8.65 17.8L6.6 19.57L4.43 17.4L6.2 15.35L5.53 13.73L2.83 13.53L2.83 10.47L5.53 10.27L6.2 8.65L4.43 6.6L6.6 4.43L8.65 6.2ZM12 9.2a2.8 2.8 0 1 0 0 5.6a2.8 2.8 0 1 0 0-5.6"/></symbol>
+    <symbol id="icon-swap" viewBox="0 0 24 24"><path d="M4 8h15M15 4l4 4l-4 4M20 16H5M9 12l-4 4l4 4"/></symbol>
+    <symbol id="icon-book" viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.5 3.5 4.7v13.6c3.5-.2 6.5.3 8.5 1.7c2-1.4 5-1.9 8.5-1.7V4.7C17 4.5 14 5 12 6.5zM12 6.5V20"/></symbol>
+    <symbol id="icon-flask" viewBox="0 0 24 24"><path d="M10 3h4M10.5 3v6L5 18.5A1.7 1.7 0 0 0 6.5 21h11a1.7 1.7 0 0 0 1.5-2.5L13.5 9V3M7.5 15h9"/></symbol>
+    <symbol id="icon-help" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.8.4-1 .9-1 1.9M12 17v.1"/></symbol>
+    <symbol id="icon-export" viewBox="0 0 24 24"><path d="M12 15V3.5M7.5 8L12 3.5L16.5 8M4.5 13v7h15v-7"/></symbol>
+    <symbol id="icon-pen" viewBox="0 0 24 24"><path d="M4 20l1-4.5L16.5 4l3.5 3.5L8.5 19zM14 6.5l3.5 3.5M12 20h8"/></symbol>
+    <symbol id="icon-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  </svg>
+</div>
 <script>
   // 選角頁解析期間允許瀏覽器準備共用字型與版面，避免成本全落在第一次開角。
   // 有指定角色時等還原完再排版。分享與導覽不經 WorkspaceUI.hideHome。
@@ -308,7 +329,7 @@
         <button type="button" id="tabletop-tab-spells" role="tab" aria-selected="false" aria-controls="tabletop-panel-spells" data-tabletop-tab="spells" tabindex="-1">法術</button>
         <button type="button" id="tabletop-tab-resources" role="tab" aria-selected="false" aria-controls="tabletop-panel-resources" data-tabletop-tab="resources" tabindex="-1">資源</button>
       </nav>
-      <button type="button" id="utility-menu-toggle" class="utility-menu-toggle" aria-label="開啟工具選單" aria-expanded="false" aria-controls="utility-menu">
+      <button type="button" id="utility-menu-toggle" class="utility-menu-toggle" aria-label="開啟選單" aria-haspopup="dialog" aria-expanded="false" aria-controls="utility-menu">
         <span class="utility-menu-toggle__icon" aria-hidden="true"><span></span><span></span><span></span></span>
       </button>
     </div>
@@ -321,110 +342,6 @@
     <div id="library-alert" class="app-alert" role="alert" hidden>
       <p class="app-alert__text"><strong>自創房規讀不到</strong><span class="library-alert__hint">請重新整理再試。</span><span class="library-alert__hint library-alert__hint--unsaved">先存好進度，再重新整理。</span></p>
       <button type="button" id="library-alert-reload" class="app-alert__button">重新整理</button>
-    </div>
-    <div id="utility-menu" class="utility-menu" aria-hidden="true" inert>
-      <section class="utility-menu__section" aria-labelledby="utility-menu-view-title">
-        <h2 id="utility-menu-view-title" class="utility-menu__section-title">主要功能</h2>
-        <div class="utility-menu__grid">
-          <button type="button" id="help-quick-build-btn" class="utility-menu__button utility-menu__mode-button" title="一步步完成一名 1 級角色">快速創角</button>
-          <button id="set-default-abilities" type="button" class="utility-menu__button utility-menu__mode-button">決定屬性</button>
-          <button type="button" id="tabletop-mode-toggle" class="utility-menu__button utility-menu__mode-button utility-menu__mode-button--tabletop" aria-label="進入跑團模式" aria-pressed="false" aria-controls="tabletop-mode" title="進入跑團模式">
-            <span id="tabletop-mode-toggle-label" aria-hidden="true" hidden>📝</span>
-            <span aria-hidden="true">跑團模式</span>
-          </button>
-          <button type="button" id="adventure-journal-btn" class="utility-menu__button utility-menu__mode-button" aria-haspopup="dialog" aria-controls="adventure-journal" title="閱讀與記錄冒險歷程">冒險日誌</button>
-        </div>
-      </section>
-
-      <div class="utility-menu__divider" role="separator"></div>
-      <fieldset class="utility-menu__settings">
-        <legend class="utility-menu__section-title">設定</legend>
-        <div class="utility-menu__settings-row">
-          <label class="utility-menu__setting utility-menu__setting--auto-calc" title="開啟時自動計算最大 HP、AC、先攻、速度、被動察覺、技能與豁免；關閉後可自行輸入。">
-            <span>自動計算</span>
-            <input id="auto-calculate-key-stats-toggle" type="checkbox" role="switch" checked data-character-field>
-            <span class="utility-menu__switch" aria-hidden="true"></span>
-          </label>
-          <label class="utility-menu__setting utility-menu__setting--dice">
-            <span>擲骰功能</span>
-            <input id="dice-system-toggle" type="checkbox" role="switch" data-state-transient="true">
-            <span class="utility-menu__switch" aria-hidden="true"></span>
-          </label>
-          <label class="utility-menu__setting utility-menu__setting--scroll" title="在畫面右下角顯示回到頂端／捲到底部的按鈕">
-            <span>捲動按鈕</span>
-            <input id="scroll-buttons-toggle" type="checkbox" role="switch" data-state-transient="true">
-            <span class="utility-menu__switch" aria-hidden="true"></span>
-          </label>
-          <!-- 主題（C3 定案 B1、A16、C12）：開關開著是經典、關著是暖紙（預設），存在裝置（dnd.uiTheme.v1）。 -->
-          <label class="utility-menu__setting utility-menu__setting--theme">
-            <span>切換主題</span>
-            <input id="classic-theme-toggle" type="checkbox" role="switch" data-state-transient="true">
-            <span class="utility-menu__switch" aria-hidden="true"></span>
-          </label>
-          <!-- 開放兼職（C3 定案 A9、A10、B1、B2）：跟著角色（__multiclass.enabled），由 multiclass-ui.js 同步與寫入；本身不存。 -->
-          <label class="utility-menu__setting utility-menu__setting--multiclass">
-            <span>開放兼職</span>
-            <input id="multiclass-toggle" type="checkbox" role="switch" data-state-transient="true">
-            <span class="utility-menu__switch" aria-hidden="true"></span>
-          </label>
-          <label class="utility-menu__setting utility-menu__setting--dark">
-            <span>暗色模式</span>
-            <input id="color-mode-toggle" type="checkbox" role="switch" data-state-transient="true">
-            <span class="utility-menu__switch" aria-hidden="true"></span>
-          </label>
-        </div>
-      </fieldset>
-
-      <div class="utility-menu__divider" role="separator"></div>
-      <section class="utility-menu__section" aria-labelledby="utility-menu-data-title">
-        <h2 id="utility-menu-data-title" class="utility-menu__section-title">角色資料</h2>
-        <div class="utility-menu__grid">
-          <button type="button" id="switch-character-btn" class="utility-menu__button">切換角色</button>
-          <button type="button" id="user-library-btn" class="utility-menu__button" aria-haspopup="dialog">自創房規資料庫</button>
-          <button type="button" id="export-json-btn" class="utility-menu__button">匯出 JSON</button>
-          <button type="button" id="import-json-btn" class="utility-menu__button">匯入 JSON</button>
-          <button type="button" id="export-pdf-btn" class="utility-menu__button">輸出PDF</button>
-          <button type="button" class="utility-menu__button share-url-btn" onclick="copyShareUrl()" aria-label="複製分享連結">分享角卡</button>
-        </div>
-      </section>
-
-      <div class="utility-menu__divider" role="separator"></div>
-      <section class="utility-menu__section" aria-labelledby="utility-menu-help-title">
-        <h2 id="utility-menu-help-title" class="utility-menu__section-title">參考與教學</h2>
-        <div class="utility-menu__grid">
-          <button type="button" id="usage-guide-btn" class="utility-menu__button" aria-haspopup="dialog">使用說明</button>
-          <button type="button" id="al-rules-btn" class="utility-menu__button" aria-haspopup="dialog">冒險者聯盟規則</button>
-          <button type="button" id="bestiary-viewer-btn" class="utility-menu__button" aria-haspopup="dialog">怪物資料</button>
-          <button type="button" id="reference-deities-btn" class="utility-menu__button">認識神祇</button>
-          <button type="button" id="open-sheet-download-btn" class="utility-menu__button" aria-haspopup="dialog">
-            <svg class="utility-menu__button-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path fill-rule="evenodd" d="M5 2h10l5 5v15H5V2Zm2 2v16h11V9h-5V4H7Zm8 .8V7h2.2L15 4.8Z"/>
-              <path d="M8.5 10.5h3.5v3.5H8.5v-3.5Zm5 .5h3v1.5h-3V11Zm0 2h3v1.5h-3V13Zm-5 3h8v1.5h-8V16Zm0 2.2h5.5v1.3H8.5v-1.3ZM8.5 6h3v1.5h-3V6Z"/>
-            </svg>
-            <span>空白角色紙</span>
-          </button>
-          <button type="button" id="open-qr-btn" class="utility-menu__button" aria-haspopup="dialog" title="讓桌友掃描開啟 twD20.com">
-            <svg class="utility-menu__button-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M3 3h7v7H3V3Zm2 2v3h3V5H5Zm9-2h7v7h-7V3Zm2 2v3h3V5h-3ZM3 14h7v7H3v-7Zm2 2v3h3v-3H5Zm9-2h3v3h-3v-3Zm4 0h3v3h-3v-3Zm-4 4h3v3h-3v-3Zm4 0h3v3h-3v-3Z"/>
-            </svg>
-            <span>網站 <span class="utility-menu__nowrap">QR Code</span></span>
-          </button>
-        </div>
-      </section>
-
-      <section class="utility-menu__section utility-menu__system" aria-labelledby="utility-menu-system-title">
-        <div class="utility-menu__divider" role="separator"></div>
-        <h2 id="utility-menu-system-title" class="utility-menu__section-title">系統</h2>
-        <div class="utility-menu__grid">
-          <!-- 「加入主畫面」在左、「清除紀錄」在右；不顯示「加入主畫面」時（pwa.js）「清除紀錄」獨占一整列。 -->
-          <button type="button" id="pwa-menu-btn" class="utility-menu__button" aria-haspopup="dialog" hidden>加入主畫面</button>
-          <button type="button" id="clear-storage-btn" class="utility-menu__button utility-menu__clear-button">刪除角色</button>
-        </div>
-      </section>
-
-      <input type="file" id="import-json-file" accept="application/json" class="is-hidden">
-      <!-- 總覽的「從 JSON 檔加入」選檔（addUserLibraryFromJsonFile）。 -->
-      <input type="file" id="user-library-merge-file" accept="application/json" class="is-hidden" data-state-transient="true">
     </div>
     <div id="spell-tab-toolbar" class="spell-toolbar is-hidden" aria-label="法術搜尋工具列">
       <div class="spell-toolbar-row">
@@ -457,6 +374,67 @@
     </div>
   </div>
 </header>
+
+<!-- 骰面選單：正面朝上的 D20 剛好看得到十個面，放十個功能。骰面形狀在 css/menu.css，開關與動作在 sheet-menu.js。
+     分享模式少掉的功能會露出底下的空白骰面，上面是實體 D20 的數字。 -->
+<div id="utility-menu" class="d20-menu" role="dialog" aria-modal="true" aria-label="選單" aria-hidden="true" inert>
+  <button type="button" id="utility-menu-close" class="d20-menu__close" aria-label="關閉選單"><svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-close"></use></svg></button>
+  <div class="d20-die">
+    <svg class="d20-die__body" viewBox="0 0 329.1 380" aria-hidden="true" focusable="false">
+      <polygon class="d20-die__side--2" points="164.5,72.6 164.5,0 0,95"/>
+      <polygon class="d20-die__side--3" points="164.5,72.6 164.5,0 329.1,95"/>
+      <polygon class="d20-die__side--2" points="164.5,72.6 62.9,248.7 0,95"/>
+      <polygon class="d20-die__side--3" points="164.5,72.6 266.2,248.7 329.1,95"/>
+      <polygon class="d20-die__side--3" points="62.9,248.7 0,285 0,95"/>
+      <polygon class="d20-die__side--1" points="164.5,72.6 266.2,248.7 62.9,248.7"/>
+      <polygon class="d20-die__side--4" points="266.2,248.7 329.1,285 329.1,95"/>
+      <polygon class="d20-die__side--4" points="62.9,248.7 0,285 164.5,380"/>
+      <polygon class="d20-die__side--4" points="266.2,248.7 62.9,248.7 164.5,380"/>
+      <polygon class="d20-die__side--5" points="266.2,248.7 329.1,285 164.5,380"/>
+      <g class="d20-die__numbers">
+        <text x="136.7" y="55">10</text><text x="192.4" y="55">12</text>
+        <text x="70.5" y="144">8</text><text x="258.6" y="144">2</text>
+        <text x="27.9" y="244">16</text><text x="301.2" y="244">18</text>
+        <text x="55.7" y="292">4</text><text x="164.5" y="307">14</text><text x="273.4" y="292">6</text>
+      </g>
+    </svg>
+    <button type="button" id="color-mode-toggle" class="d20-face d20-face--lamp" role="switch" aria-checked="false" aria-label="亮暗，切換暗色模式">
+      <span class="d20-face__label"><svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-bulb"></use></svg><span>亮暗</span></span>
+    </button>
+    <button type="button" id="menu-settings-btn" class="d20-face d20-face--settings" aria-haspopup="dialog">
+      <span class="d20-face__label"><svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-gear"></use></svg><span>設定</span></span>
+    </button>
+    <button type="button" id="switch-character-btn" class="d20-face d20-face--switch">
+      <span class="d20-face__label"><svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-swap"></use></svg><span>切換角色</span></span>
+    </button>
+    <button type="button" id="reference-reader-btn" class="d20-face d20-face--reference" aria-haspopup="dialog">
+      <span class="d20-face__label"><svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-book"></use></svg><span>資料查閱</span></span>
+    </button>
+    <button type="button" id="user-library-btn" class="d20-face d20-face--brew" aria-haspopup="dialog" aria-label="自創房規資料庫">
+      <span class="d20-face__label"><svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-flask"></use></svg><span>房規</span></span>
+    </button>
+    <button type="button" id="tabletop-mode-toggle" class="d20-face d20-face--play" aria-label="進入跑團模式" aria-pressed="false" aria-controls="tabletop-mode">
+      <span class="d20-face__label"><b class="d20-face__number" aria-hidden="true">20</b><span id="tabletop-mode-toggle-label">跑團模式</span></span>
+    </button>
+    <button type="button" id="usage-guide-btn" class="d20-face d20-face--help" aria-haspopup="dialog" aria-label="使用說明">
+      <span class="d20-face__label"><svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-help"></use></svg><span>說明</span></span>
+    </button>
+    <button type="button" id="menu-export-btn" class="d20-face d20-face--export" aria-haspopup="dialog" aria-label="匯出與分享">
+      <span class="d20-face__label"><svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-export"></use></svg><span>匯出</span></span>
+    </button>
+    <button type="button" id="adventure-journal-btn" class="d20-face d20-face--journal" aria-haspopup="dialog" aria-controls="adventure-journal" title="閱讀與記錄冒險歷程">
+      <span class="d20-face__label"><svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-pen"></use></svg><span>冒險日誌</span></span>
+    </button>
+    <button type="button" id="dice-system-toggle" class="d20-face d20-face--dice" role="switch" aria-checked="false" aria-label="擲骰功能">
+      <span class="d20-face__label"><svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-d20"></use></svg><span>擲骰</span></span>
+    </button>
+    <svg class="d20-die__edges" viewBox="0 0 329.1 380" aria-hidden="true" focusable="false"><path d="M164.5 0L329.1 95V285L164.5 380L0 285V95ZM164.5 72.6L266.2 248.7H62.9ZM164.5 0V72.6M0 95L164.5 72.6L329.1 95L266.2 248.7L329.1 285M266.2 248.7L164.5 380L62.9 248.7L0 285M62.9 248.7L0 95"/></svg>
+  </div>
+  <button type="button" id="clear-storage-btn" class="d20-menu__delete">刪除這名角色</button>
+</div>
+<input type="file" id="import-json-file" accept="application/json" class="is-hidden">
+<!-- 總覽的「從 JSON 檔加入」選檔（addUserLibraryFromJsonFile）。 -->
+<input type="file" id="user-library-merge-file" accept="application/json" class="is-hidden" data-state-transient="true">
 
 <main id="main-content">
 <a id="exit-share-mode" hidden>離開分享模式</a>
@@ -827,6 +805,11 @@
 </section>
 
 <div id="tab-basic" class="tab-content active" role="tabpanel" aria-label="數值頁">
+<!-- 只在還沒開始填的角色卡出現（class-features-ui.js 的 syncQuickBuildEntry）。 -->
+<button type="button" id="help-quick-build-btn" class="quick-build-entry" aria-haspopup="dialog" hidden>
+  <svg class="d20-solid" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-d20-solid"></use></svg>
+  <b>快速創角 LV1</b><small>一步步完成一名 1 級角色，適合新手。</small><span class="quick-build-entry__arrow" aria-hidden="true">›</span>
+</button>
 <div class="basic-overview">
   <div class="section basic-overview-group">
     <!-- 「隱藏警告」（兼職 C3 收合擴充，使用者 12-02）：在角色名稱到種族的外框上方、靠右；下面的警告清單照常在外框下面。 -->
@@ -1078,7 +1061,10 @@
 </div>
 
   <div class="section">
-    <h3 class="mini-stat-label section-mini-title">屬性與調整值</h3>
+    <div class="ability-heading">
+      <h3 class="mini-stat-label section-mini-title">屬性與調整值</h3>
+      <button id="set-default-abilities" type="button" class="ability-heading__button" aria-haspopup="dialog"><svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-d20"></use></svg>決定屬性</button>
+    </div>
     <div class="ability-grid">
       <div class="ability">
         <div class="ability-title">STR</div>
@@ -1786,7 +1772,7 @@
   <script src="sheet-utils.js?v=20261213-rules"></script>
   <script src="feat-ui.js?v=20261229-mm-play"></script>
   <script src="spell-sources.js?v=20261227-casting"></script>
-  <script src="class-features-ui.js?v=20261227-casting"></script>
+  <script src="class-features-ui.js?v=20261230-d20-menu"></script>
   <script src="sheet-character.js?v=20261219-race"></script>
   <script src="sheet-proficiencies.js?v=20261223-class-options"></script>
   <script src="sheet-features.js?v=20261227-translations"></script>
@@ -1802,12 +1788,12 @@
 </script>
 <script src="equipment-content.generated.js?v=0" defer></script>
 <script src="search.js?v=20261227-translations" defer></script>
-<script src="reference-catalogs.js?v=20261229-books" defer></script>
-<script src="reference-characters.js?v=20261224-sorcerer" defer></script>
-<script src="reference-reader.js?v=20261230-background" defer></script>
+<script src="reference-catalogs.js?v=20261230-d20-menu" defer></script>
+<script src="reference-characters.js?v=20261230-d20-menu" defer></script>
+<script src="reference-reader.js?v=20261230-d20-menu" defer></script>
 <script src="equipment-shop.js?v=20261218-spell-text" defer></script>
 <script src="inventory.js?v=20261229-dmg-fix" defer></script>
-<script src="inventory-ui.js?v=20261229-dmg-fix" defer></script>
+<script src="inventory-ui.js?v=20261230-d20-menu" defer></script>
 <script src="magic-item-shop.js?v=20261229-treasure" defer></script>
 
   <script src="sheet-checks.js?v=20261227-d20"></script>
@@ -1819,21 +1805,21 @@
   <script src="sheet-attacks.js?v=20261227-casting"></script>
 <script src="sheet-spells.js?v=20261229-books"></script>
 <script src="rule-tips.js?v=20261213-rules"></script>
-  <script src="sheet-menu.js?v=20261229-dice-position"></script>
+  <script src="sheet-menu.js?v=20261230-d20-menu"></script>
   <script src="character-migrations.js?v=20261213-rules"></script>
   <script src="character-validation.js?v=20261227-casting"></script>
   <script src="character-storage.js?v=20261225-notices"></script>
   <script src="character-fields.js?v=20261213-rules"></script>
-  <script src="character-state.js?v=20261223-class-options"></script>
+  <script src="character-state.js?v=20261230-d20-menu"></script>
   <script src="share-state.js?v=20261229-dmg-fix"></script>
-  <script src="character-restore.js?v=20261227-casting"></script>
-  <script src="share-dialog.js?v=20261225-notices"></script>
-  <script src="character-json.js?v=20261213-rules"></script>
+  <script src="character-restore.js?v=20261230-d20-menu"></script>
+  <script src="share-dialog.js?v=20261230-d20-menu"></script>
+  <script src="character-json.js?v=20261230-d20-menu"></script>
   <script src="character-autosave.js?v=20261226-exit-copy"></script>
   <script src="character-tab-lock.js?v=20261225-notices"></script>
   <script src="character-import.js?v=20261213-rules"></script>
   <script src="sheet-money.js?v=20261213-rules"></script>
-  <script src="sheet-init.js?v=20261222-shape-actions"></script>
+  <script src="sheet-init.js?v=20261230-d20-menu"></script>
 </main>
 
 <div id="tabletop-condition-modal" class="tabletop-condition-modal" aria-hidden="true" inert hidden>
@@ -1883,7 +1869,57 @@
   </div>
 </footer>
 
-<button type="button" id="dice-roller-fab" class="is-hidden" aria-label="開啟擲骰功能" aria-controls="dice-roller-modal" aria-expanded="false">🎲</button>
+<!-- 骰面選單的「設定」與「匯出與分享」。平時收在這裡，開啟時整塊移進視窗，關閉後移回（sheet-menu.js）。
+     自動計算、開放兼職跟著角色，其他設定存在這台裝置。 -->
+<div id="menu-pages" hidden>
+  <div id="menu-settings" class="tavern-menu">
+    <section class="tavern-menu__character" aria-labelledby="menu-settings-character">
+      <h3 id="menu-settings-character">這張角色</h3>
+      <label class="tavern-option">
+        <span class="tavern-option__copy"><b id="menu-auto-calculate-name">自動計算</b><small id="menu-auto-calculate-note">自動算好 HP、AC、豁免與技能</small></span>
+        <input id="auto-calculate-key-stats-toggle" type="checkbox" role="switch" class="tavern-input" aria-labelledby="menu-auto-calculate-name" aria-describedby="menu-auto-calculate-note" checked data-character-field>
+        <span class="tavern-option__choices" aria-hidden="true"><span class="tavern-choice" data-switch-value="on"><span>要</span></span><span class="tavern-choice" data-switch-value="off"><span>不要</span></span></span>
+      </label>
+      <label class="tavern-option">
+        <span class="tavern-option__copy"><b id="menu-multiclass-name">開放兼職</b><small id="menu-multiclass-note">在數值頁新增第二職業</small></span>
+        <input id="multiclass-toggle" type="checkbox" role="switch" class="tavern-input" aria-labelledby="menu-multiclass-name" aria-describedby="menu-multiclass-note" data-state-transient="true">
+        <span class="tavern-option__choices" aria-hidden="true"><span class="tavern-choice" data-switch-value="on"><span>要</span></span><span class="tavern-choice" data-switch-value="off"><span>不要</span></span></span>
+      </label>
+    </section>
+    <section aria-labelledby="menu-settings-device">
+      <h3 id="menu-settings-device">這台裝置</h3>
+      <div class="tavern-option" role="radiogroup" aria-labelledby="menu-dice-position-name" aria-describedby="menu-dice-position-note">
+        <span class="tavern-option__copy"><b id="menu-dice-position-name">擲骰功能</b><small id="menu-dice-position-note">在角落放一顆骰子</small></span>
+        <span class="tavern-option__choices"><label class="tavern-choice"><input type="radio" name="dice-position" value="left" class="tavern-input" data-state-transient="true"><span>左邊</span></label><label class="tavern-choice"><input type="radio" name="dice-position" value="right" class="tavern-input" data-state-transient="true"><span>右邊</span></label><label class="tavern-choice"><input type="radio" name="dice-position" value="off" class="tavern-input" data-state-transient="true"><span>不要</span></label></span>
+      </div>
+      <div class="tavern-option" role="radiogroup" aria-labelledby="menu-scroll-position-name" aria-describedby="menu-scroll-position-note">
+        <span class="tavern-option__copy"><b id="menu-scroll-position-name">捲動按鈕</b><small id="menu-scroll-position-note">快速到頂端或底部</small></span>
+        <span class="tavern-option__choices"><label class="tavern-choice"><input type="radio" name="scroll-position" value="left" class="tavern-input" data-state-transient="true"><span>左邊</span></label><label class="tavern-choice"><input type="radio" name="scroll-position" value="right" class="tavern-input" data-state-transient="true"><span>右邊</span></label><label class="tavern-choice"><input type="radio" name="scroll-position" value="off" class="tavern-input" data-state-transient="true"><span>不要</span></label></span>
+      </div>
+      <div class="tavern-option" role="radiogroup" aria-labelledby="menu-ui-theme-name">
+        <span class="tavern-option__copy"><b id="menu-ui-theme-name">主題</b></span>
+        <span class="tavern-option__choices"><label class="tavern-choice"><input type="radio" name="ui-theme" value="warm" class="tavern-input" data-state-transient="true"><span>暖紙</span></label><label class="tavern-choice"><input type="radio" name="ui-theme" value="classic" class="tavern-input" data-state-transient="true"><span>經典</span></label></span>
+      </div>
+      <!-- 可以安裝時才顯示（pwa.js）。選角頁沒有設定視窗，由 workspace-ui.js 移到「我的角色」下方的連結列。 -->
+      <button type="button" id="pwa-menu-btn" class="tavern-dish" aria-haspopup="dialog" hidden><b id="pwa-menu-label" class="tavern-dish__name">加入主畫面</b><span class="tavern-dish__dots" aria-hidden="true"></span><span id="pwa-menu-note" class="tavern-dish__note">沒網路也能用</span></button>
+    </section>
+  </div>
+  <div id="menu-export" class="tavern-menu">
+    <section aria-labelledby="menu-export-character">
+      <h3 id="menu-export-character">這張角色</h3>
+      <button type="button" class="tavern-dish share-url-btn" onclick="copyShareUrl()"><b class="tavern-dish__name">分享連結</b><span class="tavern-dish__dots" aria-hidden="true"></span><span class="tavern-dish__note">桌友打開就能看</span></button>
+      <button type="button" id="export-pdf-btn" class="tavern-dish"><b class="tavern-dish__name">匯出 PDF</b><span class="tavern-dish__dots" aria-hidden="true"></span><span class="tavern-dish__note">印出來帶去跑團</span></button>
+      <button type="button" id="export-json-btn" class="tavern-dish"><b class="tavern-dish__name">匯出 JSON</b><span class="tavern-dish__dots" aria-hidden="true"></span><span class="tavern-dish__note">備份或換裝置</span></button>
+    </section>
+    <section aria-labelledby="menu-export-table">
+      <h3 id="menu-export-table">給桌友</h3>
+      <button type="button" id="open-sheet-download-btn" class="tavern-dish"><b class="tavern-dish__name">空白角色紙</b><span class="tavern-dish__dots" aria-hidden="true"></span><span class="tavern-dish__note">下載後手寫</span></button>
+      <button type="button" id="open-qr-btn" class="tavern-dish"><b class="tavern-dish__name">網站 QR Code</b><span class="tavern-dish__dots" aria-hidden="true"></span><span class="tavern-dish__note">掃描打開網站</span></button>
+    </section>
+  </div>
+</div>
+
+<button type="button" id="dice-roller-fab" class="is-hidden" aria-label="開啟擲骰功能" aria-controls="dice-roller-modal" aria-expanded="false"><svg class="d20-solid" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-d20-solid"></use></svg></button>
 
 <div id="dice-roller-modal" class="dice-roller-modal" aria-hidden="true" inert hidden>
   <section class="dice-roller-card" role="dialog" aria-modal="true" aria-labelledby="dice-roller-title" aria-describedby="dice-roller-instructions" tabindex="-1">
@@ -1948,17 +1984,6 @@
   </figure>
 </template>
 
-<div id="deity-info-modal" aria-hidden="true" inert>
-  <div class="deity-info-card" role="dialog" aria-modal="true" aria-labelledby="deity-info-title" aria-describedby="deity-info-disclaimer">
-    <button type="button" class="deity-info-close" aria-label="關閉神祇資訊">✕</button>
-    <header class="deity-info-header">
-      <h3 id="deity-info-title">📜 被遺忘國度神祇整理</h3>
-      <p id="deity-info-disclaimer" class="deity-info-disclaimer">本站為 SRD 創角工具，與官方無任何關係。以下神名與設定皆歸原權利人所有；由愛好者整理撰寫，僅供遊戲中參考，並遵守 <a href="https://company.wizards.com/en/legal/fancontentpolicy" target="_blank" rel="noopener noreferrer">WotC FCP 條款</a>。</p>
-    </header>
-    <div id="deity-info-content" class="deity-info-content"></div>
-  </div>
-</div>
-
 <div id="ability-choice-modal" aria-hidden="true" inert>
   <div class="ability-choice-card" role="dialog" aria-modal="true" aria-label="決定屬性方式">
     <button type="button" id="ability-choice-close" class="ability-choice-close" aria-label="關閉屬性選單">✕</button>
@@ -1975,7 +2000,7 @@
   <div class="point-buy-modal-card" role="dialog" aria-modal="true" aria-label="點購屬性">
     <button type="button" id="point-buy-close" class="point-buy-close" aria-label="關閉點購視窗">✕</button>
     <header class="point-buy-header">
-      <h3>🎲 <span data-point-budget></span>購點</h3>
+      <h3><svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-d20"></use></svg><span data-point-budget></span>購點</h3>
       <p class="point-buy-rule"></p>
       <label class="point-buy-background" for="point-buy-background">
         <span>背景（選填）</span>
@@ -2100,7 +2125,7 @@
     </div>
     <div class="legal-modal-storage-note" hidden>
       <p id="legal-safari-note" hidden>使用 Safari 或 iPhone、iPad 上的瀏覽器時，若有 <strong>7 天未操作 twD20</strong>，本機存檔可能會被清除。請定期將角卡與冒險日誌分別匯出為 JSON 備份。</p>
-      <p id="legal-pwa-note" hidden>建議把 <strong>twD20 加入主畫面</strong>，沒網路也能用。怎麼加、怎麼搬角色，請看右上選單「系統」→「加入主畫面」。</p>
+      <p id="legal-pwa-note" hidden>建議把 <strong>twD20 加入主畫面</strong>，沒網路也能用。怎麼加、怎麼搬角色，請看選角頁面的「加入主畫面」。</p>
     </div>
     <div class="legal-modal-dismiss">
       <label><input type="checkbox" id="legal-dismiss" data-character-field> 不再顯示此視窗</label>
@@ -2135,5 +2160,5 @@
   </div>
 </div>
 
-<script src="pwa.js?v=20261204-character-selection" defer></script>
+<script src="pwa.js?v=20261230-d20-menu" defer></script>
 </body></html>

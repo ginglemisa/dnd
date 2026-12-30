@@ -502,7 +502,18 @@ function isCharacterCoreSelectionComplete() {
   return ["class", "level", "background", "race"].every(id => Boolean(document.getElementById(id)?.value));
 }
 
+// 快速創角會覆寫整張角色卡，入口只放在還沒開始填的角色卡。
+const QUICK_BUILD_BLANK_FIELDS = Object.freeze(["class", "level", "background", "race", "str", "dex", "con", "int", "wis", "cha"]);
+function syncQuickBuildEntry() {
+  const entry = document.getElementById("help-quick-build-btn");
+  if (entry) entry.hidden = QUICK_BUILD_BLANK_FIELDS.some(id => document.getElementById(id)?.value);
+}
+document.addEventListener("change", event => {
+  if (QUICK_BUILD_BLANK_FIELDS.includes(event.target?.id)) syncQuickBuildEntry();
+});
+
 function updateClassFeatureChoiceReminder() {
+  syncQuickBuildEntry();
   syncManualSpellSourceControls();
   syncMissionCantripChoices();
   syncLevelUpCantripChoice();
@@ -1699,6 +1710,11 @@ let classViewPreview = "";
 // 選角頁的資料查閱只使用文字版。忽略隱藏表單（包括瀏覽器自動還原的值），不建立可套用的操作。
 const readingCharacterRules = window.isWorkspaceHomeRequest === true;
 const getFeatureCurrentValue = field => readingCharacterRules ? "" : document.getElementById(field)?.value || "";
+// 角色卡從「資料查閱」開啟時只供瀏覽。連角色自己的職業也顯示文字版，不放選擇與更換按鈕。
+// 角色的選項控制項留在原處、只是收著，關閉後照常顯示，不可在這時重建或搬動。
+let browsingCharacterRules = false;
+let browsingHiddenTabs = [];
+window.isBrowsingCharacterRules = () => browsingCharacterRules;
 const getStartingClassValue = () => getFeatureCurrentValue("class");
 const hasClassFeatureHtml = classId => Boolean(classId) && typeof classFeatures !== "undefined" && Object.hasOwn(classFeatures, classId);
 
@@ -1748,8 +1764,8 @@ function getClassViewContext() {
   const classId = classViewId || starting;
   const rules = classId ? window.getClassRules?.(classId) : null;
   if (!rules || !hasClassFeatureHtml(classId)) return { classId: "", rules: null, owned: null, isStarting: false, maxLevel: Infinity, subclassId: "" };
-  const owned = getOwnedClassViewEntries().find(item => item.classId === classId) || null;
-  const isStarting = Boolean(starting) && classId === starting;
+  const owned = browsingCharacterRules ? null : getOwnedClassViewEntries().find(item => item.classId === classId) || null;
+  const isStarting = !browsingCharacterRules && Boolean(starting) && classId === starting;
   // maxLevel：「特性」頁平常列到第幾級（角色沒有的職業、起始職業等級空白時全部列出）。
   const maxLevel = owned && !owned.levelBlank ? owned.level : Infinity;
   const selected = owned ? owned.subclassId : rules.defaultSubclass || rules.subclasses[0]?.id || "";
@@ -1951,7 +1967,7 @@ function getClassViewFeatureSections(ctx, from, to) {
   const content = toClassViewText(panel.outerHTML);
   decorateClassFeatureText(content, ctx.classId);
   // 已經有自己頁籤的選項，譯文與原文的段落也只留前往的按鈕。
-  if (!readingCharacterRules) content.querySelectorAll("[data-class-options]").forEach(list => {
+  if (!readingCharacterRules && !browsingCharacterRules) content.querySelectorAll("[data-class-options]").forEach(list => {
     const feature = getClassOptionTabFeature(ctx.classId, list.dataset.classOptions);
     if (feature && getClassOptionPanel(feature.id)) list.replaceWith(createClassOptionTabLink(feature));
   });
@@ -2194,7 +2210,7 @@ async function chooseClassFromView(classId, trigger) {
 }
 
 function buildClassViewAction(ctx, panel) {
-  if (readingCharacterRules || (ctx.preview && ctx.owned)) return [];
+  if (readingCharacterRules || browsingCharacterRules || (ctx.preview && ctx.owned)) return [];
   const rules = ctx.rules;
   const name = rules.name;
   if (ctx.owned) {
@@ -2786,7 +2802,7 @@ function renderOriginViewRow(field, panel, current, viewed) {
   const select = document.getElementById(field);
   const option = getOriginOption(field, viewed);
   const show = Boolean(title) && !title.hidden && Boolean(option) && !option.disabled && viewed !== current
-    && !readingCharacterRules && window.SHARE_MODE !== true && !select?.disabled;
+    && !readingCharacterRules && !browsingCharacterRules && window.SHARE_MODE !== true && !select?.disabled;
   if (!show) {
     row?.remove();
     title?.classList.remove("has-class-view-row");
@@ -2819,7 +2835,7 @@ function renderOriginView(field) {
     // 選單裡已經沒有的值（其他分頁刪了作品）：回到角色目前的。
     if (originViewIds[key] && !getOriginOption(key, originViewIds[key])) originViewIds[key] = "";
     const viewed = getOriginViewValue(key);
-    const other = Boolean(viewed) && viewed !== current;
+    const other = Boolean(viewed) && (browsingCharacterRules || viewed !== current);
     panel.toggleAttribute("data-origin-view-other", other);
     view.replaceChildren(...(other ? [buildOriginViewContent(key, viewed)].filter(Boolean) : []));
     syncCharacterFeatureTitles();
@@ -3465,6 +3481,27 @@ function syncCharacterFeatureTabs() {
 }
 
 // options.classId：要看的職業（數值頁兼職那一組的「兼職 ›」「等級 ›」）；不給時看起始職業，起始職業還沒選時留在上次看的（定案 A3）。
+// options.browseOnly：角色卡的資料查閱。只留四個主要頁籤，關閉後還原角色自己的畫面。
+function startBrowsingCharacterRules() {
+  browsingCharacterRules = true;
+  browsingHiddenTabs = getCharacterFeatureTabButtons()
+    .filter(button => !CHARACTER_FEATURE_MAIN_TABS.includes(button.dataset.featureTab) && !button.hidden);
+  browsingHiddenTabs.forEach(button => { button.hidden = true; });
+  layoutCharacterFeatureTabs();
+}
+
+function stopBrowsingCharacterRules() {
+  browsingCharacterRules = false;
+  browsingHiddenTabs.forEach(button => { button.hidden = false; });
+  browsingHiddenTabs = [];
+  classViewId = getStartingClassValue();
+  originViewIds.background = "";
+  originViewIds.race = "";
+  renderOriginView();
+  renderClassView();
+  syncCharacterFeatureTabs();
+}
+
 function openCharacterFeatures(tab = "class", trigger, options = {}) {
   const content = document.getElementById("character-features");
   const mount = document.getElementById("character-features-mount");
@@ -3475,19 +3512,23 @@ function openCharacterFeatures(tab = "class", trigger, options = {}) {
     renderCharacterFeaturePicker();
     if (readingCharacterRules) bindCharacterFeatureReader();
   }
-  classViewPreview = readingCharacterRules ? options.subclassId || "" : "";
+  const browse = options.browseOnly === true && !readingCharacterRules && !content.closest("#character-features-modal");
+  const reading = readingCharacterRules || browse;
+  if (browse) browsingCharacterRules = true;
+  classViewPreview = reading ? options.subclassId || "" : "";
   classContentVersion = "site";
   classViewId = options.classId || getStartingClassValue() || classViewId;
   classViewHigh = false;
   // 背景、種族每次打開都看角色目前的（兼職 C3 延伸）。
-  originViewIds.background = readingCharacterRules ? options.background || "" : "";
-  originViewIds.race = readingCharacterRules ? options.race || "" : "";
+  originViewIds.background = reading ? options.background || "" : "";
+  originViewIds.race = reading ? options.race || "" : "";
   renderOriginView();
   classViewOriginalTable = false;
   setCharacterFeatureSubclassFilter(false);
   renderClassView();
-  if (!readingCharacterRules) syncManualFeatGuidance();
+  if (!reading) syncManualFeatGuidance();
   syncCharacterFeatureTabs();
+  if (browse) startBrowsingCharacterRules();
   selectCharacterFeatureTab(tab);
   if (!content.closest("#character-features-modal")) {
     const contextPopups = ["skillPopup", "beastPopup"].map(id => document.getElementById(id)).filter(Boolean);
@@ -3499,7 +3540,7 @@ function openCharacterFeatures(tab = "class", trigger, options = {}) {
       trigger,
       initialFocus: "content",
       allowNested: true,
-      stackOnTrigger: readingCharacterRules,
+      stackOnTrigger: reading,
       onEscape() {
         const visible = contextPopups.filter(popup => popup.style.display === "block");
         visible.forEach(popup => { popup.style.display = "none"; });
@@ -3515,11 +3556,12 @@ function openCharacterFeatures(tab = "class", trigger, options = {}) {
           popup.style.display = "none";
           document.body.appendChild(popup);
         });
+        if (browse) stopBrowsingCharacterRules();
         options.onClose?.();
       }
     });
     const modal = content.closest(".app-dialog");
-    if (!readingCharacterRules) removeAdditionalChoices = createClassFeatureAdditionalChoices(content);
+    if (!reading) removeAdditionalChoices = createClassFeatureAdditionalChoices(content);
     modal.id = "character-features-modal";
     modal.querySelector(".app-dialog__actions").remove();
     const header = modal.querySelector(".app-dialog__header");

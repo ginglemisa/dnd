@@ -1,4 +1,4 @@
-/** 免創角資料查閱。只讀既有目錄，詳情仍由原本的查閱視窗處理。 */
+/** 資料查閱的冒險資料。只讀既有目錄，詳情仍由原本的查閱視窗處理。 */
 (function attachReferenceCatalogs(globalScope) {
   "use strict";
 
@@ -100,20 +100,35 @@
           if (!catalog.getForBrowse(row.id)) await catalog.load();
           return monsterSummary(catalog.getForBrowse(row.id), categories);
         },
-        open: trigger => viewer.openCard(row.id, { trigger, browse: true })
+        open: trigger => viewer.openFromReference(row.id, trigger)
       };
     });
   }
 
+  function deities() {
+    return globalScope.DeityInfo.list().map(item => ({
+      ...item, group: "deity", open: trigger => globalScope.DeityInfo.open({ trigger, id: item.id })
+    }));
+  }
+
+  const league = {
+    id: "league:adventurers-league", group: "league", name: "冒險者聯盟規則", en: "D&D Adventurers League", meta: "官方組織遊戲",
+    summary: "角色符合場次的等級與戰役設定，就能參加其他聯盟冒險，延續等級、裝備與冒險紀錄。",
+    keywords: "AL DDAL 分級 Tier 玩家指南 冒險紀錄",
+    open: trigger => globalScope.AdventurersLeagueRules.open(trigger)
+  };
+
   function openGroup(group, trigger) {
     if (group === "spell") globalScope.openSpellBrowser(trigger);
     else if (group === "monster") globalScope.BestiaryViewer.open({ trigger });
+    else if (group === "deity") globalScope.DeityInfo.open({ trigger });
+    else if (group === "league") globalScope.AdventurersLeagueRules.open(trigger);
     else return false;
     return true;
   }
 
   globalScope.ReferenceCatalogs = Object.freeze({
-    list: () => [...spells(), ...equipment(), ...magicItems(), ...monsters()],
+    list: () => [...spells(), ...equipment(), ...magicItems(), ...monsters(), ...deities(), league],
     openGroup
   });
 })(window);

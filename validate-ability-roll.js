@@ -7,7 +7,7 @@ const http = require("node:http");
 const vm = require("node:vm");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
-const { gotoWorkspaceSheet, reloadAsOwner } = require("./tools/regression-workspace");
+const { gotoWorkspaceSheet, reloadAsOwner, openMenu } = require("./tools/regression-workspace");
 
 // Code moved out of index.html loads in place as local scripts without defer/async.
 function getExtractedPageScriptFiles(html) {
@@ -51,7 +51,6 @@ async function validateSkillAbilities(browser, url) {
 async function validatePointBuy(page) {
   const sheetValues = () => page.evaluate(() => ["str", "dex", "con", "int", "wis", "cha"].map(key => document.getElementById(key).value));
   const originalValues = await sheetValues();
-  await page.locator("#utility-menu-toggle").click();
   await page.locator("#set-default-abilities").click();
   await page.locator("#ability-choice-point-buy").click();
   // Background bonus abilities come from the background content files.
@@ -71,7 +70,6 @@ async function validatePointBuy(page) {
     return [saved.state, collectShareState()].map(data => [data.background || "", Object.hasOwn(data, "point-buy-background")]);
   });
   assert.deepEqual(cancelled, [[originalBackground, false], [originalBackground, false]]);
-  await page.locator("#utility-menu-toggle").click();
   await page.locator("#set-default-abilities").click();
   await page.locator("#ability-choice-point-buy").click();
   assert.equal(await page.inputValue("#point-buy-background"), initialBackground);
@@ -94,7 +92,6 @@ async function validatePointBuy(page) {
   await page.waitForFunction(() => document.getElementById("alignment")?.dataset.autosaveBound === "true");
   if (await page.locator("#legal-ack-btn").isVisible()) await page.locator("#legal-ack-btn").click();
   assert.deepEqual(await sheetValues(), ["10", "8", "8", "8", "8", "8"], "under-budget scores survive reload");
-  await page.locator("#utility-menu-toggle").click();
   await page.locator("#set-default-abilities").click();
   await page.locator("#ability-choice-point-buy").click();
   assert.equal(await page.locator("#point-buy-used").textContent(), "2", "last under-budget allocation reopens");
@@ -122,10 +119,11 @@ async function validateDiceHistory(browser, url) {
     ])));
     await reloadAsOwner(page);
     if (await page.locator("#legal-ack-btn").isVisible()) await page.locator("#legal-ack-btn").click();
-    await page.locator("#utility-menu-toggle").click();
-    await page.locator("#dice-system-toggle").check();
-    await page.locator("#utility-menu-toggle").click();
+    // 選單開著時可以直接按浮在上方的骰子，選單會先關上。
+    await openMenu(page);
+    assert.equal(await page.locator("#dice-system-toggle").getAttribute("aria-checked"), "true");
     await page.locator("#dice-roller-fab").click();
+    assert.equal(await page.locator("#utility-menu-toggle").getAttribute("aria-expanded"), "false");
     const hint = page.locator("#dice-roller-stage .dice-roller-empty .dice-roller-hint");
     assert.equal(await hint.innerText(), "長按骰子清空，長按 ROLL 加備註。");
     await page.locator("#dice-roller-history-view").click();
@@ -408,7 +406,6 @@ async function main() {
       await validatePointBuy(pointBuy);
       console.log("Point buy: reminder, cancellation, apply, autosave and restore passed.");
     } finally { await pointBuy.close(); }
-    await page.locator("#utility-menu-toggle").click();
     await page.locator("#set-default-abilities").click();
     const choices = await page.locator(".ability-choice-actions button").evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().toJSON()));
     assert.equal(choices[0].top, choices[1].top);
@@ -514,7 +511,6 @@ async function main() {
     assert.equal(await bonuses.nth(0).inputValue(), "str");
     // Leaving the modal keeps the last rolls and choices until the player re-rolls.
     const openAbilityRoll = async () => {
-      await page.locator("#utility-menu-toggle").click();
       await page.locator("#set-default-abilities").click();
       await page.locator("#ability-choice-roll").click();
       await page.locator(".dice-ability-form").waitFor();
@@ -546,7 +542,7 @@ async function main() {
     const expected = ["20", "16", "15", "12", "9", "3"];
     const sheetValues = () => page.evaluate(() => ["str", "dex", "con", "int", "wis", "cha"].map(key => document.getElementById(key).value));
     assert.deepEqual(await sheetValues(), expected);
-    assert.notEqual(await page.evaluate(() => document.activeElement.id), "set-default-abilities", "focus does not return to the hidden utility-menu button");
+    assert.equal(await page.evaluate(() => document.activeElement.closest("#set-default-abilities, #tab-basic")?.id), "set-default-abilities", "focus returns to the entry beside the ability scores");
     await page.waitForFunction(() => JSON.parse(getStoredCharacterAutosave() || "{}").str === "20");
     await reloadAsOwner(page);
     await page.waitForFunction(() => window.DiceRoller && window.WorkspaceCharacters?.getActive() &&
@@ -554,9 +550,7 @@ async function main() {
     if (await page.locator("#legal-ack-btn").isVisible()) await page.locator("#legal-ack-btn").click();
     assert.deepEqual(await sheetValues(), expected, "applied values survive autosave and reload");
     await page.evaluate(() => {
-      const toggle = document.getElementById("dice-system-toggle");
-      toggle.checked = true;
-      toggle.dispatchEvent(new Event("change"));
+      DiceRoller.setEnabled(true);
     });
     await page.locator("#dice-roller-fab").click();
     await page.locator("#dice-roller-history-view").click();
@@ -611,7 +605,6 @@ async function main() {
     await page.waitForTimeout(250);
     assert.equal(await page.locator(".dice-roller-result").count(), 1);
     await page.locator("#dice-roller-close").click();
-    await page.locator("#utility-menu-toggle").click();
     await page.locator("#set-default-abilities").click();
     await page.locator("#ability-choice-roll").click();
     await page.evaluate(() => DiceRoller.rollExpressionsInModal([{ label: "測試", expression: "1d6+2" }]));
@@ -642,9 +635,6 @@ async function main() {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.evaluate(() => onboardingTour.start(2));
     await page.waitForFunction(() => onboardingTour.active && !onboardingTour.isTransitioning && onboardingTour.currentIndex === 2);
-    assert.equal(await page.evaluate(() => onboardingTour.abilityMenuGuideActive), true, "tour starts with the ability menu guide");
-    await page.locator("#set-default-abilities").click();
-    await page.waitForFunction(() => !onboardingTour.isTransitioning && !onboardingTour.abilityMenuGuideActive);
     assert.equal(await page.locator("#ability-choice-modal").isVisible(), true, "ability choices open before selecting the roll option");
     await page.locator("#ability-choice-roll").click();
     await page.getByRole("button", { name: "留在導覽", exact: true }).click();
@@ -653,10 +643,20 @@ async function main() {
     await page.getByRole("button", { name: "開始擲骰", exact: true }).click();
     await page.waitForFunction(() => !onboardingTour.active && document.querySelector(".dice-ability-form"));
     await page.locator("#dice-roller-close").click();
-    await page.locator("#utility-menu-toggle").click();
-    await page.locator("#help-quick-build-btn").click();
-    assert.equal(await page.locator("#quick-build-title").isVisible(), true, "wizard remains available from help");
+    assert.equal(await page.locator("#help-quick-build-btn").isVisible(), false, "a character in progress has no quick build entry");
+    await page.evaluate(() => { void quickBuild.open(); });
+    assert.equal(await page.locator("#quick-build-title").isVisible(), true, "the wizard opens above the sheet");
     assert.deepEqual(errors, []);
+
+    // 骰子圖載入失敗時，擲骰前的畫面改放同一顆 D20。
+    const fallback = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    try {
+      await fallback.route("**/images/dice*.webp*", route => route.abort());
+      await gotoWorkspaceSheet(fallback, url);
+      await fallback.locator("#set-default-abilities").click();
+      await fallback.locator("#ability-choice-roll").click();
+      await fallback.locator('.dice-ability-art use[href="#icon-d20-solid"]').waitFor();
+    } finally { await fallback.close(); }
     console.log("Ability rolls: six drop-lowest results, duplicate allocation, both background patterns, history persistence, autosave, focus, normal/automated dice and responsive light/dark layouts passed.");
   } finally {
     await browser?.close();

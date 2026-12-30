@@ -1516,7 +1516,7 @@
             list.appendChild(li);
             return radio;
           });
-          const hint = el("p", "inventory-item-note inventory-library-hint", "新增或修改物品，請到選單「角色資料 → 自創房規資料庫」。");
+          const hint = el("p", "inventory-item-note inventory-library-hint", "新增或修改物品，請到選單的「房規」。");
           const libraryPart = [list, hint];
           const tabButtons = [["note", "一般物品"], ["library", `從資料庫選（${library.length}）`]].map(([value, text]) => {
             const tab = button("magic-item-segmented__button", text);

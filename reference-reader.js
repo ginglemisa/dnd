@@ -8,17 +8,17 @@
   };
   const labels = { ...chapters, race: "種族", background: "背景", feat: "專長", equipment: "裝備與工具",
     action: "動作", condition: "狀態與危害", skill: "技能", travel: "旅行與環境", trap: "陷阱與毒藥",
-    affliction: "詛咒與疾病", encounter: "戰鬥遭遇", mental: "恐懼與壓力" };
+    affliction: "詛咒與疾病", encounter: "戰鬥遭遇", mental: "恐懼與壓力", deity: "神祇", league: "冒險者聯盟規則" };
   const dmDirectory = ["DM 工具箱", "travel", "trap", "affliction", "mental", "encounter", "magic"];
   const monsterRules = "monsters:parts-of-a-stat-block";
   const rulesDirectory = ["遊戲規則", "action", "condition", "skill", "glossary", "play", "creation", "gear", "casting"];
   const directories = [
     ["角色選項", "class", "race", "background", "feat"],
-    ["冒險資料", "spell", "equipment", "magicItem", "monster"],
+    ["冒險資料", "spell", "equipment", "magicItem", "monster", "deity", "league"],
     rulesDirectory,
     dmDirectory
   ];
-  const menuNames = { class: "職業", equipment: "裝備", glossary: "規則速查" };
+  const menuNames = { class: "職業", equipment: "裝備", glossary: "規則速查", league: "聯盟規則" };
   const dmGroups = {
     "travel-pace": "travel", "environmental-effects": "travel", poison: "trap", traps: "trap",
     "curses-and-magical-contagions": "affliction", "fear-and-mental-stress": "mental",
@@ -45,6 +45,8 @@
     clear: "M6 6l12 12M18 6 6 18",
     star: "M12 2l3.1 6.5 7.1 1-5.2 5 1.2 7-6.2-3.3-6.2 3.3 1.2-7-5.2-5 7.1-1Z",
     left: "m15 5-7 7 7 7", right: "m9 5 7 7-7 7", down: "m5 9 7 7 7-7", clock: "M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M12 7v6l3 2",
+    deity: "M12 7.5a4.5 4.5 0 1 0 0 9a4.5 4.5 0 1 0 0-9M12 1.5v3m0 15v3M1.5 12h3m15 0h3M4.6 4.6l2.1 2.1m10.6 10.6 2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1",
+    league: "M6 22V3h13l-3.5 4.5L19 12H6",
     travel: "m2 20 7-15 5 10 3-6 5 11zM6 12l3 2 3-2",
     trap: "M4 4l4 5 4-6 4 6 4-5v12l-4-4-4 6-4-6-4 4zM4 20h16",
     affliction: "M8 3h8m-6 0v6L4 18q-1 3 2 3h12q3 0 2-3l-6-9V3M7 14h10",
@@ -175,7 +177,7 @@
     else item.open(trigger);
   }
 
-  // 在角色卡及跑團中也能直接開啟，不啟動選角頁的查閱索引或讀取書籤。
+  // 從怪物清單直接開啟這一篇，不另外建立查閱索引或讀取書籤。
   async function openMonsterRules(trigger) {
     const item = current?.byId?.get(monsterRules);
     if (item) return inspect(item, trigger);
@@ -710,9 +712,6 @@
 
   function render() {
     const { root } = current;
-    const heading = element("div", "workspace-home__top");
-    const title = element("h1", "", "資料查閱");
-    title.tabIndex = -1;
     const tools = element("div", "reader-tools");
     const marks = button("reader-tool", "書籤", node => browse("marks", node));
     marks.prepend(icon("star", 18));
@@ -728,14 +727,58 @@
     });
     list.prepend(icon("glossary", 18));
     tools.append(list, marks);
-    heading.append(title, tools);
     const box = searchBox("搜尋中英文名稱、關鍵字", results);
     current.index = directory();
     current.index.append(current.history);
     showRecent();
     current.output.append(current.index);
+    const header = root.closest(".app-dialog")?.querySelector(".app-dialog__header");
+    if (header) {
+      // 視窗已有標題，章節與書籤放在同一列。不聚焦搜尋欄，以免手機一開就跳出鍵盤。
+      header.insertBefore(tools, header.querySelector(".app-dialog__close"));
+      root.replaceChildren(box, current.output);
+      return;
+    }
+    const heading = element("div", "workspace-home__top");
+    const title = element("h1", "", "資料查閱");
+    title.tabIndex = -1;
+    heading.append(title, tools);
     root.replaceChildren(heading, box, current.output);
     title.focus({ preventScroll: true });
+  }
+
+  async function load(root) {
+    const status = element("div", "reader-empty", "載入資料中…");
+    status.setAttribute("role", "status");
+    root.replaceChildren(status);
+    current = { root, history: element("div"), output: element("div"), marks: savedIds() };
+    let book;
+    try {
+      book = await loadBook();
+    } catch (_error) {
+      if (current?.root !== root) return;
+      const retry = button("reader-more", "重新載入", () => load(root));
+      status.replaceChildren("無法載入查閱資料，請檢查網路連線。", retry);
+      return;
+    }
+    if (current?.root !== root) return;
+    const items = catalog(book);
+    current.byId = new Map(items.map(item => [item.id, item]));
+    // 已併入其他目錄的私人索引只保留舊書籤與站內連結。
+    current.items = items.filter(item => item.book?.directory !== "bookmarks");
+    render();
+  }
+
+  // 角色卡與跑團中以視窗開啟，關閉後回到原本的位置。選角頁則由 attach() 換成整頁。
+  function openDialog(trigger) {
+    if (current || !window.AppDialog) return;
+    const root = element("section", "reference-reader");
+    document.body.classList.add("reader-dialog-open");
+    void AppDialog.showContent({
+      title: "資料查閱", content: root, trigger, variant: "reference-reader", allowNested: true, showActions: false, onClose: detach
+    });
+    root.closest(".app-dialog").querySelector(".app-dialog__close").focus({ preventScroll: true });
+    void load(root);
   }
 
   function detach() {
@@ -743,7 +786,7 @@
       current.root.remove();
       current = null;
     }
-    document.body.classList.remove("reference-open");
+    document.body.classList.remove("reference-open", "reader-dialog-open");
   }
 
   function attach(home, masthead) {
@@ -761,30 +804,12 @@
       else toggle.replaceChildren("資料查閱", icon("right"));
       brand.setAttribute("aria-label", current ? "資料查閱" : "選角頁面");
     }
-    async function open() {
+    function open() {
       const root = element("section", "reference-reader");
-      const status = element("div", "reader-empty", "載入資料中…");
-      status.setAttribute("role", "status");
-      root.append(status);
       document.body.classList.add("reference-open");
       home.append(root);
-      current = { root, history: element("div"), output: element("div"), marks: savedIds() };
+      void load(root);
       syncLabel();
-      let book;
-      try {
-        book = await loadBook();
-      } catch (_error) {
-        if (current?.root !== root) return;
-        const retry = button("reader-more", "重新載入", () => { detach(); open(); });
-        status.replaceChildren("無法載入查閱資料，請檢查網路連線。", retry);
-        return;
-      }
-      if (current?.root !== root) return;
-      const items = catalog(book);
-      current.byId = new Map(items.map(item => [item.id, item]));
-      // 已併入其他目錄的私人索引只保留舊書籤與站內連結。
-      current.items = items.filter(item => item.book?.directory !== "bookmarks");
-      render();
     }
     masthead.append(toggle);
     if (current) home.append(current.root);
@@ -804,5 +829,7 @@
     panel.prepend(row);
   }
 
-  window.ReferenceReader = Object.freeze({ attach, detach, loadBook, openMonsterRules, remember, markSpell });
+  document.getElementById("reference-reader-btn")?.addEventListener("click", () => openDialog(document.getElementById("utility-menu-toggle")));
+
+  window.ReferenceReader = Object.freeze({ attach, detach, loadBook, openDialog, openArticle: article, openMonsterRules, remember, markSpell });
 })();

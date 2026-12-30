@@ -4476,6 +4476,8 @@
     if (save) saveDraft();
     unlockPage();
     previouslyFocused?.focus?.();
+    // 數值頁的入口在角色開始填寫後會收起來，改把焦點放回選單按鈕。
+    if (modal.contains(document.activeElement)) document.getElementById("utility-menu-toggle")?.focus({ preventScroll: true });
     if (modal.contains(document.activeElement)) document.activeElement.blur();
     modal.inert = true;
     modal.classList.remove("open");

@@ -14,7 +14,7 @@ require("./tools/regression-legal-notice");
 const { keepD20Prompt } = require("./tools/regression-d20-prompt");
 const { parseCheckArgs, selectChecks, runChecks } = require("./tools/regression-checks");
 const { importQuickBuild, seedQuickBuild } = require("./tools/regression-quick-build");
-const { expandAction, reloadAsOwner, gotoWorkspaceSheet, disableClassPrompts, targetPicker, clickTabletopUndo, closeDiceRoller, missedNotice, removeUsedWork } = require("./tools/regression-workspace");
+const { expandAction, reloadAsOwner, gotoWorkspaceSheet, disableClassPrompts, targetPicker, clickTabletopUndo, closeDiceRoller, missedNotice, removeUsedWork, clickMenuEntry } = require("./tools/regression-workspace");
 
 // Captured from parser-assisted output at 76a4172, before disconnecting it.
 // Each class row is [mode, minimum level, label, persisted option key].
@@ -903,8 +903,7 @@ async function downloadCharacterJson(page) {
 
 async function deleteWorkspaceCharacter(page, url) {
   const deleted = await page.evaluate(() => WorkspaceCharacters.getActive().id);
-  await page.locator("#utility-menu-toggle").click();
-  await page.locator("#clear-storage-btn").click();
+  await clickMenuEntry(page, "#clear-storage-btn");
   await page.getByRole("button", { name: "刪除角色", exact: true }).click();
   await page.locator("#workspace-home").getByRole("button", { name: "新增角色", exact: true }).waitFor();
   assert.equal(await page.evaluate(id => WorkspaceCharacters.get(id), deleted), undefined, "the chosen card was deleted");
@@ -2565,7 +2564,7 @@ async function verifyClassTabletopUpdates(page) {
   await choose("action", "dynamic-action-monk-curated-stunning-strike");
   assert.match(await page.locator("#tabletop-action-panel-action .tabletop-action-description").innerText(), /體質豁免（DC 15）/);
   await page.evaluate(() => {
-    const toggle = document.getElementById("dice-system-toggle"); toggle.checked = true; toggle.dispatchEvent(new Event("change", {bubbles:true}));
+    DiceRoller.setEnabled(true);
   });
   await page.evaluate(() => {
     const wis = document.getElementById("wis"); wis.value = "1"; wis.dispatchEvent(new Event("input", {bubbles:true})); wis.dispatchEvent(new Event("change", {bubbles:true}));
@@ -5832,15 +5831,14 @@ async function verifyFeatEligibilityWarnings(browser, url) {
       window.validatePdfEnglishName = async () => ({ fits: true });
       window.exportCharacterPdfFromState = async (state, options) => { window.__featWarningPdfExport = state; window.__featWarningPdfOptions = options; };
     });
-    await page.click("#utility-menu-toggle");
-    await page.click("#export-pdf-btn");
+    await clickMenuEntry(page, "#export-pdf-btn");
     const dialog = page.locator(".pdf-export-flow-modal");
     assert.equal(await dialog.getByText("迅捷步法：角色未達專長使用條件（不套用自動計算加值）。", { exact: true }).count(), 1, "PDF precheck shows same warning");
     await page.press("body", "Escape");
     assert.equal(await dialog.count(), 0, "PDF warning can be cancelled");
     assert.equal(await warning.count(), 1, "cancelling PDF preserves selected feat warning");
-    if (await page.getAttribute("#utility-menu-toggle", "aria-expanded") === "false") await page.click("#utility-menu-toggle");
-    await page.click("#export-pdf-btn");
+    assert.equal(await page.evaluate(() => document.activeElement.id), "utility-menu-toggle", "closing PDF returns focus to the menu button");
+    await clickMenuEntry(page, "#export-pdf-btn");
     await dialog.getByRole("button", { name: "繼續", exact: true }).click();
     await dialog.locator(".pdf-export-choice-option").filter({ hasText: "赤赤AkaA 橫式角色卡" }).click();
     await page.fill("#pdf-export-character-name", "專長警示驗證");
@@ -6497,7 +6495,7 @@ async function verifyConditionEffects(browser, url) {
       window.addEventListener("diceroll", event => __conditionRolls.push(event.detail));
       window.__conditionDie = 19;
       window.crypto.getRandomValues = values => { values.fill(__conditionDie); return values; };
-      document.getElementById("dice-system-toggle").checked = false;
+      DiceRoller.setEnabled(false);
       TabletopMode.applyState({ activeConditions: ["falling"], exhaustionLevel: 1 });
     });
     const rollResult = () => page.evaluate(() => __conditionRolls.at(-1));
@@ -8110,7 +8108,7 @@ async function verifyCustomSpellUi(browser, url) {
   } catch {} });
   const errors = [];
   page.on("pageerror", error => errors.push(String(error)));
-  // 自創法術（第 2 步）：作品在自訂內容庫，唯一入口是選單「自創房規資料庫」總覽；和內建法術一樣準備後才出現在跑團。
+  // 自創法術（第 2 步）：作品在自訂內容庫，唯一入口是選單「房規」的總覽；和內建法術一樣準備後才出現在跑團。
   const wizard = { class: "wizard", level: "5", race: "human", background: "sage", "spellcasting-ability": "int", int: "16",
     __spellManagement: { version: 2, manual: false, entries: [] } };
   try {

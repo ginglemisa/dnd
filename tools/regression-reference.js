@@ -1,5 +1,6 @@
 "use strict";
 const assert = require("node:assert/strict");
+const { gotoWorkspaceSheet, openReference } = require("./regression-workspace");
 
 // 選角頁可以完全不建立角色。查閱前後只允許變動裝置書籤。
 async function verifyReferenceReader(browser, url) {
@@ -357,4 +358,108 @@ async function verifyReferenceReader(browser, url) {
   console.log("資料查閱：免創角、分類、摘要、書籤、MM 唯讀查閱、三版切換、巢狀視窗與窄螢幕通過。");
 }
 
-module.exports = { verifyReferenceReader };
+// 角色卡、跑團與分享頁的查閱視窗：蓋在目前畫面上，只供閱讀，關閉後角色與畫面都不變。
+async function verifyReferenceWindow(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 360, height: 740 }, reducedMotion: "reduce" });
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  const reader = page.locator('.app-dialog[data-variant="reference-reader"]');
+  const input = reader.locator("input[type=search]");
+  const features = page.locator("#character-features-modal");
+  const close = async () => {
+    const count = await page.locator(".app-dialog").count();
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(n => document.querySelectorAll(".app-dialog").length === n - 1, count);
+  };
+  const find = async query => {
+    await input.fill(query);
+    await reader.locator(".reader-preview .reader-more").first().click();
+  };
+  const controls = () => features.locator("input:visible, select:visible, [data-class-view-action]:visible").count();
+  const character = () => page.evaluate(() => collectStateObject());
+  const ownTabs = async () => {
+    await page.evaluate(() => { TabletopMode.setMode("sheet"); openCharacterFeatures("class"); });
+    await features.waitFor();
+    const tabs = await features.locator('[role="tab"]:visible').allTextContents();
+    const checked = await page.evaluate(() => document.querySelectorAll("#eldritch-invocations-output input:checked").length);
+    await close();
+    return [tabs, checked];
+  };
+  try {
+    await gotoWorkspaceSheet(page, url);
+    await page.evaluate(async () => {
+      applyStateObject({ class: "warlock", level: "5", race: "elf", background: "sage", str: "10", dex: "14", con: "14", int: "10", wis: "12", cha: "18" });
+      openCharacterFeatures("invocations");
+    });
+    await features.locator("#eldritch-invocations-output input:not(:disabled)").first().check();
+    await close();
+    const before = await character();
+    const tabs = await ownTabs();
+    assert.ok(tabs[0].length > 4 && tabs[1] === 1, "契術師自己有魔祈頁籤與一項勾選");
+
+    for (const mode of ["sheet", "tabletop"]) {
+      await page.evaluate(mode => TabletopMode.setMode(mode), mode);
+      await openReference(page);
+      assert.equal(await reader.getByRole("heading", { level: 2, name: "資料查閱", exact: true }).count(), 1);
+      assert.deepEqual(await reader.locator(".app-dialog__header .reader-tool").allTextContents(), ["章節", "書籤"]);
+      assert.equal(await page.evaluate(() => document.activeElement?.tagName), "BUTTON", "開啟時不聚焦搜尋欄，手機不會跳出鍵盤");
+      assert.equal(await reader.locator(".app-dialog__body").evaluate(body => body.scrollWidth <= body.clientWidth + 1), true);
+
+      // 角色自己的職業也只看文字，只留四個主要頁籤。文中的法術開唯讀法術書，不詢問準備。
+      await reader.locator('[data-reader-group="class"]').click();
+      await page.locator(".reader-browser").last().locator(".reader-title", { hasText: "契術師" }).first().click();
+      await features.waitFor();
+      assert.deepEqual([await controls(), await features.locator('[role="tab"]:visible').count()], [0, 4], mode + " 的職業頁只供閱讀");
+      const spell = features.locator(".spell-highlight-action:visible").first();
+      if (await spell.count()) {
+        await spell.click();
+        const book = page.locator('[data-variant="spell-readonly"]');
+        await book.waitFor();
+        assert.deepEqual(await book.locator(".app-dialog__actions button").allTextContents(), ["關閉"]);
+        await close();
+      }
+      await features.locator("#character-features-tab-race").click();
+      assert.equal(await controls(), 0);
+      await close();
+      await close();
+      // 超魔與魔祈在角色卡是勾選清單，查閱改用單篇說明。
+      await find("強效法術");
+      assert.match(await page.locator(".reader-article").last().innerText(), /術法點/u);
+      await close();
+      await find("塔洛斯");
+      const deity = page.locator('[data-variant="deities"]');
+      await deity.locator(".deity-item.is-target").waitFor();
+      assert.match(await page.evaluate(() => document.activeElement?.textContent), /塔洛斯/u, "直接跳到搜尋的神祇");
+      await close();
+      await find("聯盟");
+      await page.locator('[data-variant="al-rules"]').waitFor();
+      await close();
+      await input.fill("");
+      await close();
+      assert.equal(await reader.count(), 0);
+      assert.deepEqual(await page.evaluate(() => [document.activeElement?.id, TabletopMode.getMode(), document.body.classList.contains("reader-dialog-open")]),
+        ["utility-menu-toggle", mode, false], "關閉後回到原本的畫面");
+      assert.deepEqual(await character(), before, mode + " 查閱後角色不變");
+    }
+    assert.deepEqual(await ownTabs(), tabs, "角色自己的頁籤與勾選照舊");
+
+    // 分享頁也能查閱，不讀寫觀看者的角色。
+    const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    await page.goto("about:blank");
+    await page.goto(url + hash);
+    await page.waitForFunction(() => window.SHARE_MODE === true && document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
+    const shared = await character();
+    await openReference(page, "race");
+    await page.locator(".reader-browser").last().locator(".reader-title").first().click();
+    await features.waitFor();
+    assert.equal(await controls(), 0);
+    await close();
+    await close();
+    await close();
+    assert.deepEqual(await character(), shared, "分享頁查閱後角色不變");
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+  console.log("資料查閱視窗：角色卡、跑團與分享頁只供閱讀，角色、頁籤、勾選、模式與焦點照舊。");
+}
+
+module.exports = { verifyReferenceReader, verifyReferenceWindow };

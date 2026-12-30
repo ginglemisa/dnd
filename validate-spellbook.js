@@ -9,7 +9,7 @@ const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
 const { importQuickBuild } = require("./tools/regression-quick-build");
 const { routeReferenceOnlySpells } = require("./tools/regression-reference-only-spells");
-const { gotoWorkspaceSheet, disableClassPrompts, removeUsedWork } = require("./tools/regression-workspace");
+const { gotoWorkspaceSheet, disableClassPrompts, removeUsedWork, clickMenuEntry } = require("./tools/regression-workspace");
 const { missingPrivateAssets, privateAssetsSkipped, MISSING_HELP } = require("./tools/copy-private-assets");
 const MEMORY_KEY = "dnd.spellManagementMemories.v1";
 const NOTICE_KEY = "dnd.spellManagementClassNoticeDisabled.v1";
@@ -2607,7 +2607,7 @@ async function verifyLevelChangesAndMigration(page, url) {
     document.getElementById("legal-modal")?.style.setProperty("display", "none");
     const ownerUrl = new URL(location.href); ownerUrl.searchParams.set("analytics", "owner"); history.replaceState(null, "", ownerUrl);
   });
-  await page.locator("#utility-menu-toggle").click(); await page.locator("#clear-storage-btn").click();
+  await clickMenuEntry(page, "#clear-storage-btn");
   await page.getByRole("button", { name: "刪除角色", exact: true }).click();
   await page.locator("#workspace-home").waitFor();
   assert.equal(await page.evaluate(key => dndStorage.getItem(key), MEMORY_KEY), null);

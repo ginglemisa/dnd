@@ -104,6 +104,15 @@
     return item;
   }
 
+  // 「加入主畫面」平時在設定視窗。選角頁沒有設定，改放進連結列。蘋果裝置的備份提醒已附同一個入口，不重複顯示。
+  function placeInstallEntry(entry, tools = null) {
+    if (!entry) return;
+    const notice = window.WorkspaceStorageNotice;
+    const onHome = Boolean(tools) && !(notice?.showBackup() && notice.showInstall());
+    entry.classList.toggle("workspace-home__link", onHome);
+    (onHome ? tools : document.querySelector('#menu-settings [aria-labelledby="menu-settings-device"]'))?.append(entry);
+  }
+
   function showHome({ characters = [], loading = false, error = false, onOpen, onCreate,
     onImport, onExport, onLibrary, oldJournal, onAssignJournal, onExportOldJournal,
     onBack, onContinue, onExportOldCharacter, onRetry = () => location.reload(), focus = true } = {}) {
@@ -175,11 +184,11 @@
       }
     }
 
+    const libraryAlert = document.getElementById("library-alert");
+    placeInstallEntry(document.getElementById("pwa-menu-btn"), loading || error ? null : tools);
     const legal = element("a", "workspace-home__link legal-about-trigger", "授權聲明");
     legal.href = "#legal-about-modal";
     tools.append(legal);
-
-    const libraryAlert = document.getElementById("library-alert");
     home.replaceChildren(masthead);
     if (libraryAlert) home.append(libraryAlert);
     if (top.childElementCount) home.append(top);
@@ -250,6 +259,7 @@
     window.ReferenceReader?.detach();
     const libraryAlert = home?.querySelector("#library-alert");
     if (libraryAlert) document.querySelector(".tabs-shell")?.append(libraryAlert);
+    placeInstallEntry(home?.querySelector("#pwa-menu-btn"));
     home?.remove();
     document.body.classList.remove("workspace-home-open");
   }

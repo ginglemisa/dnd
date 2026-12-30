@@ -35,7 +35,7 @@ const CORE_FLAG = "--core";
 const CORE = [
   ["validate-tabletop-spellcasting.js"],
   ["validate-ui.js", "--only", [
-    "verifySaveFormat", "verifyMulticlassSaveFormat", "verifyJsonImportTransaction", "verifyCharacterDataSafety",
+    "verifySaveFormat", "verifyManualStatsRestore", "verifyMulticlassSaveFormat", "verifyJsonImportTransaction", "verifyCharacterDataSafety",
     "verifyAutosaveTiming", "verifyExitCopy", "verifyTabLock", "verifyShareReadonlyMode"
   ].join(",")],
   ["validate-action-metadata.js", "--only", [

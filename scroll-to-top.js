@@ -37,8 +37,8 @@
   rafUpdateFloatingTopOffset();
 })();
 
-// 捲動按鈕（工具選單的開關）：平常捲整頁；有視窗開著時改捲最上層視窗的內容區，
-// 按鈕移到內容區右下角、不蓋住視窗底部的操作列；最上層視窗沒有可捲的內容時不顯示。
+// 捲動按鈕（選單「設定」選左邊、右邊或不要）：平常捲整頁；有視窗開著時改捲最上層視窗的內容區，
+// 按鈕移到內容區同一側的下角、不蓋住視窗底部的操作列；最上層視窗沒有可捲的內容時不顯示。
 // 兩顆按鈕包在 #scroll-buttons 裡，各視窗鎖背景（inert）時都跳過這個 id。
 (function initScrollButtons() {
   if (document.getElementById("scroll-buttons")) return;
@@ -62,13 +62,13 @@
   // 會蓋住頁面的視窗。scroll 是內容區的候選（取第一個真的能捲的）；沒有 scroll 的視窗沒有可捲內容，開著時按鈕不顯示。
   // footer 只列出底部操作列，讓 toast 留出整列高度。新 AppDialog 不用登記，自製視窗鎖背景時要跳過 #scroll-buttons 和 #app-toast。
   const MODALS = [
-    { selector: ".app-dialog", scroll: [".equipment-shop__list", ".magic-item-detail", ".app-dialog__body"],
+    // 設定視窗開著時，按鈕留在頁面上原本的位置供預覽。
+    { selector: ".app-dialog:not([data-variant=\"menu-settings\"])", scroll: [".equipment-shop__list", ".magic-item-detail", ".app-dialog__body"],
       footer: ":scope > .app-dialog__surface > .app-dialog__actions, .share-link__copy" },
     { selector: "#quick-build-wizard", openClass: "open", scroll: [".quick-build-body"], footer: ".quick-build-footer" },
     { selector: "#quick-build-spell-detail", openClass: "open", scroll: ["#quick-build-spell-detail-content"], footer: ".quick-build-spell-prepare" },
     { selector: "#quick-build-pact-tome", openClass: "open", scroll: [".quick-build-pact-tome-body"], footer: ".quick-build-pact-tome-actions" },
     { selector: "#adventure-journal", scroll: [".journal-body"], footer: ".journal-footer" },
-    { selector: "#deity-info-modal", openClass: "open", scroll: [".deity-info-content"] },
     { selector: "#equipment-detail-modal", openClass: "open", scroll: [".equipment-detail-modal__content"], footer: ".equipment-detail-modal__actions" },
     { selector: "#tabletop-condition-modal", scroll: [".tabletop-condition-modal__body"], footer: ".tabletop-condition-modal__actions" },
     { selector: ".money-modal", scroll: [".money-log-list", ".money-modal-card"], footer: ".money-panel-actions, #money-submit-btn" },
@@ -85,8 +85,11 @@
     { selector: "#tour-overlay", footer: "#tour-tooltip" }
   ];
 
-  const toggle = document.getElementById("scroll-buttons-toggle");
+  const inputs = Array.from(document.querySelectorAll('input[name="scroll-position"]'));
   const storageKey = "dnd.scrollButtonsVisible.v1";
+  const sideKey = "dnd.scrollButtonsSide.v1";
+  let enabled = false;
+  let side = "right";
   let activeRoot = null;
   let activeTarget = null;
   let updateQueued = false;
@@ -224,25 +227,28 @@
       activeTarget = target;
     }
 
-    const visible = (!toggle || toggle.checked) && (!modal || Boolean(target));
+    const visible = enabled && (!modal || Boolean(target));
     wrapper.classList.toggle("is-in-modal", Boolean(modal));
     topButton.setAttribute("aria-label", modal ? "回到視窗內容頂端" : "回到頁面頂端");
     bottomButton.setAttribute("aria-label", modal ? "移至視窗內容底部" : "移至當前頁面底部");
     buttons.forEach((button) => {
       button.style.display = visible ? "" : "none";
+      button.style.left = "";
       button.style.right = "";
       button.style.bottom = "";
       button.style.zIndex = "";
     });
     if (!visible || !target) return;
 
-    // 貼著內容區的右下角，讓開捲軸；層級只比這個視窗高一層，更上層的提示與 toast 仍蓋得住。
+    // 貼著內容區選定的那一側，右側讓開捲軸；層級只比這個視窗高一層，更上層的提示與 toast 仍蓋得住。
     const rect = target.getBoundingClientRect();
     const scrollbarWidth = Math.max(0, target.offsetWidth - target.clientWidth);
-    const right = Math.max(0, document.documentElement.clientWidth - rect.right) + scrollbarWidth + 4;
+    const inset = side === "left" ? Math.max(0, rect.left) + 4
+      : Math.max(0, document.documentElement.clientWidth - rect.right) + scrollbarWidth + 4;
     const bottom = Math.max(0, window.innerHeight - rect.bottom) + 4;
     buttons.forEach((button) => {
-      button.style.right = `${Math.round(right)}px`;
+      button.style.left = side === "left" ? `${Math.round(inset)}px` : "auto";
+      button.style.right = side === "left" ? "auto" : `${Math.round(inset)}px`;
       button.style.zIndex = String(modal.zIndex + 1);
     });
     bottomButton.style.bottom = `${Math.round(bottom)}px`;
@@ -263,13 +269,21 @@
     if (activeRoot) event.preventDefault();
   });
 
-  if (toggle) {
-    toggle.checked = window.dndStorage.getItem(storageKey) === "true";
-    toggle.addEventListener("change", () => {
-      window.dndStorage.setItem(storageKey, String(toggle.checked));
-      update();
-    });
+  // position 是 left、right 或 off。關閉時記住上次選的那一側。
+  function setPosition(position, { persist = true } = {}) {
+    enabled = position !== "off";
+    if (enabled) side = position === "left" ? "left" : "right";
+    if (enabled) document.documentElement.dataset.scrollSide = side;
+    else delete document.documentElement.dataset.scrollSide;
+    inputs.forEach(input => { input.checked = input.value === (enabled ? side : "off"); });
+    if (persist) {
+      window.dndStorage.setItem(storageKey, String(enabled));
+      window.dndStorage.setItem(sideKey, side);
+    }
+    update();
   }
+  inputs.forEach(input => input.addEventListener("change", () => setPosition(input.value)));
+  window.ScrollButtons = Object.freeze({ getPosition: () => enabled ? side : "off", setPosition: position => setPosition(position) });
 
   // 視窗沒有共用的開關事件：看 body 新增／移除的視窗，以及各視窗自己的 class／hidden／style。
   if (window.MutationObserver) {
@@ -285,7 +299,8 @@
   ["click", "toggle", "animationend", "transitionend"].forEach((type) => {
     document.addEventListener(type, queueUpdateInModal, true);
   });
-  update();
+  side = window.dndStorage.getItem(sideKey) === "left" ? "left" : "right";
+  setPosition(window.dndStorage.getItem(storageKey) === "true" ? side : "off", { persist: false });
 })();
 
 (function initSpellSearchFloatingButton() {

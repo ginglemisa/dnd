@@ -7,7 +7,7 @@ const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
-const { gotoWorkspaceSheet } = require("./tools/regression-workspace");
+const { gotoWorkspaceSheet, clickMenuEntry } = require("./tools/regression-workspace");
 
 const LEGACY = "dndchar_autosave_v1";
 const PROTECTED = "dndchar_autosave_protected_v1";
@@ -102,8 +102,7 @@ async function verifyAttuning(browser, url) {
     await page.locator("#class").selectOption("fighter");
     assert.deepEqual((await snapshot(page)).capacity, { count: 6, max: 3, needed: true, over: true });
     assert.equal(await page.evaluate(() => saveAllFields()), true, "儲存同調的六件物品");
-    await page.locator("#utility-menu-toggle").click();
-    await page.locator("#export-json-btn").click();
+    await clickMenuEntry(page, "#export-json-btn");
     const [download] = await Promise.all([
       page.waitForEvent("download"), page.getByRole("button", { name: "角色備份", exact: true }).click()
     ]);

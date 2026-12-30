@@ -6,7 +6,7 @@ const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
-const { gotoWorkspaceSheet, targetPicker } = require("./tools/regression-workspace");
+const { gotoWorkspaceSheet, targetPicker, clickMenuEntry } = require("./tools/regression-workspace");
 
 async function boot(page, url) {
   await gotoWorkspaceSheet(page, url);
@@ -165,8 +165,7 @@ async function testSpellAuthoring(browser, url) {
     const group = overview.locator('.user-library-kind[data-kind="spells"]');
     const editor = page.locator('.app-dialog[data-variant="action-editor"]');
     const openOverview = async () => {
-      await page.locator("#utility-menu-toggle").click();
-      await page.locator("#user-library-btn").click();
+      await clickMenuEntry(page, "#user-library-btn");
       await overview.waitFor();
     };
     const openGroup = async () => {
@@ -246,8 +245,7 @@ async function testSpellAuthoring(browser, url) {
     assert.equal(await page.locator("#hp").inputValue(), "5");
     assert.equal(await page.evaluate(() => TabletopMode.collectState().temporaryHp), 3, "reapplying temporary HP keeps the higher number");
 
-    await page.locator("#utility-menu-toggle").click();
-    await page.locator("#export-json-btn").click();
+    await clickMenuEntry(page, "#export-json-btn");
     const [download] = await Promise.all([page.waitForEvent("download"),
       page.getByRole("dialog", { name: "匯出 JSON", exact: true }).getByRole("button", { name: "角色備份", exact: true }).click()]);
     const backup = JSON.parse(await fs.promises.readFile(await download.path(), "utf8"));

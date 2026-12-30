@@ -48,7 +48,7 @@ node validate-ui.js --only verifySaveFormat,verifyTabLock
 - `npm test` 先驗證本機 YAML，回歸階段使用公開產物，完成後恢復本機預覽。共用功能用虛構資料測試，乾淨的 checkout 不需私人包。單跑腳本則使用目前的產物。
 - `npm run test:isolation` 比較本機與公開建置的共用產物，並確認公開版私人檔為空白範本。這些命令共用產物，請依序執行。
 - 私人魔法物品的缺包、補回與分享用 `node validate-ui.js --only verifyPrivateMagicItemPersistence`。商店搜尋、別名、基本款與充能用 `npm test -- validate-spell-search.js`，以公開產物搭配虛構物品測試。
-- 怪物資料與異獸之友用 `node validate-ui.js --creatures-only`，免創角查閱用 `node validate-workspace.js --reference-only`。形態與職業模板分別跑 `node validate-tabletop-druid.js`、`node validate-custom-class-entities.js`。這四組用虛構怪物模擬 MM，包括缺包與補回，不需安裝私人包。
+- 怪物資料與異獸之友用 `node validate-ui.js --creatures-only`，資料查閱用 `node validate-workspace.js --reference-only`，包含免創角，以及從角色卡與跑團開啟時角色不變。形態與職業模板分別跑 `node validate-tabletop-druid.js`、`node validate-custom-class-entities.js`。這四組用虛構怪物模擬 MM，包括缺包與補回，不需安裝私人包。
 - 棲地、寶藏與唯讀物品查詢可單跑 `node validate-ui.js --only verifyBestiaryLists,verifyBestiaryViewer`。同時修改分類或表格資料格式時，再跑 `npm run test:isolation` 驗證欄位、引用、百分骰區間與公開產物。
 
 ## 私人 PDF 資源與唯一略過例外
@@ -72,6 +72,7 @@ node validate-ui.js --only verifySaveFormat,verifyTabLock
 ## 容易漏掉的案例
 
 - 職業特性的版本切換用 `node validate-ui.js --class-reader-only`，涵蓋等級跳轉、兩排頁籤、有獨立頁籤的選項、子職預覽與選用、分享唯讀、附錄和缺少部分譯文的情境。以公開建置搭配虛構私人資料執行。自創子職的選項預覽另跑 `node validate-ui.js --subclass-only`。
+- 骰面選單、設定、匯出頁與角落按鈕用 `node validate-ui.js --appearance-only`。骰面是三角形，按鈕方框的中心可能落在隔壁那一面，測試一律用[工作區工具](../tools/regression-workspace.js)的 `clickMenuEntry`、`openSettings`、`chooseSetting` 與 `openReference`，不直接點方框。快速創角入口與導覽另跑 `node validate-onboarding.js --guides-only`。
 - 快速創角沿用 [草稿工具](../tools/regression-quick-build.js)，讓正式還原流程計算選項，勿攔截網站取得私有函式。測取消或失敗時只準備草稿。核對提交前未報成功、失敗後角色與物品仍在、舊資料讀取失敗可重試。
 - toast 的顯示時間、離開畫面時暫停、滑動關閉與長訊息保留用 `node validate-ui.js --only verifyToasts`。連擲傷害、視窗切換、按鈕換排與手機鍵盤的定位用 `node validate-ui.js --only verifyToastPlacement`。兩組都包含在 `--gestures-only`。導覽中另跑 `node validate-onboarding.js --dice-only`，確認提示讓開發光的骰子與導覽按鈕。
 - 自動存檔失敗的常駐提示、重試與匯出備份用 `node validate-ui.js --library-limits-only`，自創房規讀不到的提示與兩者並存用 `--tab-lock-only`。

@@ -62,11 +62,7 @@ async function runWorkspace({ page, url, measure }) {
   await page.waitForFunction(() => document.querySelectorAll("#workspace-home .workspace-character").length === 2);
   await measure("openCharacter", () => openCharacter(page, first));
 
-  // 展開工具選單會背景載入 PDF 引擎，等預載完成再從「切換角色」按鈕開始計時。
-  await page.evaluate(async () => {
-    document.getElementById("utility-menu-toggle").click();
-    await ensurePdfExportReady();
-  });
+  await page.evaluate(() => document.getElementById("utility-menu-toggle").click());
   await measure("switchCharacter", async () => {
     await clickToNavigate(page);
     await page.waitForFunction(() => document.querySelectorAll("#workspace-home .workspace-character").length === 2);

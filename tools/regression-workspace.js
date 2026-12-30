@@ -55,6 +55,57 @@ function targetPicker(scope, question) {
   };
 }
 
+// 骰面選單。骰面是三角形，按鈕方框的中心可能落在隔壁那一面，所以點圖示與字。
+async function openMenu(page) {
+  const toggle = page.locator("#utility-menu-toggle");
+  if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
+}
+
+async function closeMenu(page) {
+  if (await page.locator("#utility-menu-toggle").getAttribute("aria-expanded") === "true") await page.locator("#utility-menu-close").click();
+}
+
+// 選單裡的任何入口。selector 可以是骰面、刪除角色，或「匯出與分享」裡的項目。
+async function clickMenuEntry(page, selector) {
+  await openMenu(page);
+  if (await page.locator(`#menu-export ${selector}`).count()) {
+    await page.locator("#menu-export-btn .d20-face__label").click();
+    await page.locator(selector).click();
+    return;
+  }
+  const entry = page.locator(`#utility-menu ${selector}`);
+  const label = entry.locator(".d20-face__label");
+  await (await label.count() ? label : entry).click();
+}
+
+async function openSettings(page) {
+  await clickMenuEntry(page, "#menu-settings-btn");
+  const dialog = page.locator('.app-dialog[data-variant="menu-settings"]');
+  await dialog.waitFor();
+  return dialog;
+}
+
+// name 是 dice-position、scroll-position 或 ui-theme。
+async function chooseSetting(page, name, value) {
+  await page.locator(`#menu-settings label:has(input[name="${name}"][value="${value}"])`).click();
+}
+
+// 角色卡與跑團中的資料查閱。給 group 就直接打開那一類，已經開著的視窗不重開。
+async function openReference(page, group = "") {
+  const reader = page.locator('.app-dialog[data-variant="reference-reader"]');
+  if (!await reader.count()) await clickMenuEntry(page, "#reference-reader-btn");
+  await reader.locator(".reader-index").first().waitFor();
+  if (group) await reader.locator(`[data-reader-group="${group}"]`).click();
+  return reader;
+}
+
+// 疊在上面的視窗先各自關掉，再關查閱視窗回到頁面。
+async function closeReference(page) {
+  const reader = page.locator('.app-dialog[data-variant="reference-reader"]');
+  await reader.locator(".app-dialog__close").click();
+  await reader.waitFor({ state: "detached" });
+}
+
 // 提示訊息停留 5–10 秒，可能壓住底下的按鈕。照玩家的做法往旁邊滑掉，不必等它消失。
 // 不套用到所有點擊，免得訊息真的擋住操作時測試也沒發現。passive 的訊息不擋點擊，略過。
 async function swipeToastsAway(page) {
@@ -116,4 +167,5 @@ async function expandAction(option) {
   if (await option.getAttribute("aria-expanded") !== "true") await option.click();
 }
 
-module.exports = { expandAction, targetPicker, gotoWorkspaceSheet, disableClassPrompts, reloadAsOwner, swipeToastsAway, missedNotice, clickTabletopUndo, closeDiceRoller, removeUsedWork };
+module.exports = { openMenu, closeMenu, clickMenuEntry, openSettings, chooseSetting, openReference, closeReference,
+  expandAction, targetPicker, gotoWorkspaceSheet, disableClassPrompts, reloadAsOwner, swipeToastsAway, missedNotice, clickTabletopUndo, closeDiceRoller, removeUsedWork };

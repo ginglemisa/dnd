@@ -12,6 +12,7 @@
   const EXPRESSION_SIDES = Object.freeze([...DICE_SIDES, 3]);
   const TABLE_ROLL_MAX_SIDES = 30;
   const STORAGE_KEY = "dnd.diceSystemEnabled.v1";
+  const SIDE_STORAGE_KEY = "dnd.diceSide.v1";
   const HISTORY_STORAGE_KEY = "dnd.diceRollHistory.v1";
   const getDiceAsset = () => document.documentElement.dataset.uiTheme === "warm"
     ? "images/dice-warm-animated.webp" : "images/dice.webp";
@@ -30,6 +31,7 @@
 
   const setup = () => {
     const toggle = document.getElementById("dice-system-toggle");
+    const positionInputs = Array.from(document.querySelectorAll('input[name="dice-position"]'));
     const fab = document.getElementById("dice-roller-fab");
     const modal = document.getElementById("dice-roller-modal");
     const card = modal?.querySelector(".dice-roller-card");
@@ -54,6 +56,8 @@
 
     const counts = new Map(DICE_SIDES.map(sides => [sides, 0]));
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let enabled = false;
+    let side = "right";
     let opener = null;
     let isOpen = false;
     let isRolling = false;
@@ -559,7 +563,7 @@
       const staticDice = new Image();
       const canvas = startButton.querySelector("canvas");
       staticDice.onload = () => canvas.getContext("2d")?.drawImage(staticDice, 0, 0, canvas.width, canvas.height);
-      staticDice.onerror = () => { startButton.querySelector(".dice-ability-art").textContent = "🎲"; };
+      staticDice.onerror = () => { startButton.querySelector(".dice-ability-art").replaceChildren(fab.querySelector("svg").cloneNode(true)); };
       staticDice.src = getDiceAsset();
       const makeSelect = (parent, labelText, ariaLabel) => {
         const label = document.createElement("label");
@@ -766,7 +770,7 @@
 
     // bonusDie 是另外加上的一顆骰（祝福術），算式寫出來源。它不列進 values，優勢取高與重擊判定只看 d20。
     const performQuickRoll = request => {
-      if (!toggle.checked && request?.force !== true) return null;
+      if (!enabled && request?.force !== true) return null;
       const normalized = normalizeRollRequest(request);
       if (!normalized) return null;
 
@@ -847,7 +851,7 @@
 
     // 骰式已含加骰時，options.bonusDie 只用來在算式標出最後一顆骰的來源。
     const performExpressionRoll = (parsed, options = {}) => {
-      if ((!toggle.checked && options.force !== true) || !parsed?.terms?.length) return null;
+      if ((!enabled && options.force !== true) || !parsed?.terms?.length) return null;
 
       const rolledTerms = parsed.terms.map(term => {
         if (term.type === "modifier") return term;
@@ -929,7 +933,7 @@
     // 調製表可有不同項目數。先取得結果，等角色交易存妥才記錄。
     const pendingTableRolls = new WeakSet();
     const prepareTableRoll = (sides, label) => {
-      if (!toggle.checked || !Number.isInteger(sides) || sides < 1 || sides > TABLE_ROLL_MAX_SIDES) return null;
+      if (!enabled || !Number.isInteger(sides) || sides < 1 || sides > TABLE_ROLL_MAX_SIDES) return null;
       const result = Object.freeze({ expression: `1d${sides}`, total: rollDie(sides), sides, label: String(label || "擲骰") });
       pendingTableRolls.add(result);
       return result;
@@ -943,7 +947,7 @@
     };
 
     const rollExpressions = (entries, options = {}) => {
-      if (!toggle.checked || !Array.isArray(entries)) return Object.freeze([]);
+      if (!enabled || !Array.isArray(entries)) return Object.freeze([]);
       const rolls = entries.flatMap(entry => {
         const result = rollExpression(entry?.expression, {
           label: entry?.label,
@@ -1039,14 +1043,14 @@
     };
 
     const recordFixedResult = (total, label) => {
-      if (!toggle.checked || !Number.isSafeInteger(total)) return null;
+      if (!enabled || !Number.isSafeInteger(total)) return null;
       const expression = String(total);
       addHistoryEntry({ expression, total, label });
       return Object.freeze({ label, expression, values: Object.freeze([]), terms: Object.freeze([]), equation: expression, total, fixed: true });
     };
 
     const rollExpressionsInModal = (entries, options = {}) => {
-      if (!toggle.checked) return Object.freeze({ ok: false, reason: "disabled", results: Object.freeze([]) });
+      if (!enabled) return Object.freeze({ ok: false, reason: "disabled", results: Object.freeze([]) });
       if (!Array.isArray(entries) || !entries.length) {
         return Object.freeze({ ok: false, reason: "empty", results: Object.freeze([]) });
       }
@@ -1344,10 +1348,26 @@
       if (event.animationName.startsWith("dice-roller-fab-announce")) fab.classList.remove("dice-roller-fab--announce");
     });
 
-    const setEnabled = (enabled, { persist = true, announce } = {}) => {
-      const nextEnabled = Boolean(enabled);
+    // 選單的骰面和設定視窗的圈選一起更新。CSS 依 data-dice-side 決定骰子與捲動按鈕的位置，關閉時沒有這個屬性。
+    const syncPosition = () => {
+      const root = document.documentElement;
+      if (enabled) root.dataset.diceSide = side;
+      else delete root.dataset.diceSide;
+      toggle.setAttribute("aria-checked", String(enabled));
+      positionInputs.forEach(input => { input.checked = input.value === (enabled ? side : "off"); });
+    };
+
+    const setSide = (next, { persist = true } = {}) => {
+      side = next === "left" ? "left" : "right";
+      if (persist) window.dndStorage?.setItem(SIDE_STORAGE_KEY, side);
+      syncPosition();
+    };
+
+    const setEnabled = (next, { persist = true, announce } = {}) => {
+      const nextEnabled = Boolean(next);
       const wasShown = !fab.classList.contains("is-hidden");
-      toggle.checked = nextEnabled;
+      enabled = nextEnabled;
+      syncPosition();
       fab.classList.toggle("is-hidden", !nextEnabled);
       if (!nextEnabled) fab.classList.remove("dice-roller-fab--announce");
       else if (announce ?? (persist && !wasShown)) announceFab();
@@ -1369,9 +1389,11 @@
     }));
 
     window.DiceRoller = Object.freeze({
-      isEnabled: () => toggle.checked,
+      isEnabled: () => enabled,
+      getSide: () => side,
+      setSide: next => setSide(next),
       close: () => closeModal(),
-      setEnabled: (enabled, { announce } = {}) => setEnabled(enabled, { announce }),
+      setEnabled: (next, { announce } = {}) => setEnabled(next, { announce }),
       canRollExpression: expression => Boolean(parseExpression(expression)),
       findExpressions,
       roll: performQuickRoll,
@@ -1433,7 +1455,14 @@
       });
     });
 
-    toggle.addEventListener("change", () => setEnabled(toggle.checked));
+    toggle.addEventListener("click", () => {
+      setEnabled(!enabled);
+      window.AppDialog?.notify(enabled ? "骰子放上桌了。" : "骰子收起來了。");
+    });
+    positionInputs.forEach(input => input.addEventListener("change", () => {
+      if (input.value !== "off") setSide(input.value);
+      setEnabled(input.value !== "off");
+    }));
     fab.addEventListener("click", () => {
       if (abilitySession) {
         resetAbilitySession();
@@ -1538,6 +1567,7 @@
 
     if (window.ResizeObserver) new ResizeObserver(layoutResults).observe(stage);
     else window.addEventListener("resize", layoutResults, { passive: true });
+    setSide(window.dndStorage?.getItem(SIDE_STORAGE_KEY), { persist: false });
     setEnabled(window.dndStorage?.getItem(STORAGE_KEY) === "true", { persist: false });
     updateControls();
   };

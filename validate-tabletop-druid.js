@@ -8,7 +8,7 @@ const http = require("node:http");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
 const { keepD20Prompt } = require("./tools/regression-d20-prompt");
-const { expandAction, gotoWorkspaceSheet, reloadAsOwner, disableClassPrompts, targetPicker, clickTabletopUndo } = require("./tools/regression-workspace");
+const { expandAction, gotoWorkspaceSheet, reloadAsOwner, disableClassPrompts, targetPicker, clickTabletopUndo, clickMenuEntry } = require("./tools/regression-workspace");
 
 // 狀態卡的結束按鈕縮在右上角，可點範圍仍有 44px。
 async function checkEndButton(card, name) {
@@ -48,8 +48,7 @@ async function checkFormActionArea(card, name, { end = false, disabled = false }
 }
 
 async function exportRoleJson(page) {
-  await page.locator("#utility-menu-toggle").click();
-  await page.locator("#export-json-btn").click();
+  await clickMenuEntry(page, "#export-json-btn");
   const [download] = await Promise.all([
     page.waitForEvent("download"), page.getByRole("button", { name: "角色備份", exact: true }).click()
   ]);

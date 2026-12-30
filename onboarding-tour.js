@@ -33,6 +33,24 @@
       && element.getClientRects().length > 0;
   }
 
+  // 骰子類的步驟用網站的 D20 圖示，不用六面骰表情符號。
+  function createStepIcon(name) {
+    const namespace = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(namespace, "svg");
+    svg.setAttribute("class", "menu-icon");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    const use = document.createElementNS(namespace, "use");
+    use.setAttribute("href", `#icon-${name}`);
+    svg.append(use);
+    return svg;
+  }
+
+  // 骰面是三角形，外框照中間的圖示與字，不照整顆按鈕的方框。
+  function getMenuFaceLabel(button) {
+    return button?.querySelector(".d20-face__label") || button;
+  }
+
   function waitForLayoutStability() {
     return new Promise((resolve) => {
       requestAnimationFrame(() => {
@@ -160,7 +178,6 @@
       this.tooltipDragPointerId = null;
       this.tooltipDragStartPoint = null;
       this.tooltipDragMoved = false;
-      this.suppressTooltipDragClick = false;
       this.highlightDragState = null;
       this.suppressNextHighlightClick = false;
       this.tooltipDragOffset = { x: 0, y: 0 };
@@ -176,7 +193,6 @@
       this.lastTourScrollY = 0;
       this.bodyTouchActionSnapshot = null;
       this.quickBuildDecisionPending = false;
-      this.abilityMenuGuideActive = false;
       this.handleResize = this.handleResize.bind(this);
       this.handleScroll = this.handleScroll.bind(this);
       this.handlePointBuyScroll = this.handlePointBuyScroll.bind(this);
@@ -248,15 +264,15 @@
       const diceAction = { "開啟擲骰功能": () => this.enableTourDiceRoller() };
       return [
         { menuIntro: true, title: "從這裡進入跑團模式",
-          text: "角色準備好了，就可以開始冒險！\n\n打開右上角選單，找到「跑團模式」。這裡會集中顯示遊玩時常用的數值、動作與資源。\n\n按「下一步」，一起看看遊戲如何進行。",
+          text: "角色準備好了，就可以開始冒險！\n\n打開右上角選單，骰子正中央就是「跑團模式」。這裡會集中顯示遊玩時常用的數值、動作與資源。\n\n按「下一步」，一起看看遊戲如何進行。",
           highlights: ["右上角選單", "跑團模式", "下一步"],
           placement: () => this.tabletopMenuGuidePhase === "welcome" ? "center" : "bottom",
           getHoles: () => this.tabletopMenuGuidePhase === "welcome" ? [] : [
             this.getHoleForSelector(this.tabletopMenuGuidePhase === "button"
-              ? "#tabletop-mode-toggle" : "#utility-menu-toggle", 6)
+              ? "#tabletop-mode-toggle .d20-face__label" : "#utility-menu-toggle", 6)
           ].filter(Boolean),
           afterLeave: () => {
-            this.setAbilityMenuOpen(false);
+            this.setMenuOpen(false);
             this.tabletopMenuGuidePhase = null;
           } },
         { tab: "overview", title: "描述你的行動",
@@ -574,16 +590,15 @@
     // 單張提示（kind "tip"）：遮罩變暗、亮起 getTargets() 回傳的元素（最多四個），卡片只有一段文字和確認按鈕。
     // 「知道了」或 Esc 只收起；點亮著的元素先收起，再交給 onTargetClick。
     // 不切分頁、不捲回頂端、不暫停自動存檔，收起後焦點回到開啟前的位置。已有導覽或提示進行中時不顯示，回傳 false。
-    async showTip({ text = "", getTargets, confirmLabel = "知道了", onTargetClick, onClose, menu, trigger = document.activeElement } = {}) {
-      if (menu) await waitForLayoutStability();
-      const transitionId = this.beginTip({ text, getTargets, confirmLabel, onTargetClick, onClose, menu, trigger });
+    async showTip({ text = "", getTargets, confirmLabel = "知道了", onTargetClick, onClose, trigger = document.activeElement } = {}) {
+      const transitionId = this.beginTip({ text, getTargets, confirmLabel, onTargetClick, onClose, trigger });
       if (!transitionId) return false;
       this.nextBtn.focus({ preventScroll: true });
       try {
         // 目標不在畫面裡時，捲到第一個目標在頂部選單下方。
         const rect = getUnionRect(this.tipOptions.targets());
         const header = document.querySelector(".tabs-shell")?.getBoundingClientRect().bottom || 0;
-        if (!menu && rect && (rect.top < header + 16 || rect.bottom > window.innerHeight - 16)) {
+        if (rect && (rect.top < header + 16 || rect.bottom > window.innerHeight - 16)) {
           await this.animateScrollTo(window.scrollY + rect.top - Math.max(80, header + 16));
           await waitForLayoutStability();
         }
@@ -606,9 +621,9 @@
       const originalScroll = menu.scrollTop;
       const transitionId = this.beginTip({
         menuGuide: true, menu, trigger, onTargetClick, getTargets: () => [target],
-        onClose: hit => {
+        onClose: () => {
           preview?.remove();
-          if (!hit) this.setAbilityMenuOpen(false);
+          this.setMenuOpen(false);
           menu.scrollTop = originalScroll;
         }
       });
@@ -632,8 +647,8 @@
         await this.renderStep();
         if (!isCurrent()) return;
         preview?.remove();
-        this.setAbilityMenuOpen(true);
-        await Promise.all((menu.getAnimations?.() || []).map(animation => animation.finished.catch(() => {})));
+        this.setMenuOpen(true);
+        await this.waitForMenu();
         if (!isCurrent()) return;
         target = button;
         await this.renderStep();
@@ -665,14 +680,13 @@
       this.steps = [{
         title: "提示",
         text,
-        placement: menu ? "top" : "bottom",
-        // 一般提示在最後一個目標下方，選單的系統區靠底部，提示改放上方。
+        placement: "bottom",
+        // 提示排在最後一個目標下方。
         tooltipHoleIndex: () => Math.max(0, this.activeHoles.length - 1),
         getHoles: () => targets().map(element => this.getHoleFromElements([element], 6)).filter(Boolean)
       }];
       this.currentIndex = 0;
       this.stepPhase = 0;
-      this.abilityMenuGuideActive = false;
       this.tooltipDragPosition = null;
       this.activeHoles = [];
       this.autosaveSuspendedSnapshot = null;
@@ -714,18 +728,19 @@
         },
         {
           tab: "basic",
-          title: "🎲 決定角色屬性",
-          text: "六項屬性代表角色的基本能力，並會影響攻擊、技能與各種檢定。\n\n你可以直接輸入屬性數值，也可以從右上角選單開啟決定屬性功能。",
+          icon: "d20",
+          title: "決定角色屬性",
+          text: "六項屬性代表角色的基本能力，並會影響攻擊、技能與各種檢定。\n\n你可以直接輸入屬性數值，也可以按上方的「決定屬性」，選擇購點或擲骰。",
           highlights: ["六項屬性", "決定屬性"],
           placement: "top",
           getHoles: () => {
-            return [this.getHoleForSelector("#tab-basic .ability-grid", 8)].filter(Boolean);
+            return [this.getHoleForSelector("#tab-basic .ability-heading, #tab-basic .ability-grid", 8)].filter(Boolean);
           },
-          // Hide the fixed tab bar so short screens can show the whole grid.
+          // Hide the fixed tab bar so short screens can show the heading and the whole grid.
           beforePosition: async () => {
             this.prepareAbilityPreview();
             this.setAppBarHidden(true);
-            await this.scrollElementIntoView(document.querySelector("#tab-basic .ability-grid"), 8);
+            await this.scrollElementIntoView(document.querySelector("#tab-basic .ability-heading"), 8);
           },
           afterLeave: () => {
             this.restoreAbilityPreview();
@@ -734,13 +749,9 @@
         },
         {
           tab: "basic",
-          title: () => {
-            if (this.stepPhase === 1) return "🎲 配置基礎屬性";
-            if (this.stepPhase === 2) return "🎲 套用背景加值";
-            return this.abilityMenuGuideActive ? "🎲 選擇屬性產生方式" : "🎲 選擇購點或擲骰";
-          },
+          icon: "d20",
+          title: () => ["選擇購點或擲骰", "配置基礎屬性", "套用背景加值"][this.stepPhase],
           text: () => {
-            if (this.abilityMenuGuideActive) return "接下來，選擇角色的屬性產生方式。\n\n點擊決定屬性開始設定。";
             if (this.stepPhase === 1) {
               const steps = pointBuy.steps.map(({ range, cost }) => `升到 ${range}：每升 1 花 ${cost} 點`).join("\n");
               return `你有 ${pointBuy.budget} 點可以分配。每項屬性從 ${pointBuy.min} 開始，最高到 ${pointBuy.max}。\n\n${steps}\n\n剩餘點數顯示在下方，花費不能超過 ${pointBuy.budget} 點。`;
@@ -751,19 +762,12 @@
             return `${pointBuy.budget} 點購點讓你自行分配屬性，角色能力較為穩定。\n\n屬性擲骰則具有較高的隨機性，通常在 DM 同意使用時採用。\n\n選擇適合目前遊戲的方式後，即可開始配置屬性。`;
           },
           highlights: () => {
-            if (this.abilityMenuGuideActive) return ["決定屬性"];
             if (this.stepPhase === 1) return [`${pointBuy.budget} 點`, "剩餘點數"];
             if (this.stepPhase === 2) return ["背景", "套用"];
             return [`${pointBuy.budget} 點購點`, "屬性擲骰", "DM 同意"];
           },
-          placement: () => this.abilityMenuGuideActive ? "bottom" : this.stepPhase > 0 ? "free-band" : "highlight-bottom-left",
+          placement: () => this.stepPhase > 0 ? "free-band" : "highlight-bottom-left",
           getHoles: () => {
-            if (this.abilityMenuGuideActive) {
-              return [
-                this.getHoleForSelector("#utility-menu-toggle", 6),
-                this.getHoleForSelector("#set-default-abilities", 6)
-              ].filter(Boolean);
-            }
             if (this.stepPhase === 1) return [this.getPointBuyBaseHole()].filter(Boolean);
             if (this.stepPhase > 0) {
               return this.getPointBuyTargetGroups(this.stepPhase)
@@ -772,24 +776,8 @@
             }
             return [this.getHoleForSelector("#ability-choice-modal .ability-choice-card", 6)].filter(Boolean);
           },
-          beforePosition: async () => {
-            if (this.abilityMenuGuideActive) {
-              const transitionId = this.transitionId;
-              await this.animateScrollTo(0);
-              if (!this.active || transitionId !== this.transitionId) return;
-              this.setAbilityMenuOpen(true);
-              const menu = document.getElementById("utility-menu");
-              await Promise.all((menu?.getAnimations() || []).map(animation => animation.finished.catch(() => {})));
-              if (!this.active || transitionId !== this.transitionId) return;
-              document.getElementById("set-default-abilities")?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
-              await waitForLayoutStability();
-              return;
-            }
-            await this.openAbilityChoicePreview();
-          },
+          beforePosition: () => this.openAbilityChoicePreview(),
           afterLeave: () => {
-            if (this.abilityMenuGuideActive) this.setAbilityMenuOpen(false);
-            this.abilityMenuGuideActive = false;
             this.closeAbilityChoicePreview();
             this.closePointBuyPreview();
           }
@@ -885,6 +873,7 @@
       this.active = true;
       this.isTransitioning = false;
       document.documentElement.classList.toggle("onboarding-tabletop", kind === "tabletop");
+      document.documentElement.classList.toggle("onboarding-sheet", kind === "sheet");
       if (kind === "sheet") {
         this.captureSpellPreviewState();
         this.captureSearchState();
@@ -914,10 +903,6 @@
         await this.goTo(2);
         return;
       }
-      if (this.abilityMenuGuideActive) {
-        await this.advanceAbilityMenuGuidance();
-        return;
-      }
       if (this.kind === "sheet" && this.currentIndex === 2 && this.stepPhase === 1) {
         await this.showPointBuyPhase(2);
         return;
@@ -929,7 +914,13 @@
       await this.goTo(this.currentIndex + 1);
     }
 
-    setAbilityMenuOpen(open) {
+    // 骰子滾進來、字浮現之後，骰面的位置才量得準。
+    waitForMenu() {
+      const animations = document.getElementById("utility-menu")?.getAnimations?.({ subtree: true }) || [];
+      return Promise.all(animations.map(animation => animation.finished.catch(() => {})));
+    }
+
+    setMenuOpen(open) {
       const toggle = document.getElementById("utility-menu-toggle");
       if (!toggle || (toggle.getAttribute("aria-expanded") === "true") === open) return;
       this.isInternalTourAction = true;
@@ -937,21 +928,6 @@
         this.runWithBackgroundElementUnlocked(toggle, button => button.click());
       } finally {
         this.isInternalTourAction = false;
-      }
-    }
-
-    async advanceAbilityMenuGuidance() {
-      if (!this.active || !this.abilityMenuGuideActive || this.isTransitioning) return;
-      const transitionId = this.transitionId;
-      const isCurrent = () => this.active && transitionId === this.transitionId && this.currentIndex === 2;
-      this.isTransitioning = true;
-      try {
-        await this.openAbilityChoicePreview();
-        if (!isCurrent()) return;
-        this.abilityMenuGuideActive = false;
-        await this.renderStep();
-      } finally {
-        if (transitionId === this.transitionId) this.isTransitioning = false;
       }
     }
 
@@ -1074,7 +1050,6 @@
       if (previousStep && typeof previousStep.afterLeave === "function") previousStep.afterLeave();
 
       this.currentIndex = index;
-      this.abilityMenuGuideActive = index === 2;
       this.stepPhase = phase;
       this.tooltipDragPosition = null;
       this.activeHoles = [];
@@ -1109,7 +1084,7 @@
     async showTabletopMenuIntro() {
       const transitionId = this.transitionId;
       const isCurrent = () => this.active && transitionId === this.transitionId;
-      this.setAbilityMenuOpen(false);
+      this.setMenuOpen(false);
       this.tabletopMenuGuidePhase = "welcome";
       await this.renderStep();
       if (!isCurrent()) return;
@@ -1121,9 +1096,8 @@
       if (!isElementVisible(document.getElementById("utility-menu-toggle"))) throw new Error("找不到工具選單");
       await this.renderStep();
       if (!isCurrent()) return;
-      this.setAbilityMenuOpen(true);
-      const menu = document.getElementById("utility-menu");
-      await Promise.all((menu?.getAnimations() || []).map(animation => animation.finished.catch(() => {})));
+      this.setMenuOpen(true);
+      await this.waitForMenu();
       if (!isCurrent()) return;
       const button = document.getElementById("tabletop-mode-toggle");
       button?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
@@ -1184,7 +1158,7 @@
       }
     }
 
-    stop({ resetView = true, completed = false, tipTarget } = {}) {
+    stop({ resetView = true, completed = false } = {}) {
       if (!this.active) return;
       this.transitionId++;
       window.MulticlassUI?.setTourExpanded?.(false);
@@ -1221,7 +1195,7 @@
       this.cleanupTabletopResourceStep();
       this.closeTabletopActionPreview();
       this.setAppBarHidden(false);
-      document.documentElement.classList.remove("onboarding-tabletop");
+      document.documentElement.classList.remove("onboarding-tabletop", "onboarding-sheet");
       this.resetHighlightState();
       this.active = false;
       this.isTransitioning = false;
@@ -1252,7 +1226,7 @@
         // 單張提示不換頁、不捲動，焦點回到開啟提示前的位置。
         const { focus, onClose } = this.tipOptions || {};
         this.tipOptions = null;
-        onClose?.(tipTarget);
+        onClose?.();
         if (focus instanceof HTMLElement && focus.isConnected && isElementVisible(focus) && !focus.closest("[inert]")) {
           focus.focus({ preventScroll: true });
         }
@@ -1783,7 +1757,6 @@
     getAllowedTourElements() {
       if (!this.active || (this.tipOptions?.menuGuide && this.isTransitioning)) return [];
       if (this.kind === "tip") return this.tipOptions?.targets() || [];
-      if (this.abilityMenuGuideActive) return [document.getElementById("set-default-abilities")].filter(Boolean);
       if (this.kind === "tabletop") {
         if (this.tabletopActionPreview) return [
           ...document.querySelectorAll(".tabletop-action-tabs [role=tab]:not([hidden])"),
@@ -1806,7 +1779,7 @@
           .filter(Boolean);
       }
       if (this.currentIndex === 1 && this.stepPhase === 0) {
-        return ["str", "dex", "con", "int", "wis", "cha"]
+        return ["set-default-abilities", "str", "dex", "con", "int", "wis", "cha"]
           .map((id) => document.getElementById(id))
           .filter((element) => element && isElementVisible(element));
       }
@@ -1853,7 +1826,7 @@
     }
 
     isPointBuyTutorialPhase() {
-      return this.active && this.kind === "sheet" && this.currentIndex === 2 && this.stepPhase > 0 && !this.abilityMenuGuideActive;
+      return this.active && this.kind === "sheet" && this.currentIndex === 2 && this.stepPhase > 0;
     }
 
     isPointBuyScrollLocked() {
@@ -2016,19 +1989,6 @@
     handleTourPointerDownCapture(event) {
       if (!this.active || this.isInternalTourAction || this.identityDetailsOpen || this.isDiceRollerOpen()) return;
       if (event.target instanceof Element && event.target.closest("#app-toast")) return;
-      this.suppressTooltipDragClick = false;
-      if (this.tipOptions?.menu && !this.tipOptions.menu.contains(event.target)) {
-        // 工具選單會在收到外部 pointerdown 時關閉。保留它，等提示確認或退出時再關。
-        event.stopImmediatePropagation();
-        return;
-      }
-      if (this.abilityMenuGuideActive || (this.kind === "tabletop" && this.steps[this.currentIndex]?.menuIntro)) {
-        if (this.tooltip?.contains(event.target)) this.handleTooltipPointerDown(event);
-        // Keep the menu open when tapping the guide or its backdrop.
-        // Do not cancel the pointer default: touch still needs its following click.
-        event.stopImmediatePropagation();
-        return;
-      }
       if (this.kind === "tabletop" && this.tooltip?.contains(event.target)) return;
       const pointBuyScrollContainer = event.pointerType !== "mouse"
         ? this.getPointBuyTutorialScrollContainer(event)
@@ -2055,18 +2015,6 @@
       const target = event.target instanceof Element ? event.target : null;
       if (!target) return;
       if (target.closest("#app-toast")) return;
-      if (this.suppressTooltipDragClick) {
-        this.suppressTooltipDragClick = false;
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        return;
-      }
-      if (this.abilityMenuGuideActive && !target.closest(".tour-btn-row button, .app-dialog")) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        if (target.closest("#set-default-abilities")) this.advanceAbilityMenuGuidance();
-        return;
-      }
       if (this.suppressNextHighlightClick) {
         this.suppressNextHighlightClick = false;
         event.preventDefault();
@@ -2077,11 +2025,6 @@
       if (this.kind === "tip") {
         // 點亮著的元素：先收起提示，再交給 onTargetClick（原本的點擊不執行，避免重複開啟）。
         const hit = this.getAllowedTourElements().find((element) => element.contains(target));
-        if (this.tipOptions?.menu && hit && !this.tipOptions.onTargetClick) {
-          // 恢復正常選單事件，讓這次點擊直接交給原按鈕。
-          this.stop({ tipTarget: hit });
-          return;
-        }
         event.preventDefault();
         event.stopImmediatePropagation();
         if (!hit) {
@@ -2104,6 +2047,13 @@
         event.preventDefault();
         event.stopImmediatePropagation();
         this.openIdentityDetails(target.closest("[data-character-features-tab]"));
+        return;
+      }
+
+      if (this.currentIndex === 1 && target.closest("#set-default-abilities")) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        void this.next();
         return;
       }
 
@@ -2278,7 +2228,7 @@
         if (this.tipOptions.menu.contains(target)) {
           target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
         }
-        const hole = this.getVisibleHole(this.getHoleFromElements([target], 4));
+        const hole = this.getVisibleHole(this.getHoleFromElements([getMenuFaceLabel(target)], 4));
         if (!hole) return this.stop();
         this.activeHoles = [hole];
         return this.presentStep(this.activeHoles, null, null, animate, MENU_GUIDE_DURATION);
@@ -2296,8 +2246,9 @@
       this.maskPointerEvents = allowStepTwoControls ? "none" : "";
       this.activeHoles = visibleHoles;
 
-      this.title.textContent = this.getStepValue(step, "title", "");
-      const contentKey = `${this.kind}:${this.currentIndex}:${this.stepPhase}:${this.abilityMenuGuideActive}`;
+      const icon = this.getStepValue(step, "icon", "");
+      this.title.replaceChildren(...(icon ? [createStepIcon(icon)] : []), this.getStepValue(step, "title", ""));
+      const contentKey = `${this.kind}:${this.currentIndex}:${this.stepPhase}`;
       const contentChanged = this.renderedContentStep !== step || this.renderedContentKey !== contentKey;
       if (contentChanged) {
         this.renderStepText(step);
@@ -2326,7 +2277,7 @@
       }
       const progressIndex = this.kind === "sheet"
         ? this.currentIndex < 2 ? this.currentIndex + 1
-          : this.currentIndex === 2 ? this.abilityMenuGuideActive ? 2 : this.stepPhase + 3
+          : this.currentIndex === 2 ? this.stepPhase + 3
             : this.currentIndex + 3
         : this.currentIndex + 1;
       const progressTotal = this.kind === "sheet" ? 8 : this.steps.length;
@@ -2345,7 +2296,7 @@
 
       const placement = this.getStepValue(step, "placement", "bottom");
       this.tooltip.style.cursor = this.tooltipDragPointerId === null ? "grab" : "grabbing";
-      const tooltipHole = visibleHoles[this.getStepValue(step, "tooltipHoleIndex", this.abilityMenuGuideActive ? 1 : 0)] || visibleHoles[0];
+      const tooltipHole = visibleHoles[this.getStepValue(step, "tooltipHoleIndex", 0)] || visibleHoles[0];
       if (this.isPointBuyTutorialPhase()) this.pointBuyScrollLocked = Boolean(this.getPointBuyTutorialLayout()?.fits);
       // Re-renders of the same guidance keep the window where it is when possible.
       const previousTop = contentChanged ? null : previousPosition?.top ?? null;
@@ -2440,13 +2391,12 @@
 
     getNextButtonText() {
       if (this.kind === "tip") return this.tipOptions?.confirmLabel || "知道了";
-      if (this.abilityMenuGuideActive) return "開啟決定屬性";
       if (window.demoTour && this.currentIndex === this.steps.length - 1) return "回到選角頁面";
       if (this.kind === "tabletop") return this.currentIndex === this.steps.length - 1 ? "開始使用跑團模式" : "下一步";
       if (this.currentIndex === this.steps.length - 1) return "導覽完成";
       // 「下一步」會推進進度數字；同一進度內的分段改用「繼續」。
       if (this.currentIndex === 0 && this.stepPhase === 0) return "繼續";
-      if (this.currentIndex === 1) return "繼續";
+      if (this.currentIndex === 1) return "開啟決定屬性";
       return "下一步";
     }
 
@@ -2686,7 +2636,6 @@
         this.highlightDragState = null;
       }
       if (this.tooltipDragPointerId !== event.pointerId) return;
-      if (this.abilityMenuGuideActive && this.tooltipDragMoved) this.suppressTooltipDragClick = true;
       if (this.tooltip?.hasPointerCapture?.(event.pointerId)) this.tooltip.releasePointerCapture(event.pointerId);
       this.tooltipDragPointerId = null;
       if (this.tooltip) this.tooltip.style.cursor = "grab";

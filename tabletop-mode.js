@@ -5684,7 +5684,7 @@
       elements.modeToggle.setAttribute("aria-label", accessibleLabel);
       elements.modeToggle.setAttribute("title", accessibleLabel);
       const modeLabel = elements.modeToggle.querySelector("#tabletop-mode-toggle-label");
-      if (modeLabel) modeLabel.textContent = "📝";
+      if (modeLabel) modeLabel.textContent = tabletopEnabled ? "返回角色卡" : "跑團模式";
     }
 
     if (elements.sheetTabs) {
