@@ -443,6 +443,20 @@ async function verifyReferenceWindow(browser, url) {
     }
     assert.deepEqual(await ownTabs(), tabs, "角色自己的頁籤與勾選照舊");
 
+    // 兼職角色自己的職業頁籤列只出現在角色能力，查閱時不列。
+    await page.evaluate(state => applyStateObject({ ...state, __multiclass: { enabled: true, classes: [{ classId: "sorcerer", level: 2 }] } }), before);
+    const classTabs = features.locator("[data-class-tab]:visible");
+    await page.evaluate(() => openCharacterFeatures("class"));
+    await features.waitFor();
+    assert.equal(await classTabs.count(), 2, "角色能力照常列出兩個職業");
+    await close();
+    await openReference(page, "class");
+    await page.locator(".reader-browser").last().locator(".reader-title", { hasText: "契術師" }).first().click();
+    await features.getByRole("tab", { name: "特性", exact: true }).click();
+    assert.deepEqual([await classTabs.count(), await features.locator('[role="tab"]:visible').count()], [0, 4]);
+    for (let left = 3; left > 0; left--) await close();
+    await page.evaluate(state => applyStateObject(state), before);
+
     // 分享頁也能查閱，不讀寫觀看者的角色。
     const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
     await page.goto("about:blank");

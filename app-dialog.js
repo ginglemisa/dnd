@@ -11,8 +11,14 @@
   function getFocusableElements(root) {
     return Array.from(root.querySelectorAll(
       "button:not(:disabled), textarea:not(:disabled), input:not(:disabled), select:not(:disabled), [href], [tabindex]:not([tabindex='-1'])"
-    )).filter((element) => element.tabIndex >= 0 && !element.closest("[inert]")
+    )).filter((element) => element.tabIndex >= 0 && !element.closest("[inert]") && !isSkippedRadio(element, root)
       && element.getAttribute("aria-hidden") !== "true" && element.getClientRects().length > 0);
+  }
+
+  // Tab stops only on the checked radio of a group; the others are reached with arrow keys.
+  function isSkippedRadio(element, root) {
+    return element.type === "radio" && element.name && !element.checked
+      && Array.from(root.querySelectorAll("input[type=radio]:checked")).some(radio => radio.name === element.name && !radio.disabled);
   }
 
   const NON_TEXT_INPUT_TYPES = new Set(["button", "checkbox", "color", "file", "hidden", "image", "radio", "range", "reset", "submit"]);

@@ -21,14 +21,12 @@
 	    });
 	    // 分享連結（含讀取失敗的）開的頁面不讀也不寫看的人裝置上的資料，這頁的設定只留在頁面記憶體。
 	    // 例外照常用本機：主題與亮暗、查閱與怪物的書籤（都是看的人的裝置偏好），以及 GA 角色閘門。
-	    // 開頁狀態：擲骰與負重開啟，骰子與捲動按鈕沿用看的人平常放的那一邊，其他都用預設值。
+	    // 開頁狀態：擲骰與負重開啟，骰子放在看的人平常放的那一邊，其他都用預設值。
 	    const isSharePage = /^#(?:s2?|share)=/.test(location.hash);
 	    const deviceKeys = new Set([themeKey, "dnd.uiTheme.v1", "twd20.analyticsRole.v1", "dnd.bestiaryBookmarks.v1", "dnd.referenceBookmarks.v1"]);
 	    const pageOnly = new Map([["dnd.diceSystemEnabled.v1", "true"]]);
-	    ["dnd.diceSide.v1", "dnd.scrollButtonsSide.v1"].forEach((key) => {
-	      const side = local.getItem(key);
-	      if (side) pageOnly.set(key, side);
-	    });
+	    const diceSide = local.getItem("dnd.diceSide.v1");
+	    if (diceSide) pageOnly.set("dnd.diceSide.v1", diceSide);
 	    // 舊版角色格由 character-tab-lock.js 掛上 guard。分頁暫停存檔時，
     // 角色資料那幾格的寫入先留在頁面記憶體（guard.write 回傳 true／false；回傳 undefined 表示照常寫進本機），讀取先看暫存。
     // raw 給 guard 讀本機目前的內容（比對另一個分頁有沒有存過）。
@@ -192,7 +190,7 @@
   <script src="condition.js?v=20261213-rules" defer></script>
   <script src="action-panel.js?v=20261227-casting" defer></script>
   <script src="character-rules.js?v=20261229-dmg-fix" defer></script>
-  <script src="app-dialog.js?v=20261229-toast" defer></script>
+  <script src="app-dialog.js?v=20261230-d20-menu" defer></script>
   <script src="subclass-control.js?v=20261217-subclass-copy" defer></script>
   <script src="workspace-data.js?v=20261204-character-journals" defer></script>
   <script src="workspace-characters.js?v=20261226-exit-copy" defer></script>
@@ -1796,7 +1794,7 @@
 <script src="inventory-ui.js?v=20261230-d20-menu" defer></script>
 <script src="magic-item-shop.js?v=20261229-treasure" defer></script>
 
-  <script src="sheet-checks.js?v=20261227-d20"></script>
+  <script src="sheet-checks.js?v=20261230-d20-menu"></script>
 <script src="pdf-launcher.js?v=20261229-pdf"></script>
 
   <script src="sheet-equipment.js?v=20261229-pdf"></script>
@@ -2108,7 +2106,7 @@
       <p>你可以操作 HP、法術位、物品裝備與跑團模式，也可以將目前內容輸出為 PDF；<strong>職業、種族、等級、屬性、技能等欄位不可更改</strong>。</p>
       <p><strong>修改不會自動儲存，重新整理或離開頁面後就會消失。</strong></p>
       <p>若要保存這份角色卡，請使用<strong>「匯出 JSON」</strong>。</p>
-      <p>注意：分享模式不提供 <strong>[分享角卡]、[匯入 JSON]、[快速創角]、[決定屬性]</strong>。</p>
+      <p>注意：分享模式不提供 <strong>[分享連結]、[快速創角]、[決定屬性]、[房規]</strong>。</p>
       <a href="#legal-about-modal" class="legal-about-trigger">授權聲明</a>
     </div>
     <div class="legal-modal-copy">

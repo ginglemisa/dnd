@@ -632,7 +632,7 @@ function getMaxHpCalculationTip() {
       summary: `${breakdown.classes.map(entry => `${entry.name} ${entry.level} 級`).join("／")}（總等級 ${breakdown.level}），${constitutionText}`,
       rows: breakdown.rows.map(row => ({ ...row, value: String(row.value) })),
       total: { label: "最大 HP", value: String(breakdown.total) },
-      notes: ["升級時也可以改用擲骰：擲升級那個職業的生命骰，再加體質調整值。\n若採用此規則，請在選單關閉「自動計算」。",
+      notes: ["升級時也可以改用擲骰：擲升級那個職業的生命骰，再加體質調整值。\n若採用此規則，請到選單的「設定」關閉「自動計算」。",
         ...(uncounted ? [`有 ${uncounted} 級屬於還沒選職業或這個裝置找不到的職業，它們沒有生命骰，所以不算進最大 HP。`] : [])]
     };
   }
@@ -642,7 +642,7 @@ function getMaxHpCalculationTip() {
     summary: `${className} ${breakdown.level} 級，生命骰 D${breakdown.hitDie}，${constitutionText}`,
     rows: breakdown.rows.map(row => ({ ...row, value: String(row.value) })),
     total: { label: "最大 HP", value: String(breakdown.total) },
-    notes: [`升級時也可以改用擲骰（d${breakdown.hitDie} + 體質調整值）。\n若採用此規則，請在選單關閉「自動計算」。`]
+    notes: [`升級時也可以改用擲骰（d${breakdown.hitDie} + 體質調整值）。\n若採用此規則，請到選單的「設定」關閉「自動計算」。`]
   };
 }
 

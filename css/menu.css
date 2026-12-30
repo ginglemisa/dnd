@@ -496,9 +496,18 @@ body.utility-menu-open > #dice-roller-fab {
     max(0.6rem, env(safe-area-inset-left, 0px));
 }
 
-/* 左右下角留給擲骰與捲動按鈕，換邊時看得到它們移動。 */
+/* 左右下角留給擲骰與捲動按鈕，換邊時看得到它們移動。
+   圖層比一般視窗低，確認視窗疊上來時，預覽的骰子才不會壓住它的按鈕。 */
 .app-dialog.app-dialog[data-variant="menu-settings"] {
+  z-index: calc(var(--z-dialog) - 2);
   padding-bottom: calc(var(--page-button-clearance, 0px) + 0.6rem);
+}
+
+/* 手機橫放：設定兩側本來就放得下按鈕，下方不再留白，選項才不會只剩一列。 */
+@media (max-height: 30rem) and (min-width: 35.5rem) {
+  .app-dialog.app-dialog[data-variant="menu-settings"] {
+    padding-bottom: calc(0.6rem + env(safe-area-inset-bottom, 0px));
+  }
 }
 
 .app-dialog:is([data-variant="menu-settings"], [data-variant="menu-export"]) > .app-dialog__surface {
@@ -738,14 +747,15 @@ button.tavern-dish:disabled {
   }
 }
 
-/* 設定視窗開著時，擲骰與捲動按鈕浮在遮罩上方供預覽，不接受點擊。 */
+/* 設定視窗開著時，擲骰與捲動按鈕浮在遮罩上方供預覽，不接受點擊。
+   上面再疊視窗時，捲動按鈕改捲那個視窗，照常可以按。 */
 html[data-menu-preview] #dice-roller-fab,
-html[data-menu-preview] #scroll-buttons button {
-  z-index: calc(var(--z-dialog) + 1);
+html[data-menu-preview] #scroll-buttons:not(.is-in-modal) button {
+  z-index: calc(var(--z-dialog) - 1);
   pointer-events: none;
 }
 
-html[data-menu-preview] #scroll-buttons button {
+html[data-menu-preview] #scroll-buttons:not(.is-in-modal) button {
   background: var(--surface-strong);
   color: var(--text);
 }

@@ -504,10 +504,10 @@ async function verifyMenuPages(page) {
     "menu-settings": { title: "設定", sections: ["這張角色", "這台裝置"], names: ["自動計算", "開放兼職", "擲骰功能", "捲動按鈕", "主題"] },
     "menu-export": { title: "匯出與分享", sections: ["這張角色", "給桌友"], names: ["分享連結", "匯出 PDF", "匯出 JSON", "空白角色紙", "網站 QR Code"] }
   };
-  for (const [width, height] of [[320, 568], [1280, 800], [390, 844]]) {
+  for (const [width, height] of [[320, 568], [568, 320], [740, 360], [1280, 800], [390, 844]]) {
     await page.setViewportSize({ width, height });
     for (const [id, { title, sections, names }] of Object.entries(expected)) {
-      const at = `${id} at ${width}px`;
+      const at = `${id} at ${width}×${height}`;
       await clickMenuEntry(page, `#${id}-btn`);
       const dialog = page.locator(`.app-dialog[data-variant="${id}"]`);
       await dialog.waitFor();
@@ -524,12 +524,14 @@ async function verifyMenuPages(page) {
           fits: body.scrollWidth <= body.clientWidth && surface.left >= 0 && surface.right <= innerWidth && surface.bottom <= innerHeight,
           short: shown(".tavern-choice, .tavern-dish").filter(node => box(node).height < 44).map(node => node.textContent),
           cut: shown(".tavern-option, .tavern-dish").filter(node => node.scrollWidth > node.clientWidth + 1).map(node => node.textContent),
+          firstSection: shown(".tavern-menu section")[0].getBoundingClientRect().bottom <= box(body).bottom,
           clearOfDice: surface.bottom <= dice.top || surface.right <= dice.left
         };
       });
       assert.deepEqual([layout.sections, layout.names], [sections, names], at);
       assert.deepEqual([layout.fits, layout.short, layout.cut], [true, [], []], `${at} fits without sideways scrolling`);
-      if (id === "menu-settings") assert.equal(layout.clearOfDice, true, `${at} leaves the corner free for the preview`);
+      // 手機橫放只剩一半高度，打開時仍要看得到完整的第一組。
+      if (id === "menu-settings") assert.deepEqual([layout.clearOfDice, layout.firstSection], [true, true], `${at} leaves the corner free for the preview`);
       await page.keyboard.press("Escape");
       await dialog.waitFor({ state: "detached" });
       assert.equal(await page.evaluate(() => document.activeElement?.id), "utility-menu-toggle");
@@ -1337,10 +1339,22 @@ async function verifyMenuSettings(browser, url) {
     const confirm = page.getByRole("alertdialog", { name: "開啟自動計算", exact: true });
     for (const [answer, expected] of [["繼續手動", false], ["開啟並更新", true]]) {
       await row.locator('[data-switch-value="on"]').click();
+      await confirm.waitFor();
+      // 預覽的骰子在設定上方、確認視窗下方，不會壓住確認視窗貼著畫面底部的按鈕。
+      const layers = await page.evaluate(() => ['.app-dialog[data-variant="menu-settings"]', "#dice-roller-fab", '.app-dialog:not([data-variant="menu-settings"])']
+        .map(selector => Number(getComputedStyle(document.querySelector(selector)).zIndex)));
+      assert.ok(layers[0] < layers[1] && layers[1] < layers[2], `預覽骰子的圖層 ${layers}`);
       await confirm.getByRole("button", { name: answer, exact: true }).click();
       await confirm.waitFor({ state: "detached" });
       assert.deepEqual([await auto.isChecked(), await settings.isVisible()], [expected, true], answer);
     }
+    // 每組圈選只停在目前選的那一個，Tab 走到最後會繞回關閉鈕，焦點不會離開視窗。
+    const current = () => page.evaluate(() => document.activeElement.name ? `${document.activeElement.name}=${document.activeElement.value}` : document.activeElement.className);
+    await settings.locator(".app-dialog__close").focus();
+    await page.keyboard.press("Shift+Tab");
+    assert.equal(await current(), "ui-theme=warm");
+    await page.keyboard.press("Tab");
+    assert.equal(await current(), "app-dialog__close");
     await page.keyboard.press("Escape");
     await settings.waitFor({ state: "detached" });
     assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById("scrollToTopBtn")).pointerEvents), "auto", "關閉設定後按鈕可以使用");
@@ -10795,7 +10809,7 @@ async function verifyMulticlassProficienciesAndHp(browser, url) {
     }, base);
 
     assert.deepEqual(result.single, { hp: "44", summary: "戰士 5 級，生命骰 D10，體質 14（調整值 +2）", rows: ["1 級：生命骰最大值", "2 級起每級固定值", "體質調整值 × 等級"],
-      notes: ["升級時也可以改用擲骰（d10 + 體質調整值）。\n若採用此規則，請在選單關閉「自動計算」。"], feats: ["戰鬥風格", "４級專長"], featRows: [["戰鬥風格", "", "戰鬥風格", ""], ["４級專長", "", "４級專長", ""]], tools: ["背景提供"], proficiency: 3 },
+      notes: ["升級時也可以改用擲骰（d10 + 體質調整值）。\n若採用此規則，請到選單的「設定」關閉「自動計算」。"], feats: ["戰鬥風格", "４級專長"], featRows: [["戰鬥風格", "", "戰鬥風格", ""], ["４級專長", "", "４級專長", ""]], tools: ["背景提供"], proficiency: 3 },
     "single-class HP breakdown, feat row titles and tool rows stay the same");
     assert.equal(result.multi.hp, "69", "multiclass max HP: starting class level 1 at full, then each class's own hit die");
     assert.equal(result.multi.summary, "戰士 5 級／法師 3 級／盜賊 1 級（總等級 9），體質 14（調整值 +2）");
@@ -10803,7 +10817,7 @@ async function verifyMulticlassProficienciesAndHp(browser, url) {
       ["1 級：生命骰最大值", "起始職業戰士 D10 的最大值", "10", "10"], ["戰士 2 級起每級固定值", "10 ÷ 2 + 1 = 6，共 4 個等級", "6 × 4", "24"],
       ["法師每級固定值", "6 ÷ 2 + 1 = 4，共 3 個等級", "4 × 3", "12"], ["盜賊每級固定值", "8 ÷ 2 + 1 = 5，共 1 個等級", "5 × 1", "5"],
       ["體質調整值 × 總等級", "", "+2 × 9", "18"]], "multiclass HP rows list each class");
-    assert.deepEqual(result.multi.notes, ["升級時也可以改用擲骰：擲升級那個職業的生命骰，再加體質調整值。\n若採用此規則，請在選單關閉「自動計算」。",
+    assert.deepEqual(result.multi.notes, ["升級時也可以改用擲骰：擲升級那個職業的生命骰，再加體質調整值。\n若採用此規則，請到選單的「設定」關閉「自動計算」。",
       "有 2 級屬於還沒選職業或這個裝置找不到的職業，它們沒有生命骰，所以不算進最大 HP。"], "multiclass HP notes");
     assert.deepEqual([result.multi.proficiency, result.multi.label], [4, "熟練加值（9 級）"], "proficiency bonus uses the total level");
     assert.deepEqual(result.draconic, [["子職：每個術士等級 +1", "1 × 3", "3"]], "draconic resilience counts sorcerer levels");

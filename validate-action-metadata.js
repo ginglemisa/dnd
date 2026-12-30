@@ -4936,7 +4936,7 @@ async function verifyEquipmentLoadout(browser, url) {
     let tips = await calculationTips();
     assert.deepEqual([tips.hp.kind, tips.hp.field, tips.hp.total, tips.hp.labels],
       ["dialog", "49", "49", ["1 級：生命骰最大值", "2 級起每級固定值", "體質調整值 × 等級", "矮人剛毅"]], "the HP dialog lists only the sources that apply");
-    assert.match(tips.hp.notes[0], /^升級時也可以改用擲骰（d10 \+ 體質調整值）。\n若採用此規則，請在選單關閉「自動計算」。$/u);
+    assert.match(tips.hp.notes[0], /^升級時也可以改用擲骰（d10 \+ 體質調整值）。\n若採用此規則，請到選單的「設定」關閉「自動計算」。$/u);
     assert.deepEqual([tips.ac.kind, tips.ac.field, tips.ac.total, tips.ac.labels], ["dialog", "14", "14", ["基礎", "敏捷調整值", "盾牌"]], "the AC dialog explains the unarmored formula and the shield");
     assert.deepEqual([tips.speed.kind, tips.speed.field, tips.speed.total, tips.speed.labels], ["dialog", "30", "30 呎", ["基礎速度"]]);
     // 種族速度 30、基礎速度欄也是 30：照樣寫出種族；玩家改過基礎速度欄才寫欄位。

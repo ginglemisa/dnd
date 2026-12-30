@@ -538,7 +538,10 @@ async function main() {
     const formBox = await page.locator(".dice-ability-form").boundingBox();
     assert(Math.abs(rerollBox.y + rerollBox.height / 2 - (hintBox.y + hintBox.height / 2)) < 4, "re-roll sits on the hint row");
     assert(Math.abs(rerollBox.x + rerollBox.width - (formBox.x + formBox.width)) < 2, "re-roll sits at the right edge");
+    const quickBuildEntry = page.locator("#help-quick-build-btn");
+    assert.equal(await quickBuildEntry.isVisible(), true, "a blank character offers quick build");
     await page.locator(".dice-ability-apply").click();
+    assert.equal(await quickBuildEntry.isVisible(), false, "rolled scores hide the quick build entry");
     const expected = ["20", "16", "15", "12", "9", "3"];
     const sheetValues = () => page.evaluate(() => ["str", "dex", "con", "int", "wis", "cha"].map(key => document.getElementById(key).value));
     assert.deepEqual(await sheetValues(), expected);

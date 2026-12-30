@@ -511,6 +511,10 @@ function syncQuickBuildEntry() {
 document.addEventListener("change", event => {
   if (QUICK_BUILD_BLANK_FIELDS.includes(event.target?.id)) syncQuickBuildEntry();
 });
+// 屬性擲骰與購點由程式填入，只送出 input。玩家正在打字時不收起，免得輸入框跳走，等離開欄位（change）再更新。
+document.addEventListener("input", event => {
+  if (!event.isTrusted && QUICK_BUILD_BLANK_FIELDS.includes(event.target?.id)) syncQuickBuildEntry();
+});
 
 function updateClassFeatureChoiceReminder() {
   syncQuickBuildEntry();
@@ -2977,7 +2981,8 @@ function getClassTabLabels(classId) {
 }
 
 function getCharacterFeatureClassTabEntries() {
-  if (window.isCharacterMulticlassEnabled?.() !== true) return [];
+  // 資料查閱看的是整個職業，不列角色自己的職業與等級。
+  if (browsingCharacterRules || window.isCharacterMulticlassEnabled?.() !== true) return [];
   const owned = getOwnedClassViewEntries();
   return owned.length >= 2 ? owned : [];
 }
