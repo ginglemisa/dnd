@@ -331,7 +331,7 @@ function setupVisibilityAutoSave() {
 function setupClosePageAutoSave() {
   window.addEventListener("pagehide", event => {
     flushPendingAutosave({ leaving: true });
-    if (event.persisted) window.WorkspaceCharacters?.pauseSaves();
+    if (event.persisted) window.WorkspaceCharacters?.pauseSaves({ clean: !autosaveDirty });
   });
 }
 

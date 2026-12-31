@@ -22030,6 +22030,24 @@ async function verifyTabLock(browser, url) {
       const second = await context.newPage();
       await second.goto(firstUrl);
       await ready(second);
+      // 只切頁籤會記住位置，但不換版本，兩邊都不會因此存不進去，也不會用舊資料蓋掉另一頁的存檔。
+      const switchTab = (page, tab) => page.evaluate(async name => {
+        showTab(name);
+        await WorkspaceCharacters.isLatest();
+        const { state, settings, revision, updatedAt } = await WorkspaceCharacters.get(WorkspaceCharacters.getActive().id);
+        return { tab: settings.activeTab, note: state["skill-extra"], revision, updatedAt, dirty: autosaveDirty };
+      }, tab);
+      // 開頁初始化會排一次存檔，內容相同不會寫入，先等它結束。
+      for (const page of [first, second]) await page.waitForFunction(() => !autosaveDirty);
+      const before = await switchTab(first, "skills");
+      const after = await switchTab(second, "spells");
+      assert.deepEqual(after, { ...before, tab: "spells", dirty: false });
+      assert.equal(await save(first, "切頁後仍可存檔"), true);
+      assert.equal(await first.evaluate(() => WorkspaceCharacters.isLatest()), true);
+      const stale = await switchTab(second, "equipment");
+      assert.deepEqual([stale.tab, stale.note], ["equipment", "切頁後仍可存檔"]);
+      assert.equal(await second.evaluate(() => WorkspaceCharacters.isLatest()), false, "切過頁籤仍知道自己不是最新");
+      assert.equal(await second.evaluate(() => Object.keys(localStorage).some(key => key.startsWith("dnd.characterExitCopy"))), false);
       assert.equal(await save(first, "第一分頁已提交"), true);
       assert.equal(await save(second, "第二分頁尚未提交"), false);
       assert.equal(await second.locator("#skill-extra").inputValue(), "第二分頁尚未提交");

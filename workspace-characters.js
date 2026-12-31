@@ -17,6 +17,10 @@
   ]);
   const SETTINGS = Object.freeze([...LEGACY_SETTINGS, FIELD_DETAILS_INTRO_SEEN_KEY, CLASS_FEATURE_PROMPT_DISABLED_KEY]);
   const scopedKeys = new Set(SETTINGS);
+  // 上次停在哪一頁跟著角色存，但不算修改：不換版本，別的分頁不會因此存不進去。
+  const TAB_KEY = "activeTab";
+  const contentOf = fields => JSON.stringify({ ...fields, [TAB_KEY]: undefined });
+  const sameContent = (a, b) => JSON.stringify(a.state) === JSON.stringify(b.state) && contentOf(a.settings) === contentOf(b.settings);
   let active = null;
   let settings = {};
   let saveQueue = Promise.resolve();
@@ -28,6 +32,7 @@
   // Safari 會把離開的頁面連同寫到一半的存檔一起凍結，下一頁就一直等不到資料庫。
   // 已留備份時先中止寫入，回到這頁再重寫。沒回來就由下一頁補回備份。
   let writing = null;
+  let writingTab = false;
   let interrupted = null;
   let frozen = null;
   let initialization;
@@ -217,7 +222,8 @@
         if ((settings[key] ?? null) === value) return true;
         if (value === null) delete settings[key];
         else settings[key] = value;
-        schedule?.();
+        if (key === TAB_KEY) saveTab();
+        else schedule?.();
         return true;
       }
     });
@@ -235,12 +241,13 @@
     });
   }
 
-  function pauseSaves() {
-    if (frozen || !exitRevision) return;
+  // clean：沒有未存的修改。有修改卻沒留成備份時不能暫停，讓寫入盡量完成。
+  function pauseSaves({ clean = false } = {}) {
+    if (frozen || (!exitRevision && !clean)) return;
     let resume;
     const promise = new Promise(resolve => { resume = resolve; });
     frozen = { promise, resume };
-    if (!writing) return;
+    if (!writing || (!exitRevision && !writingTab)) return;
     interrupted = writing;
     try { writing.abort(); } catch (_error) { /* 已經寫完，照常結束。 */ }
   }
@@ -250,28 +257,54 @@
     frozen = null;
   }
 
-  async function writeRecord(id, expected, update) {
+  // 只改資料庫目前那筆的頁籤，不用這一頁可能已過時的角色資料。沒存到只是少記一次，不必提示。
+  function saveTab() {
+    const target = active.id;
+    saveQueue = saveQueue.catch(() => {}).then(() => {
+      if (active?.id !== target) return;
+      const tab = settings[TAB_KEY];
+      return writeRecord(tx => editTab(target, tab, tx), true);
+    }).catch(error => console.warn("沒記住目前的頁籤：", error));
+  }
+
+  function editTab(id, tab, started) {
+    return db.transaction([STORE], "readwrite", (tx, done, abort) => {
+      started(tx);
+      const store = tx.objectStore(STORE);
+      db.receive(store.get(id), current => {
+        if (!current || current.settings?.[TAB_KEY] === tab) return;
+        const next = { ...current.settings, [TAB_KEY]: tab };
+        if (tab === undefined) delete next[TAB_KEY];
+        store.put({ ...current, settings: next });
+      }, abort);
+    });
+  }
+
+  async function writeRecord(write, tabOnly = false) {
     for (;;) {
       if (frozen) await frozen.promise;
       let current;
-      try { return await editRecord(id, expected, update, tx => { current = writing = tx; }); }
+      try { return await write(tx => { current = writing = tx; writingTab = tabOnly; }); }
       catch (error) { if (!current || interrupted !== current) throw error; }
       finally { if (writing === current) writing = null; }
       interrupted = null;
     }
   }
 
-  function editRecord(id, expected, update, started) {
+  function editRecord(id, expected, next, started) {
     return db.transaction([STORE], "readwrite", (tx, done, abort) => {
       started(tx);
       const store = tx.objectStore(STORE);
       db.receive(store.get(id), current => {
         // 另一個分頁可能已替這個分頁補回離開時的備份，內容相同，不算衝突。
-        if (!current || (current.revision !== expected && current.revision !== exitRevision)) throw db.issue("conflict", "這張角色卡已在其他分頁變更。");
-        const next = update(current);
-        if (next) store.put(next);
-        else store.delete(id);
-        done(next);
+        if (current && (current.revision === expected || current.revision === exitRevision)) {
+          store.put(next);
+          done(next);
+          return;
+        }
+        // 兩頁各自存了相同的內容（例如開頁時補上的預設值），沿用已存的那筆。
+        if (!current || !sameContent(current, next)) throw db.issue("conflict", "這張角色卡已在其他分頁變更。");
+        done(current);
       }, abort);
     });
   }
@@ -288,8 +321,8 @@
     pendingRevisions.push(revision);
     const request = saveQueue.catch(() => {}).then(async () => {
       if (active?.id !== target) throw db.issue("conflict", "已切換到另一張角色卡。");
-      if (JSON.stringify(active.state) === JSON.stringify(state) && JSON.stringify(active.settings) === JSON.stringify(fields)) return active;
-      active = await writeRecord(target, active.revision, () => createRecord(state, fields, { id: target, revision }));
+      if (sameContent(active, { state, settings: fields })) return active;
+      active = await writeRecord(started => editRecord(target, active.revision, createRecord(state, fields, { id: target, revision }), started));
       return active;
     }).finally(() => { pendingRevisions = pendingRevisions.filter(item => item !== revision); }).then(record => {
       // 資料庫已有這份或更新的內容，備份用不到了。
