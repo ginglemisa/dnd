@@ -2372,46 +2372,39 @@ async function verifyPdf(page, fieldsOnly) {
         if (!editableMeasurement.fits || Math.abs(editableMeasurement.maxWidth - (245.080856 - 112.61348 - 4)) > 0.001) throw new Error('Editable English name validation width');
       } finally { PDFLib.PDFForm.prototype.flatten = flatten; }
 
-      // 直式沿用範本字型。橫式首繪用 Identity-H，編輯用獨立的雙位元組 CMap。
-      // 空別名會讓部分閱讀器存回空白，直接綁首繪的 Identity-H 曾造成中文無法輸入。
+      // 直式沿用範本字型。橫式只在首繪用內嵌 Noto，編輯交給閱讀器選字型。
       const streamText = stream => new TextDecoder().decode(PDFLib.decodePDFRawStream(stream).decode());
-      const checkEditingFont = (form, label, expectedAlias = "NotoTCEdit") => {
+      const checkEditingFont = (form, label, expectedAlias = "NotoMono") => {
         const { PDFDict, PDFName, PDFTextField } = PDFLib;
         const fonts = form.acroForm.dict.lookupMaybe(PDFName.of("DR"), PDFDict)?.lookupMaybe(PDFName.of("Font"), PDFDict);
         const aliases = new Set(form.getFields().filter(field => field instanceof PDFTextField)
           .map(field => /\/([^\s/]+)\s+[\d.]+\s+Tf/.exec(field.acroField.getDefaultAppearance() || "")?.[1]));
         if (aliases.size !== 1 || !aliases.has(expectedAlias)) throw new Error(`Editable field font alias: ${label} ${[...aliases].join(",")}`);
-        const font = fonts?.lookupMaybe(PDFName.of(expectedAlias), PDFDict);
-        const descendant = font?.lookup(PDFName.of("DescendantFonts"))?.lookup(0, PDFDict);
-        const descriptor = descendant?.lookup(PDFName.of("FontDescriptor"), PDFDict);
-        if (expectedAlias !== "NotoTCEdit") {
+        if (expectedAlias !== "NotoMono") {
+          const font = fonts?.lookupMaybe(PDFName.of(expectedAlias), PDFDict);
+          const descriptor = font?.lookup(PDFName.of("DescendantFonts"))?.lookup(0, PDFDict)?.lookup(PDFName.of("FontDescriptor"), PDFDict);
           if (descriptor && ["FontFile", "FontFile2", "FontFile3"].some(key => descriptor.has(PDFName.of(key)))) throw new Error(`Official DA must use the template font: ${label}`);
           return;
         }
+        const da = form.acroForm.dict.lookup(PDFName.of("DA"))?.decodeText();
+        if (!/\/NotoMono\s+[\d.]+\s+Tf/.test(da) || fonts?.has(PDFName.of("NotoMono")) || fonts?.has(PDFName.of("NotoTCEdit"))) {
+          throw new Error(`Landscape DA must allow reader font substitution: ${label}`);
+        }
         const ap = form.getTextField("Name1").acroField.getWidgets()[0].getAppearances().normal;
         const drawn = ap.dict.lookup(PDFName.of("Resources")).lookup(PDFName.of("Font")).lookup(PDFName.of("NotoSansTC-Regular"));
-        const encoding = font?.lookup(PDFName.of("Encoding"));
-        if (!descriptor?.has(PDFName.of("FontFile3")) || !encoding?.dict
-          || drawn?.lookup(PDFName.of("DescendantFonts")).lookup(0) !== descendant
-          || drawn.get(PDFName.of("Encoding")) !== PDFName.of("Identity-H")) throw new Error(`Missing shared CJK font or separate editing CMap: ${label}`);
-        const encode = streamText(encoding);
-        const unicode = streamText(font.lookup(PDFName.of("ToUnicode")));
-        const display = streamText(drawn.lookup(PDFName.of("ToUnicode")));
-        for (const stream of [encode, unicode, display]) {
-          for (const [, count] of stream.matchAll(/^(\d+) begin(?:bf|cid)char/gm)) {
-            if (Number(count) > 100) throw new Error("Oversize PDF CMap block");
-          }
+        const descriptor = drawn?.lookup(PDFName.of("DescendantFonts"))?.lookup(0, PDFDict)?.lookup(PDFName.of("FontDescriptor"), PDFDict);
+        if (!descriptor?.has(PDFName.of("FontFile3")) || drawn.get(PDFName.of("Encoding")) !== PDFName.of("Identity-H")) {
+          throw new Error(`Missing embedded landscape appearance font: ${label}`);
         }
-        const byCode = new Map(Array.from(encode.matchAll(/^<([0-9A-F]+)> (\d+)$/gm), m => [m[1], Number(m[2])]));
-        if (Array.from(byCode.keys()).some(code => code.length !== 4)
-          || !/^<[0-9A-F]{4}> <D840DC21>$/m.test(unicode)) throw new Error("Expected two-byte input codes and Unicode surrogate pair output");
-        if (byCode.size < 18000 || new Set(byCode.values()).size !== byCode.size) throw new Error("Incomplete or ambiguous CJK form encoding");
+        const display = streamText(drawn.lookup(PDFName.of("ToUnicode")));
+        for (const [, count] of display.matchAll(/^(\d+) beginbfchar/gm)) {
+          if (Number(count) > 100) throw new Error("Oversize PDF CMap block");
+        }
+        const chars = new Set(Array.from(display.matchAll(/^<[\da-f]{4}> <([\dA-F]+)>$/gm), m => m[1]));
+        if (chars.size < 18000 || !chars.has("D840DC21")) throw new Error("Incomplete CJK display mapping");
         for (const char of " 專長標題修改測試二十女山日月血魚鳥龍力～+5") {
           const code = char.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0");
-          const cid = byCode.get(code);
-          if (!cid || !unicode.includes(`<${code}> <${code}>`) || !display.includes(`<${cid.toString(16).padStart(4, "0")}> <${code}>`)) {
-            throw new Error(`Missing CJK field round trip for ${char}`);
-          }
+          if (!chars.has(code)) throw new Error(`Missing CJK display mapping for ${char}`);
         }
       };
 
@@ -2470,9 +2463,10 @@ async function verifyPdf(page, fieldsOnly) {
           const lines = feat.getText().split("\n");
           const rendered = streamText(widget.getAppearances().normal);
           const baselines = Array.from(rendered.matchAll(/1 0 0 1 1 ([\d.]+) Tm/g), m => Number(m[1]));
-          if (widget.dict !== feat.acroField.dict || lines.length !== 4 || !lines[2].includes("你可改用")
-            || baselines.length <= lines.length || Math.abs(baselines[0] - baselines[1] - 12.6) > 0.01
-            || widget.getRectangle().height < (baselines.length + 3) * 13.5) throw new Error("Feat must retain paragraphs, soft wrapping and editing room");
+          if (widget.dict !== feat.acroField.dict || lines.length !== 7 || !lines.join("").includes("你可改用")
+            || !lines.at(-1).endsWith("武器或盾牌。") || lines.some(line => Array.from(line).length > 28)
+            || baselines.length !== lines.length || Math.abs(baselines[0] - baselines[1] - 12.6) > 0.01
+            || widget.getRectangle().height < (baselines.length + 3) * 13.5) throw new Error("Feat must store visible line breaks and leave editing room");
           const prose = details.map(field => field.getText()).join("").replace(/\s/g, "");
           // 大地之援依德魯伊 10 級（3d6）而非總等級 20 級（4d6）。警覺在首頁已放不下。
           const phrases = ["荒野形態", "已知形態：狼、巨蜘蛛", "3d6黯蝕傷害", "震顫感知", "自願盟友", "塑能學派"];

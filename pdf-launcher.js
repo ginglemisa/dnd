@@ -50,7 +50,7 @@ async function ensurePdfExportReady() {
       await loadScriptOnce("pdf-lib.custom.min.js");
       await loadScriptOnce("fontkit.custom.min.js");
       await loadScriptOnce("pdf-field-map.js?v=20261231-compact-pages");
-      await loadScriptOnce("pdf-export.js?v=20261231-editable-cjk");
+      await loadScriptOnce("pdf-export.js?v=20270101-editable-fallback");
     })().catch((error) => {
       pdfExportLoaderPromise = null;
       throw error;
