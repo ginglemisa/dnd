@@ -1,9 +1,11 @@
 // npm test 的回歸階段。跑完選定的腳本再彙報結果，任一失敗即回傳結束碼 1。
 // 用法：npm test，或 npm test -- validate-ui.js validate-spellbook.js 只跑指定腳本。
 // npm run test:core 只跑核心檢查，後面可加腳本名稱，例如 npm run test:core -- validate-user-classes.js。
+// npm run test:one -- validate-ui.js --only verifyTabLock 只跑一支腳本，後面的參數原樣轉給它。
 // 沒有私人 repo（例如 fork）時加 --no-private-assets，只略過需要直式角色卡檔案的檢查（見 tools/copy-private-assets.js）。
 "use strict";
 const { spawnSync } = require("child_process");
+const { readFileSync } = require("fs");
 const path = require("path");
 
 const ROOT = path.resolve(__dirname, "..");
@@ -45,20 +47,36 @@ const CORE = [
   ["validate-layout.js"]
 ];
 
+// 只跑一支腳本，並把它的參數轉過去。
+const ONE_FLAG = "--one";
+
 const privateAssets = require("./copy-private-assets");
 const args = process.argv.slice(2);
 const noPrivateAssets = args.includes(privateAssets.SKIP_FLAG);
 const core = args.includes(CORE_FLAG);
-const selected = args.filter(arg => arg !== privateAssets.SKIP_FLAG && arg !== CORE_FLAG);
+const one = args.includes(ONE_FLAG);
+const given = args.filter(arg => ![privateAssets.SKIP_FLAG, CORE_FLAG, ONE_FLAG].includes(arg));
+const selected = one ? given.slice(0, 1) : given;
+const forwarded = one ? given.slice(1) : [];
+if (one && !selected.length) {
+  console.error("請指定一支腳本，例如 npm run test:one -- validate-ui.js --only verifyTabLock");
+  process.exit(1);
+}
 const unknown = selected.filter(name => !SCRIPTS.includes(name));
 if (unknown.length) {
   console.error(`不認得的腳本：${unknown.join("、")}`);
   process.exit(1);
 }
+// 不支援 --only 的腳本會忽略它而跑完整套，先擋下來。
+if (forwarded.some(arg => /^--(?:only(?:=|$)|list$)/.test(arg))
+  && !readFileSync(path.join(ROOT, selected[0]), "utf8").includes("parseCheckArgs")) {
+  console.error(`${selected[0]} 不支援 --only 與 --list。可用的區段開關見 docs/TESTING.md。`);
+  process.exit(1);
+}
 // 指定的腳本完整執行，核心檢查裡的同一支不再另跑。
 const runs = [
   ...(core ? CORE.filter(([script]) => !selected.includes(script)) : []),
-  ...(selected.length || core ? selected : SCRIPTS).map(script => [script])
+  ...(selected.length || core ? selected : SCRIPTS).map(script => [script, ...forwarded])
 ];
 try {
   const copied = privateAssets.copyPrivateAssets();
@@ -82,7 +100,7 @@ if (noPrivateAssets) {
 }
 // npm test 先完整驗證本機 YAML。公開案例一律只讀公開產物，結束後恢復本機預覽。
 const { PRIVATE_OUTPUT_NAME, PRIVATE_STUB } = require("./class-content/site-data");
-const local = require("node:fs").readFileSync(path.join(ROOT, PRIVATE_OUTPUT_NAME), "utf8") !== PRIVATE_STUB;
+const local = readFileSync(path.join(ROOT, PRIVATE_OUTPUT_NAME), "utf8") !== PRIVATE_STUB;
 const results = [];
 try {
   if (local) require("./build").build({ quiet: true, publicOnly: true });
@@ -90,7 +108,7 @@ try {
     console.log(`\n▶ node ${[script, ...scriptArgs].join(" ")}`);
     const started = Date.now();
     const { status } = spawnSync(process.execPath, [script, ...scriptArgs], { cwd: ROOT, stdio: "inherit", env });
-    results.push({ script: scriptArgs.length ? `${script} 核心檢查` : script, ok: status === 0, seconds: Math.round((Date.now() - started) / 1000) });
+    results.push({ script: one ? [script, ...scriptArgs].join(" ") : scriptArgs.length ? `${script} 核心檢查` : script, ok: status === 0, seconds: Math.round((Date.now() - started) / 1000) });
   }
 } finally {
   if (local) require("./build").build({ quiet: true });

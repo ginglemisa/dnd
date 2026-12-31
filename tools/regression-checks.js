@@ -99,7 +99,7 @@ async function runChecks(checks, { browser, url, errors = [], script, timeout = 
   console.error(`\n${finished} 段檢查，${failed.length} 項失敗：${failed.join("、")}`);
   if (skipped) console.error(`連續失敗或瀏覽器已關閉，剩下 ${skipped} 段沒有執行。`);
   const rerun = failed.filter(name => checks.some(check => check.name === name));
-  if (rerun.length) console.error(`只重跑失敗的檢查：node ${script} --only ${rerun.join(",")}`);
+  if (rerun.length) console.error(`只重跑失敗的檢查：npm run test:one -- ${script} --only ${rerun.join(",")}`);
   return false;
 }
 

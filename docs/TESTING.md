@@ -35,17 +35,17 @@ npm test -- validate-spellbook.js validate-workspace.js
 `validate-ui.js` 與 `validate-action-metadata.js` 逐段執行，某段失敗仍會跑完其他段，最後列出失敗項目與重跑指令。單段超過 5 分鐘算失敗，多半是頁面跳出沒人按的視窗。連續失敗 5 段視為整站異常，會提前停止並註明剩下幾段沒跑。`--list` 列出檢查名稱，`--only` 只跑指定的檢查。
 
 ```sh
-node validate-ui.js --list
-node validate-ui.js --only verifySaveFormat,verifyTabLock
+npm run test:one -- validate-ui.js --list
+npm run test:one -- validate-ui.js --only verifySaveFormat,verifyTabLock
 ```
 
 新增檢查時自己開頁面、自己關閉，不依賴前一段留下的狀態，並加入該腳本的 `listChecks()`。逐段執行由[共用工具](../tools/regression-checks.js)負責。提示訊息可能壓住按鈕，用[工作區工具](../tools/regression-workspace.js)的 `clickTabletopUndo`、`closeDiceRoller` 先滑掉再按，不要等它自己消失。
 
-子腳本參數不經 runner 轉送。先 `npm run build` 再直接執行，例如裝好 WebKit 後用 `node validate-workspace.js --webkit`。
+`npm run test:one` 只跑一支腳本，並轉送後面的參數，例如裝好 WebKit 後用 `npm run test:one -- validate-workspace.js --webkit`。它和 `npm test` 一樣改用公開產物，跑完恢復本機預覽。中途強制關閉時，用 `npm run build` 恢復。
 
 ## 公開與私人規則回歸
 
-- `npm test` 先驗證本機 YAML，回歸階段使用公開產物，完成後恢復本機預覽。共用功能用虛構資料測試，乾淨的 checkout 不需私人包。單跑腳本則使用目前的產物。
+- `npm test` 先驗證本機 YAML，回歸階段使用公開產物，完成後恢復本機預覽。共用功能用虛構資料測試，乾淨的 checkout 不需私人包。`npm run test:one` 也是如此。直接用 `node` 單跑腳本則使用目前的產物，本機有私人包時可能因內容不同而誤報，本文件列出的 `node validate-*.js` 命令都可改用 `npm run test:one -- validate-*.js` 執行。
 - `npm run test:isolation` 比較本機與公開建置的共用產物，並確認公開版私人檔為空白範本。這些命令共用產物，請依序執行。
 - 私人魔法物品的缺包、補回與分享用 `node validate-ui.js --only verifyPrivateMagicItemPersistence`。商店搜尋、別名、基本款與充能用 `npm test -- validate-spell-search.js`，以公開產物搭配虛構物品測試。
 - 怪物資料與異獸之友用 `node validate-ui.js --creatures-only`，資料查閱用 `node validate-workspace.js --reference-only`，包含免創角，以及從角色卡與跑團開啟時角色不變。形態與職業模板分別跑 `node validate-tabletop-druid.js`、`node validate-custom-class-entities.js`。這四組用虛構怪物模擬 MM，包括缺包與補回，不需安裝私人包。
@@ -94,7 +94,7 @@ node validate-ui.js --only verifySaveFormat,verifyTabLock
 - 聖騎士與奉獻之誓用 `node validate-action-metadata.js --paladin-only` 核對聖療、靈氣、引導神力、祝聖武器的裝備與存檔、聖光打擊和聖潔光輪。同一項也核對命中視窗的斬技與重擊加倍、熾焰斬的後續傷害、神恩、閃耀斬的優勢詢問、英雄氣概的臨時 HP、聖威懾敵的結果，以及提早結束的確認。加 `--webkit` 複驗互動。至聖斬、護佑斬技與召來坐騎另跑 `node validate-tabletop-spellcasting.js`。
 - 遊俠與獵人用 `node validate-action-metadata.js --ranger-only` 核對不知疲倦、自然帷幕、破陣者的第二擊（含彈藥、裝填、手擲與真擊術）、卓越狩獵目標與斬殺者的命中勾選和重複提醒、卓越狩獵防禦的減傷與復原、附贈頁的獵人印記卡，以及藉機攻擊的精準追獵提醒，可加 `--webkit`。獵人印記與斬殺者的命中結算、追蹤檢定和藤縛閃的後續傷害見 `node validate-tabletop-spellcasting.js`。兼職語言、越野與盲視見 `node validate-ui.js --class-picks-only`，休息改選與力竭見 `node validate-tabletop-rest.js`。
 - 戰士用 `node validate-action-metadata.js --fighter-only` 驗證回氣、戰術思維、動作如潮和不屈。戰術大師與勇士重擊走同腳本的 `--resolution-only`。回合開始、死亡豁免與兼職重擲用 `node validate-tabletop-rest.js --champion-only`。三者都可加 `--webkit`。
-- 內建職業提示用 `node validate-action-metadata.js --class-actions-only` 核對選項、資源、狀態、分頁與法術來源。此案例也比對公開版的專長動作名稱。若本機有私人包，先執行 `npm run build:public`，測完用 `npm run build` 恢復本機預覽。
+- 內建職業提示用 `node validate-action-metadata.js --class-actions-only` 核對選項、資源、狀態、分頁與法術來源。此案例也比對公開版的專長動作名稱，本機有私人包時改用 `npm run test:one` 執行。
 - 房規提示用 `node validate-ui.js --hints-only` 核對各類作品的選項與狀態，另跑 `node validate-user-classes.js` 檢查新增、刪除、重存多筆提示，以及狀態切換前後的分頁結果。
 - 內建召喚物用 `node validate-spellbook.js` 核對資料卡試算，用 `node validate-tabletop-spellcasting.js` 核對升環、施法數值、取消與施放後的擲骰紀錄。從物品儲法施放時，另跑 `node validate-custom-class-stored-spell.js` 確認沿用儲法當時的數值。
 

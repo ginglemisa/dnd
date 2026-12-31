@@ -25,7 +25,7 @@ test("失敗後繼續跑，最後回報失敗並列出重跑指令", async t => 
   assert.deepEqual(ran, ["a", "c", "e"]);
   assert.equal(closed, 2, "每次失敗後關掉留下的頁面");
   assert.match(output, /b 壞了/);
-  assert.match(output, /node validate-example\.js --only b,d/);
+  assert.match(output, /npm run test:one -- validate-example\.js --only b,d/);
 });
 
 test("全部通過才算通過", async t => {
