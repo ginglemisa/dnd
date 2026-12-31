@@ -155,11 +155,11 @@
   <meta name="theme-color" content="#39231E">
   <link rel="stylesheet" href="css/tokens.css?v=20261230-d20-menu">
   <link rel="stylesheet" href="css/base.css?v=20261230-d20-menu">
-  <link rel="stylesheet" href="css/sheet-basic.css?v=20261212-homebrew-ux">
-  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261229-monster-rules">
+  <link rel="stylesheet" href="css/sheet-basic.css?v=20261231-proficiency">
+  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261231-proficiency">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261227-casting">
   <link rel="stylesheet" href="css/utility.css?v=20261230-d20-menu">
-  <link rel="stylesheet" href="css/menu.css?v=20261230-d20-menu">
+  <link rel="stylesheet" href="css/menu.css?v=20261231-proficiency">
   <link rel="stylesheet" href="css/dice.css?v=20261230-d20-menu">
   <link rel="stylesheet" href="css/dialogs.css?v=20261230-d20-menu">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261209-css-prefix-order">
@@ -216,7 +216,7 @@
   <script src="user-content-character-options.js?v=20261227-translations" defer></script>
   <script src="user-content-merge.js?v=20261216-summons" defer></script>
   <script src="user-content-backup.js?v=20261229-mm-play" defer></script>
-  <script src="user-content-writes.js?v=20261214-content6" defer></script>
+  <script src="user-content-writes.js?v=20261231-proficiency" defer></script>
   <script src="user-content-editor-fields.js?v=20261216-summons" defer></script>
   <script src="user-content-editor-grants.js?v=20261214-content6" defer></script>
   <script src="user-content-editor-spells.js?v=20261215-homebrew" defer></script>
@@ -1060,7 +1060,11 @@
 
   <div class="section">
     <div class="ability-heading">
-      <h3 class="mini-stat-label section-mini-title">屬性與調整值</h3>
+      <h3 class="basic-section-title">屬性與調整值</h3>
+      <div class="proficiency-bonus" role="group" aria-label="熟練加值">
+        <span class="proficiency-bonus__label" aria-hidden="true">熟練<span class="proficiency-bonus__label-rest">加值</span></span>
+        <span class="proficiency-bonus__value" id="proficiency-bonus-value"></span>
+      </div>
       <button id="set-default-abilities" type="button" class="ability-heading__button" aria-haspopup="dialog"><svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-d20"></use></svg>決定屬性</button>
     </div>
     <div class="ability-grid">
@@ -1099,7 +1103,7 @@
 
 <div class="section" id="feat-management-section">
   <div class="feat-section-heading">
-    <h3 class="mini-stat-label section-mini-title">專長</h3>
+    <h3 class="basic-section-title">專長</h3>
     <label class="weapon-automation-toggle feat-management-toggle" for="manual-feat-management">
       <span>專長自行管理</span>
       <input type="checkbox" id="manual-feat-management" role="switch" data-character-field>
@@ -1115,7 +1119,7 @@
 </div>
 
 <div class="section" id="class-features-section">
-      <h3 class="mini-stat-label section-mini-title">職業筆記區</h3>
+      <h3 class="basic-section-title">職業筆記區</h3>
 <div id="class-extra-sheet-mount"><textarea id="class-extra" rows="4" placeholder="職業選項、能力使用次數等等......" data-character-field></textarea></div>
   </div>
 
@@ -1771,7 +1775,7 @@
   <script src="feat-ui.js?v=20261229-mm-play"></script>
   <script src="spell-sources.js?v=20261227-casting"></script>
   <script src="class-features-ui.js?v=20261230-d20-menu"></script>
-  <script src="sheet-character.js?v=20261219-race"></script>
+  <script src="sheet-character.js?v=20261231-proficiency"></script>
   <script src="sheet-proficiencies.js?v=20261223-class-options"></script>
   <script src="sheet-features.js?v=20261227-translations"></script>
   <script src="sheet-abilities.js?v=20261213-rules"></script>
@@ -1794,7 +1798,7 @@
 <script src="inventory-ui.js?v=20261230-d20-menu" defer></script>
 <script src="magic-item-shop.js?v=20261229-treasure" defer></script>
 
-  <script src="sheet-checks.js?v=20261230-d20-menu"></script>
+  <script src="sheet-checks.js?v=20261231-proficiency"></script>
 <script src="pdf-launcher.js?v=20261229-pdf"></script>
 
   <script src="sheet-equipment.js?v=20261229-pdf"></script>

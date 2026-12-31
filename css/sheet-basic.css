@@ -41,14 +41,12 @@
   letter-spacing: 0.04em;
 }
 
-/* 數值頁各區的小標題（屬性與調整值、專長、職業筆記區）：h3 套用和上面欄位標籤相同的樣式，不用一般區塊的大標題。 */
-#tab-basic .section-mini-title {
+/* 數值頁各區的標題（屬性與調整值、專長、職業筆記區）：和技能頁的區塊標題（.skill-section-heading h3）相同。 */
+#tab-basic .basic-section-title {
   margin: 0 0 0.6rem;
-  font-size: var(--fs-xs);
-  font-weight: 700;
-  line-height: 1.5;
-  color: var(--text-muted);
-  letter-spacing: 0.04em;
+  color: var(--text);
+  font-size: var(--fs-lg);
+  font-weight: 850;
 }
 
 .hp-title {

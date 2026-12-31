@@ -16,8 +16,10 @@ function getRaceCheckboxResources() {
   return Object.values(getAllRaceRules()).flatMap(rules => rules.traits.flatMap(trait => trait.resource?.kind === "checkboxes" ? [trait.resource] : []));
 }
 
+// 熟練加值改變時同步：數值頁標題列的數字（只供顯示，不存檔），以及次數等於熟練加值的種族資源。
 function syncProficiencyUseChecks() {
   const count = getProficiencyBonus();
+  document.getElementById("proficiency-bonus-value").textContent = formatSignedValue(count);
   getRaceCheckboxResources().forEach(({ container: containerId }) => {
     document.querySelectorAll(`#${containerId} input[type='checkbox']`).forEach((checkbox, index) => {
       const isAvailable = index < count;

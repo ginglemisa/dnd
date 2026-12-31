@@ -201,6 +201,7 @@ const createUserContentWrites = ({
     if (classChanged) {
       globalScope.updateHitDieLabel?.();
       globalScope.syncHitDiceCountToLevel?.({ preserveCurrent: true });
+      globalScope.syncProficiencyUseChecks?.();
       globalScope.syncClassSaveProficiencies?.();
       globalScope.syncClassToolRows?.();
       globalScope.refreshWeaponSelections?.();

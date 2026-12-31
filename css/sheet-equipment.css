@@ -998,7 +998,7 @@
   font-size: inherit;
 }
 
-/* 專長標題列：標題在左，「專長自行管理」開關靠右（開關外型沿用 .weapon-automation-toggle，文字同小標題）。 */
+/* 專長標題列：標題在左，「專長自行管理」開關靠右（開關外型沿用 .weapon-automation-toggle，文字同欄位標籤）。 */
 .feat-section-heading {
   display: flex;
   align-items: center;
@@ -1007,7 +1007,7 @@
   margin-bottom: 0.6rem;
 }
 
-#tab-basic .feat-section-heading .section-mini-title,
+#tab-basic .feat-section-heading .basic-section-title,
 #tab-basic .feat-section-heading .feat-management-toggle {
   margin: 0;
 }

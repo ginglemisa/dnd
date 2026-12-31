@@ -5329,6 +5329,61 @@ async function verifyFeatDisclosureMemory(browser, url) {
   } finally { await context.close(); }
 }
 
+// 數值頁標題列的熟練加值：各種改動後立即正確、只供顯示不進存檔，窄螢幕三塊都留在同一列內。
+async function verifyProficiencyBonusDisplay(browser, url) {
+  const page = await browser.newPage();
+  try {
+    await disableClassPrompts(page);
+    await gotoWorkspaceSheet(page, url);
+    const shown = () => page.locator("#proficiency-bonus-value").textContent();
+    const load = state => page.evaluate(data => applyStateObject(data), state);
+    await load({ class: "fighter", level: "4" });
+    assert.equal(await shown(), "+2", "loading a character shows its bonus");
+    await page.selectOption("#level", "5");
+    assert.equal(await shown(), "+3", "changing level updates the bonus");
+    await page.selectOption("#level", "4");
+    await page.evaluate(() => {
+      const toggle = document.getElementById("multiclass-toggle");
+      toggle.checked = true;
+      toggle.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await page.locator("#multiclass-add-btn").click();
+    await page.locator("#multiclass-class-0").selectOption("wizard");
+    assert.equal(await shown(), "+3", "adding a second class counts the total level");
+    await load({ class: "user-cl-abcdefgh", level: "9", __multiclass: { enabled: true, classes: [{ classId: "wizard", level: 3 }] } });
+    assert.equal(await shown(), "+2", "a missing starting class does not count");
+    await page.selectOption("#class", "fighter");
+    assert.equal(await shown(), "+4", "replacing the missing class counts its level again");
+    await load({ class: "fighter", level: "4", __inventory: { version: 1, items: [
+      { uid: "stone", quantity: 1, worn: true, attuned: true, magic: { id: "ioun-stone", kind: "mastery" } }] } });
+    assert.equal(await shown(), "+3", "loading includes the Ioun Stone of Mastery");
+    await page.evaluate(() => Inventory.setWorn("stone", false));
+    assert.equal(await shown(), "+2", "removing the stone updates the bonus");
+    await page.evaluate(() => Inventory.setWorn("stone", true));
+    assert.equal(await shown(), "+3", "wearing the stone updates the bonus");
+    assert.equal(await page.evaluate(() => {
+      const collect = () => JSON.stringify([collectStateObject(), collectJsonExportText().text, collectShareState()]);
+      const before = collect();
+      document.getElementById("proficiency-bonus-value").textContent = "+9";
+      return collect() === before;
+    }), true, "the displayed bonus stays out of saves, JSON and shares");
+    await page.evaluate(() => syncProficiencyUseChecks());
+    for (const width of [320, 340, 360, 375, 390, 414, 720]) {
+      await page.setViewportSize({ width, height: 844 });
+      assert.deepEqual(await page.evaluate(() => {
+        const row = document.querySelector("#tab-basic .ability-heading");
+        const box = row.getBoundingClientRect();
+        const items = [...row.children].map(item => item.getBoundingClientRect());
+        return { height: box.height, inside: items.every(item => item.left >= box.left - 0.5 && item.right <= box.right + 0.5),
+          apart: items.slice(1).every((item, index) => item.left >= items[index].right) };
+      }), { height: 44, inside: true, apart: true }, `${width}px: the ability heading stays on one row`);
+    }
+    await page.setViewportSize({ width: 320, height: 844 });
+    assert.equal(await page.getByRole("group", { name: "熟練加值", exact: true }).innerText().then(text => text.replace(/\s/gu, "")), "熟練+3",
+      "the short label keeps its full accessible name");
+  } finally { await page.close(); }
+}
+
 async function verifyAutomaticFeatRows(browser, url) {
   const page = await browser.newPage();
   await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
@@ -5364,17 +5419,18 @@ async function verifyAutomaticFeatRows(browser, url) {
     if (await page.locator("#legal-close-btn").isVisible()) await page.click("#legal-close-btn");
     const rows = page.locator("#feats-area .form-row:not([data-feat-source])");
     assert.equal(await page.isChecked("#manual-feat-management"), false, "fresh character uses automation");
-    // 專長標題列：小標題與「專長自行管理」開關同一列、字級字重相同，開關靠右；標題樣式同角色名稱等欄位標籤。
+    // 專長標題列：標題與「專長自行管理」開關同一列，開關靠右。數值頁三個標題同技能頁的區塊標題，開關字級同角色名稱等欄位標籤。
     assert.deepEqual(await page.evaluate(() => {
       const look = el => { const style = getComputedStyle(el); return [style.fontSize, style.fontWeight, style.color, style.letterSpacing]; };
       const heading = document.querySelector("#feat-management-section .feat-section-heading");
       const title = heading.querySelector("h3"), toggle = heading.querySelector(".feat-management-toggle"), input = document.getElementById("manual-feat-management");
       const titleBox = title.getBoundingClientRect(), inputBox = input.getBoundingClientRect(), headingBox = heading.getBoundingClientRect();
       const fieldLabel = look(document.getElementById("character-name-label"));
+      const sectionTitle = look(document.querySelector("#save-section .skill-section-heading h3"));
       return {
         titles: ["屬性與調整值", "專長", "職業筆記區"].map(text => {
-          const el = [...document.querySelectorAll("#tab-basic h3.section-mini-title")].find(item => item.textContent === text);
-          return Boolean(el) && look(el).join() === fieldLabel.join();
+          const el = [...document.querySelectorAll("#tab-basic h3.basic-section-title")].find(item => item.textContent === text);
+          return Boolean(el) && look(el).join() === sectionTitle.join();
         }),
         toggleText: toggle.textContent.trim(),
         toggleFont: look(toggle).slice(0, 2).join() === fieldLabel.slice(0, 2).join(),
@@ -12076,7 +12132,7 @@ function listChecks(section) {
     verifyCustomSpellUi, verifyFillValuesInSpellsAndActions, verifyTabletopSpellPanelLayout, onSheetPage(verifyActionCoverage),
     onSheetPage(verifyUiAndPersistence), onSheetPage(verifyClassTabletopUpdates), verifySharedActionResolution, verifyWeaponAttacks,
     verifyConditionEffects, verifyDeathSaveMagicItems, verifyUnconsciousDropsHands, onSheetPage(verifyManualWeaponVisibility),
-    verifyEquipmentLoadout, verifyAutomaticFeatRows, verifyFeatDisclosureMemory, verifyFeatEligibilityWarnings,
+    verifyEquipmentLoadout, verifyProficiencyBonusDisplay, verifyAutomaticFeatRows, verifyFeatDisclosureMemory, verifyFeatEligibilityWarnings,
     verifyLegacyShareFeatCompatibility, verifyLegacyEmptyFeatRows, verifyFeatSetSeparation, verifyManualFeatCategories,
     verifyUserFeatActions, verifyUserFeatEligibility, verifyUserFeatDice, verifyUserFeatResourceUse,
     verifyUserSubclassResourceButtons, verifyUserSubclassActionConfirmation, verifyUserSubclassOptionsTabletop,

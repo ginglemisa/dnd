@@ -416,6 +416,8 @@ function bindCoreCharacterEvents() {
     syncSubclassOptions();
     updateHitDieLabel();
     syncHitDiceCountToLevel({ preserveCurrent: true });
+    // 起始職業缺少作品時不計入總等級，換掉或補回後熟練加值會變。
+    syncProficiencyUseChecks();
     if (!characterStateLoadDepth) refreshClassAndLevel(true);
     finishClassOptionTransition();
   });
