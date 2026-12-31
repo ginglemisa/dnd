@@ -1,7 +1,6 @@
 "use strict";
 
 // 查閱書獨立延遲載入，只有文字與明確關聯，不進角色的規則計算。
-const fs = require("node:fs");
 const path = require("node:path");
 const { ROOT } = require("./content/site-sources");
 const { CONTENT_DIR, readYamlFile, listYaml, createSchemaValidators, schemaErrors } = require("./content/yaml");
@@ -9,6 +8,7 @@ const { writeIfChanged, contentVersion } = require("./content/output");
 const { ContentError } = require("./content/errors");
 const { escapeHtml } = require("./spell-content/srd-text");
 const { loadCoreRules } = require("./core-rules");
+const { readerFingerprint, checkReplacedSources } = require("./reference-baseline");
 
 function inline(text) {
   return escapeHtml(text).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
@@ -99,7 +99,7 @@ function loadReferenceBook({ fingerprints } = {}) {
       const key = `${chapter.id}:${id}`;
       if (ids.has(key)) throw new ContentError(`${file}：查閱條目 ${key} 重複`);
       ids.add(key);
-      fingerprints?.set(key, contentVersion(JSON.stringify([name, nameEn, site, srd, en])));
+      fingerprints?.set(key, readerFingerprint({ name, nameEn, site, srd, en }));
       const clean = value => value.replace(/[\s|#_*>]+/g, " ").trim();
       const headings = text => Array.from(text.matchAll(/^(#{3,6}) (.+)$/gm), match => [match[1], clean(match[2])]);
       const zh = headings(site);
@@ -137,27 +137,12 @@ function writeReferenceBook() {
   return { changed, file: `${name}?v=${contentVersion(source)}` };
 }
 
-// 私人條目整條取代公開內容，公開版之後的修正不會帶過去。建置只提醒核對，不中止。
-function checkReplacedSources(replaced, fingerprints, { file, update = false, warn = () => {} }) {
-  const current = Object.fromEntries([...replaced.keys()].sort().map(key => [key, fingerprints.get(key)]));
-  if (update) return writeIfChanged(file, JSON.stringify(current, null, 2) + "\n", []);
-  let known = null;
-  try { known = JSON.parse(fs.readFileSync(file, "utf8")); } catch { /* 缺檔或讀不懂時，全部視為尚未記錄。 */ }
-  const list = keys => keys.map(key => `\n- ${replaced.get(key).name}（${key}）　${replaced.get(key).file}`).join("");
-  const keys = Object.keys(current);
-  const added = keys.filter(key => !known?.[key]);
-  const changed = keys.filter(key => known?.[key] && known[key] !== current[key]);
-  if (changed.length) warn(`提醒：${changed.length} 條公開查閱內容有變動，請核對取代它們的私人條目：${list(changed)}`);
-  if (added.length) warn(`提醒：${added.length} 條私人替換尚未記錄公開版指紋：${list(added)}`);
-  if (changed.length || added.length) warn("核對後執行 npm run build -- --update-reader-baseline，更新全部指紋。");
-}
-
 // 私人章節只能進私人產物。保留被替換項目的鍵，讓書籤和跨章連結沿用原本的目的地。
 function renderPrivateReferenceBook(dir = path.join(CONTENT_DIR, "private", "reader"), baseline) {
   const files = listYaml(dir);
   if (!files.length) return "";
   const validate = createSchemaValidators(["private-reader"])["private-reader"];
-  const fingerprints = new Map();
+  const fingerprints = baseline ? new Map() : undefined;
   const originals = new Map(loadReferenceBook({ fingerprints }).map(row => [row.key, row]));
   const replaced = new Map();
   const groups = new Set();

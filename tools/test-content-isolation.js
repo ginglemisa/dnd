@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const { createHash } = require("node:crypto");
 const { build } = require("./build");
 const { renderPrivateReferenceBook, loadReferenceBook } = require("./reference-book");
+const { readerFingerprint, checkReplacedSources } = require("./reference-baseline");
 const { useSpellContent } = require("./content/site-sources");
 const { loadSpells } = require("./spell-content/load");
 const { renderSpellSources, renderPrivateSpells } = require("./spell-content/site-data");
@@ -526,6 +527,41 @@ function checkRacePack() {
   }
 }
 
+function checkReaderChanges(file) {
+  const key = "toolbox:traps";
+  const replaced = new Map([[key, { name: "木橋", file: "bridge.yaml" }]]);
+  const before = {
+    name: "過橋", nameEn: "Crossing", srd: "需擲 1d6。", en: "Roll 1d6.",
+    site: "1. **檢定。** DC 15。\n- **力量**　+2。\n> **_失敗。_** 不能移動。"
+  };
+  const site = "1. **檢定：**DC 15。\n- **力量：**+2。\n> **_失敗：_**不能移動。";
+  const baseline = JSON.stringify({ [key]: readerFingerprint(before) });
+  fs.writeFileSync(file, baseline);
+  const compare = changes => {
+    const warnings = [], messages = [];
+    checkReplacedSources(replaced, new Map([[key, readerFingerprint({ ...before, ...changes })]]), {
+      file, warn: text => warnings.push(text), info: text => messages.push(text)
+    });
+    assert.equal(fs.readFileSync(file, "utf8"), baseline);
+    return { warn: warnings.join("\n"), info: messages.join("\n") };
+  };
+  assert.deepEqual(compare({}), { warn: "", info: "" });
+  for (const edit of [{ site }, { site: site.replace("：**DC", "：** DC") }, { srd: "需擲 **1d6**。" }, { en: "Roll  1d6." }]) {
+    const result = compare(edit);
+    assert.equal(result.warn, "");
+    assert.match(result.info, /僅排版變動.*toolbox:traps/);
+  }
+  // 同時改排版和規則時不能降為一般資訊，也不可抹掉正負號、數字間隔或步驟序號。
+  for (const [from, to] of [["不能", "可以"], ["+2", "-2"], ["15", "1 5"], ["1. ", ""], ["DC 15。", "DC 16。"]]) {
+    const result = compare({ site: site.replace(from, to) });
+    assert.equal(result.info, "");
+    assert.match(result.warn, /提醒：1 條公開查閱內容有變動[\s\S]+網站版/);
+  }
+  assert.match(compare({ nameEn: "Bridge" }).warn, /（名稱）/);
+  assert.match(compare({ site, srd: "需擲 2d6。" }).warn, /重要提醒[\s\S]+（SRD）/);
+  assert.match(compare({ en: "Roll 1d8.", site: "擲 1d8。" }).warn, /重要提醒[\s\S]+（網站版、原文）/);
+}
+
 function checkPrivateReader() {
   const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "reader-pack-"));
   const file = path.join(dir, "reader.yaml");
@@ -574,14 +610,21 @@ function checkPrivateReader() {
     assert.match(check(), /1 條私人替換尚未記錄[\s\S]+木橋（toolbox:traps）/);
     assert.equal(fs.existsSync(baselineFile), false);
     assert.equal(check(true), "");
-    assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(baselineFile, "utf8"))), ["toolbox:traps"]);
+    const saved = JSON.parse(fs.readFileSync(baselineFile, "utf8"));
+    assert.deepEqual(Object.keys(saved), ["toolbox:traps"]);
     assert.equal(check(), "");
+    // 原有整條指紋仍可比對，普通建置不會擅自升級。
+    const legacy = JSON.stringify({ "toolbox:traps": saved["toolbox:traps"].raw });
+    fs.writeFileSync(baselineFile, legacy);
+    assert.equal(check(), "");
+    assert.equal(fs.readFileSync(baselineFile, "utf8"), legacy);
     const outdated = JSON.stringify({ "toolbox:traps": "000000000000" });
     fs.writeFileSync(baselineFile, outdated);
     assert.match(check(), /1 條公開查閱內容有變動[\s\S]+木橋（toolbox:traps）/);
     assert.equal(fs.readFileSync(baselineFile, "utf8"), outdated);
     fs.writeFileSync(baselineFile, "{");
     assert.match(check(), /尚未記錄/);
+    checkReaderChanges(baselineFile);
     const player = entries => fs.writeFileSync(file, JSON.stringify({ id: "guide", directory: "player",
       chapter: "play", title: "教學", source: "測試版", entries }));
     player([replacement]);

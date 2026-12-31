@@ -293,7 +293,7 @@ function build({ quiet = false, updateIdBaseline = false, updateReaderBaseline =
   }).join("") : "";
   if (privateClasses) checkStateGrants(privateClasses, feats, spells);
   const readerBaseline = { file: path.join(__dirname, "..", "content", "private", "reader-baseline.json"),
-    update: updateReaderBaseline, warn: quiet ? undefined : console.warn };
+    update: updateReaderBaseline, warn: quiet ? undefined : console.warn, info: log };
   const changed = [
     ...writeReferenceData(publicClasses, { stampIndex: stampVersion }),
     ...writeCoreRules(quickBuild, { stampIndex: stampVersion }),
