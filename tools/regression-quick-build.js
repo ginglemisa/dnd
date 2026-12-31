@@ -13,14 +13,14 @@ async function seedQuickBuild(page, choices, step = "level-one-review") {
   }, { choices, step });
 }
 
-async function importQuickBuild(page, choices) {
+async function importQuickBuild(page, choices, { replace = true } = {}) {
   await seedQuickBuild(page, choices);
   const content = await page.evaluate(() => {
     quickBuild.open();
     return quickBuild.getDraft().selections.levelOne?.content;
   });
   await page.locator("[data-import-mobile-card]").click();
-  await page.getByRole("button", { name: "刪除並匯入", exact: true }).click();
+  if (replace) await page.getByRole("button", { name: "刪除並匯入", exact: true }).click();
   const dialog = page.locator('.app-dialog[data-variant="quick-build-complete"]');
   await dialog.waitFor();
   // 有任何匯入警告時都不能進入導覽。警告案例在 validate-onboarding 另驗證此契約。

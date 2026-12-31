@@ -1617,7 +1617,11 @@
     modal.setAttribute("aria-hidden", "true");
     modal.innerHTML = `
       <section class="quick-build-shell" role="dialog" aria-modal="true" aria-labelledby="quick-build-title">
-        <header class="quick-build-header"><div><div class="quick-build-title-row"><h2 id="quick-build-title">快速創角</h2><button type="button" class="quick-build-reset" aria-label="重置快速創角">重置</button></div><p class="quick-build-progress" aria-live="polite"></p></div><button type="button" class="quick-build-close" aria-label="關閉快速創角">✕</button></header>
+        <header class="quick-build-header">
+          <div><h2 id="quick-build-title">快速創角</h2><p class="quick-build-progress" aria-live="polite"></p></div>
+          <button type="button" class="quick-build-reset" aria-label="重置快速創角">重置</button>
+          <button type="button" class="quick-build-close" aria-label="關閉快速創角">✕</button>
+        </header>
         <main class="quick-build-body"></main>
         <footer class="quick-build-footer"><button type="button" class="quick-build-previous">上一步</button><button type="button" class="quick-build-modify" hidden>↑修改↑</button><button type="button" class="quick-build-next">下一步</button></footer>
         <footer class="quick-build-footer quick-build-review-footer" hidden><button type="button" data-review-return>返回修改</button><button type="button" class="primary" data-import-mobile-card>匯入角色卡</button></footer>
@@ -1692,9 +1696,8 @@
   }
 
   function renderBackgroundCards(body) {
-    const wizardIntro = draft.choices.background ? "" : `<p class="quick-build-lead">${activeSteps(draft).length - 1} 步建立你的新角色。</p>`;
     const featDetail = draft.choices.background ? `<div class="quick-build-card-detail"><button type="button" class="quick-build-spell-view" data-background-feat-view>查看起源專長</button></div>` : "";
-    body.innerHTML = `${wizardIntro}<h3>選擇背景</h3><p class="quick-build-lead">背景是角色在成為冒險者之前的身分，例如侍僧、士兵或賢者。</p>${conceptHelp("卡片上的項目是什麼？")}<div class="quick-build-background-grid">${BACKGROUND_ORDER.map(key => {
+    body.innerHTML = `<h3>選擇背景</h3><p class="quick-build-lead">背景是角色在成為冒險者之前的身分，例如侍僧、士兵或賢者。</p>${conceptHelp("卡片上的項目是什麼？")}<div class="quick-build-background-grid">${BACKGROUND_ORDER.map(key => {
       const { rules, text } = presetBackground(key);
       const tool = text.toolGroup || rules.tool.fixed;
       const sourceLabel = window.getContentSourceLabel(window.getBackgroundSource(key));
@@ -2866,7 +2869,8 @@
     }).join("、") || "無";
     const duplicateWarning = duplicateReviewWarning();
     const summaryField = (label, value, grouped = false) => value === "無" ? "" : `<dt>${summaryLabel(label)}</dt><dd${grouped ? ' class="quick-build-source-groups"' : ""}>${escapeHtml(value)}</dd>`;
-    body.innerHTML = `<h3>1 級角色總覽</h3><p class="quick-build-lead">確認角色內容。匯入後，這名角色會取代目前角色卡上的資料。</p>${duplicateWarning}
+    const replaceNote = hasMobileCardData() ? "匯入後，這名角色會取代目前角色卡上的資料。" : "";
+    body.innerHTML = `<h3>1 級角色總覽</h3><p class="quick-build-lead">確認角色內容。${replaceNote}</p>${duplicateWarning}
       <section class="quick-build-choice-panel quick-build-review-panel"><h4>背景、種族與職業</h4><dl class="quick-build-summary-list">
         ${summaryField("背景", draft.selections.background?.label || "無")}
         ${summaryField("背景屬性加值", backgroundBonuses)}
@@ -2939,6 +2943,42 @@
     const featArea = document.getElementById("feats-area");
     [...(featArea?.children || [])].slice(2).forEach(row => row.remove());
     if (typeof refreshFeatRows === "function") refreshFeatRows();
+  }
+
+  // 橫幅只檢查基本選項和屬性。匯入會重置整張卡，姓名、筆記、物品或單獨一筆選擇也要保護。
+  function hasMobileCardData() {
+    const state = collectStateObject();
+    const defaults = CharacterFields.defaults(document);
+    // 新卡還原時帶入的預設值不一定是 HTML 的首個選項。
+    for (const choice of getRaceCantripChoices()) {
+      if (state[choice.field] === choice.default) defaults[choice.field] = choice.default;
+    }
+    if (state.shillelaghWeaponHand === "auto") defaults.shillelaghWeaponHand = "auto";
+    const filled = Object.entries(state).some(([key, value]) => {
+      if (Object.hasOwn(defaults, key)) return value !== defaults[key];
+      if (key === CHARACTER_STATE_VERSION_KEY || key === DERIVED_CHECKS_STATE_KEY
+        || key === "feats-area-count" || key === "tool-proficiency-list-count") return false;
+      if (key === "__inventory") return value.items.length || value.receivedToolKits?.length;
+      if (key === "__spellManagement") return value.manual || value.entries.length || value.legacyCustomSpellIds?.length;
+      if (key === "__wizardSpellbook") return value.spellIds.length || value.wizardSpellIds?.length || value.manualSpellIds?.length || value.freeSpells;
+      if (key === "__pactTomeSpellSelection") return value.cantrips.length || value.rituals.length;
+      if (key === "__bardMagicalDiscoverySelection") return value.some(row => row.classValue || row.ring || row.spellId);
+      if (key === "druid") return value.knownForms.length || value.formKey || value.companion || value.beastUsed.length || value.acOverride !== null;
+      return value && (typeof value !== "object" || Object.keys(value).length > 0);
+    });
+    if (filled) return true;
+
+    // 重置也會清掉先前職業的記憶。空卡可能已有自動建立的空記憶和創角草稿。
+    return [window.ClassOptionMemory.storageKey, window.SpellManagement.storageKeys[0]].some(key => {
+      try {
+        const raw = window.dndStorage.getItem(key, { strict: true });
+        if (raw === null) return false;
+        const memory = parseCharacterStateJson(raw);
+        return Object.keys(memory.classes).length || memory.manual?.entries?.length;
+      } catch {
+        return true;
+      }
+    });
   }
 
   function resetMobileCardForImport(warnings) {
@@ -3256,7 +3296,7 @@
 
   async function importDraftToMobileCard(event) {
     if (window.SHARE_MODE === true || importing) return;
-    const confirmed = await window.AppDialog.requestDecision({
+    const confirmed = !hasMobileCardData() || await window.AppDialog.requestDecision({
       title: "匯入至角色卡",
       message: "這會清除目前角色卡的所有角色資料，且無法復原。可先從「匯出 JSON」下載角色備份。",
       cancelLabel: "保留目前資料",

@@ -132,6 +132,8 @@ async function verifyCharacterHome(browser, url) {
     await page.waitForFunction(() => Boolean(window.WorkspaceCharacters?.getActive() && window.onboardingTour));
     assert.equal(new URL(page.url()).searchParams.get("character"), roleId, "switching returns to the role list with the original role");
     assert.equal(await home.count(), 0);
+    // 從選角頁啟動過的空卡，關閉精靈、重載和切換角色後仍然不應要求刪除資料。
+    await importQuickBuild(page, { class: "fighter", background: "soldier", race: "dwarf" }, { replace: false });
   } finally { await page.close(); }
   console.log("Character home: empty view, separate license, quick build, refresh, switch and opening the saved character passed.");
 }
@@ -2802,6 +2804,11 @@ async function verifyQuickBuildEntry(browser, url) {
       if (process.env.DND_ONBOARDING_SCREENSHOT_DIR) await page.screenshot({ path: path.join(process.env.DND_ONBOARDING_SCREENSHOT_DIR, `quick-build-entry-${width}.png`) });
       await entry.click();
       await page.locator("#quick-build-wizard.open").waitFor();
+      const header = page.locator("#quick-build-wizard .quick-build-header");
+      const reset = await header.locator(".quick-build-reset").boundingBox();
+      const close = await header.locator(".quick-build-close").boundingBox();
+      assert.ok(reset.x + reset.width <= close.x && reset.y === close.y && reset.height === close.height && reset.height >= 40);
+      assert.doesNotMatch(await page.locator("#quick-build-wizard .quick-build-body").innerText(), /步建立你的新角色/);
       await page.locator(".quick-build-close").click();
       assert.equal(await entry.evaluate(node => document.activeElement === node), true, "closing the wizard returns to the entry");
       for (const [id, value] of [["class", "fighter"], ["level", "2"], ["race", "elf"], ["background", "sage"]]) {
@@ -2956,13 +2963,36 @@ async function verifyQuickBuildSafety(browser, url) {
   const page = await browser.newPage({ reducedMotion: "reduce" });
   try {
     const choices = await makeOnboardingPurchase(page, url);
-    await page.evaluate(async () => {
-      applyStateObject({ ...collectStateObject(), characterName: "保留的角色", class: "wizard", level: "3" });
+    // 草稿本身不算角色資料。空卡由橫幅進入時直接匯入，單獨填一項仍要能取消。
+    const blank = await page.evaluate(() => collectStateObject());
+    for (const field of ["characterName", "alignment", "gear-notes", "inventory", "blank"]) {
+      await page.evaluate(({ field, blank }) => {
+        if (field !== "blank" && field !== "inventory") blank[field] = field === "alignment" ? "LG" : "保留我";
+        applyStateObject(blank);
+        if (field === "inventory") Inventory.add({ itemId: "長劍", quantity: 1 });
+      }, { field, blank });
+      await seedQuickBuild(page, choices);
+      const before = await page.evaluate(() => collectStateObject());
+      await page.locator("#help-quick-build-btn").click();
+      const review = page.locator("#quick-build-wizard .quick-build-lead").first();
+      assert.equal((await review.innerText()).includes("取代目前角色卡"), field !== "blank", field);
+      await page.locator("[data-import-mobile-card]").click();
+      if (field === "blank") {
+        await page.locator('[data-variant="quick-build-complete"] .app-dialog__close').click();
+        assert.equal(await page.evaluate(() => collectStateObject().class), choices.class);
+      } else {
+        await page.getByRole("button", { name: "保留目前資料", exact: true }).click();
+        assert.deepEqual(await page.evaluate(() => collectStateObject()), before, field);
+        await page.locator(".quick-build-close").click();
+      }
+    }
+    await page.evaluate(async blank => {
+      applyStateObject({ ...blank, characterName: "保留的角色", class: "wizard", level: "3" });
       Inventory.add({ itemId: "長劍", quantity: 1 });
       ClassOptionMemory.remember("druid", { level: 3, values: { "druid-land": "arid" } });
       dndStorage.setItem("dnd.spellManagementMemories.v1", JSON.stringify({ version: 1, classes: { wizard: { level: 3, entries: [] } } }));
       if (!await saveAllFields()) throw new Error("未建立原始角色");
-    });
+    }, blank);
     for (const scenario of ["abort", "exception", "commit"]) {
       await seedQuickBuild(page, choices);
       const before = await page.evaluate(async scenario => {
@@ -3062,7 +3092,7 @@ async function verifyImports(browser, url, viewport = { width: 1280, height: 800
           background, race: "dwarf", class: classKey, backgroundWealth: "default",
           classEquipmentMethod: id, classEquipmentOptions: { mainHand, offHand, instrument: "風笛" },
           classOptions: { tools: ["風笛", "鼓", "揚琴"] }
-        });
+        }, { replace: count > 0 });
         count++;
         const probe = await page.evaluate(() => ({
           slots: [document.getElementById("mainHand").value, document.getElementById("offHand").disabled ? "" : document.getElementById("offHand").value, document.getElementById("armor").value],
@@ -3083,6 +3113,7 @@ async function verifyImports(browser, url, viewport = { width: 1280, height: 800
   const choices = await makeOnboardingPurchase(page, url);
   for (const scenario of ["cancel", "complete", "warning", "failure", "pdf", "share", "close", "stored-manual-close", "stored-manual-escape"]) {
     await openCharacter(page, url);
+    if (scenario === "cancel") await page.locator("#alignment").selectOption("LG");
     if (scenario.startsWith("stored-manual-")) {
       await page.evaluate(async () => {
         document.getElementById("weapon-attack-automation").checked = false;
