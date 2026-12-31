@@ -2329,6 +2329,28 @@ async function verifyPdf(page, fieldsOnly) {
       // Compact removes the form, so inspect the generated appearances just
       // before flattening, then verify the saved document has no AcroForm.
       const flatten = PDFLib.PDFForm.prototype.flatten;
+      // 美觀版續頁直接繪字。記錄每頁畫的內容，再用存檔中的頁面引用對回去。
+      const exportLandscapeCompact = async (state, options = {}) => {
+        const drawn = new Map();
+        const drawText = PDFLib.PDFPage.prototype.drawText;
+        PDFLib.PDFPage.prototype.drawText = function (value, settings) {
+          const key = this.ref.toString();
+          drawn.set(key, (drawn.get(key) || "") + value);
+          return drawText.call(this, value, settings);
+        };
+        try {
+          await exportCharacterPdfFromState(state, { ...options, outputMode: "compact", sheetTemplate: "third-party" });
+        } finally { PDFLib.PDFPage.prototype.drawText = drawText; }
+        const doc = await PDFLib.PDFDocument.load(await blob.arrayBuffer());
+        if (doc.catalog.has(PDFLib.PDFName.of("AcroForm"))) throw new Error("Compact PDF retains its AcroForm");
+        return doc.getPages().map((page, index) => {
+          if (page.node.Annots()?.size()) throw new Error(`Compact PDF page ${index + 1} retains annotations`);
+          const text = (drawn.get(page.ref.toString()) || "").replace(/\s/g, "");
+          if (index >= 2 && (!text || !page.node.Contents())) throw new Error(`Empty compact continuation page ${index + 1}`);
+          return text;
+        });
+      };
+      if ((await exportLandscapeCompact({})).length !== 2) throw new Error("Empty compact sheet must stay at two pages");
       let checkedCompact = false;
       PDFLib.PDFForm.prototype.flatten = function (options) {
         checkNames(this, 'compact');
@@ -2341,9 +2363,9 @@ async function verifyPdf(page, fieldsOnly) {
         return flatten.call(this, options);
       };
       try {
-        await exportCharacterPdfFromState({ class: 'fighter', level: '1', ...landscapeState }, { outputMode: 'compact', characterName: '艾尼克斯', englishName: 'Enix Zakarum' });
-        const compact = await PDFLib.PDFDocument.load(await blob.arrayBuffer());
-        if (!checkedCompact || compact.getPageCount() !== 2 || compact.catalog.has(PDFLib.PDFName.of('AcroForm'))) throw new Error('Compact flattening');
+        const compact = await exportLandscapeCompact({ class: 'fighter', level: '1', ...landscapeState }, { characterName: '艾尼克斯', englishName: 'Enix Zakarum' });
+        if (!checkedCompact || compact.length !== 4 || !compact[0].includes("特性3") || !compact[1].includes("法術續表見第4頁")
+          || !compact[2].includes("特性與能力") || !compact[3].includes("法術續表")) throw new Error("Compact page references or flattening");
         const measurement = await validateCompactEnglishName('Enix Zakarum');
         if (Math.abs(measurement.maxWidth - (140.47 - 3)) > 0.001) throw new Error('English name validation width');
         const editableMeasurement = await validatePdfEnglishName('Enix Zakarum', 'editable');
@@ -2416,7 +2438,8 @@ async function verifyPdf(page, fieldsOnly) {
           if (details.some(field => field.isReadOnly() || !field.acroField.getWidgets()[0].getAppearances()?.normal)) throw new Error("Missing editable detail appearance");
           const prose = details.map(field => field.getText()).join("").replace(/\s/g, "");
           // 大地之援依德魯伊 10 級（3d6）而非總等級 20 級（4d6）。警覺在首頁已放不下。
-          for (const phrase of ["荒野形態", "已知形態：狼、巨蜘蛛", "3d6黯蝕傷害", "震顫感知", "自願盟友", "塑能學派"]) {
+          const phrases = ["荒野形態", "已知形態：狼、巨蜘蛛", "3d6黯蝕傷害", "震顫感知", "自願盟友", "塑能學派"];
+          for (const phrase of phrases) {
             if (!prose.includes(phrase)) throw new Error(`Missing multiclass, race or feat detail: ${phrase}`);
           }
           if (!text("extra1").includes("法術書見第") || !prose.includes("1環｜21道") || !prose.includes("偵測魔法*")) {
@@ -2428,6 +2451,20 @@ async function verifyPdf(page, fieldsOnly) {
           const edited = (await PDFLib.PDFDocument.load(await doc.save({ updateFieldAppearances: false }))).getForm();
           if (edited.getTextField("sp-name-21").getText() !== "修改後" || edited.getTextField("sp-name-22").getText() !== "偵測魔法"
             || edited.getCheckBox("sp-c-21").isChecked() || !edited.getCheckBox("sp-c-22").isChecked()) throw new Error("Editing a continuation affected another row");
+
+          const compact = await exportLandscapeCompact(state);
+          const firstSpellPage = compact.findIndex((text, index) => index >= 2 && text.includes("法術續表"));
+          if (firstSpellPage < 4 || !compact[1].includes(`法術續表見第${firstSpellPage + 1}頁`) || compact.length - firstSpellPage !== 3) {
+            throw new Error("Compact spell table should follow all detail pages and span three pages");
+          }
+          const printed = compact.slice(2, firstSpellPage).join("");
+          if (phrases.some(phrase => !printed.includes(phrase)) || !printed.includes("偵測魔法*") || printed.match(/旅程第\d+天/gu)?.join("\n") !== notes) {
+            throw new Error("Compact detail pages lost character information, spellbook entries or notes");
+          }
+          if (!compact[firstSpellPage].includes("免費1/短休") || entries.slice(20).some(({ spellId }, i) =>
+            !compact[firstSpellPage + Math.floor(i / 25)].includes(SpellCatalog.getSpell(spellId).nameZh))) {
+            throw new Error("Compact spell table lost a row or its free-use note");
+          }
         }
       } finally {
         applyStateObject({});

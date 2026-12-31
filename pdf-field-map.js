@@ -1130,7 +1130,7 @@ function isWeaponRowEmpty(payload, slot) {
   return !weaponName && otherFieldsAreEmpty;
 }
 
-  // 橫式可編輯版以個別來源為單位，避免一個戲法有兩種施法方式時，誤刪另一列。
+  // 橫式續頁以個別來源為單位，避免一個戲法有兩種施法方式時，誤刪另一列。
   function getLandscapeSpellSource(row) {
     const label = normalizeText(row.sourceLabel).replace(/^來源[：:]\s*/u, '');
     return (label && label !== '職業' ? label : getClassLabel(row.classKey)) || (row.racial ? '種族' : '自選');
@@ -1424,7 +1424,7 @@ function isWeaponRowEmpty(payload, slot) {
     return picks.concat(globalScope.UserContent?.getActiveClassOptionNames?.('invocations') || []);
   }
 
-  // 橫式表單詳頁直接讀內容庫，不用首頁已經截短、合併或換行的欄位。
+  // 橫式詳頁直接讀內容庫，不用首頁已經截短、合併或換行的欄位。
   function pdfDetailLines(...lines) {
     return lines.flat().filter(Boolean).join('\n').split(/\r?\n/).map(line => line.trim()).filter(Boolean).join('\n');
   }
@@ -1779,8 +1779,8 @@ function isWeaponRowEmpty(payload, slot) {
     const backgroundKey = normalizeText(state.background);
     const level = normalizeText(state.level);
     const official = isOfficialSheet(options);
-    // 只有橫式可編輯匯出器要求續頁。一般欄位對照仍只回傳範本中存在的欄位。
-    const details = !official && options.outputMode === 'editable' && options.landscapeDetails;
+    // 兩種橫式輸出共用續頁資料。單獨查詢範本欄位時保留原本兩頁的對照。
+    const details = !official && options.landscapeDetails;
     const textSpecs = getPdfTextSpecs(options);
 
     Object.entries(DIRECT_FIELD_MAP).forEach(([stateKey, pdfFieldName]) => {
@@ -1986,8 +1986,8 @@ function isWeaponRowEmpty(payload, slot) {
         ? `${payload.classFeatures2}\n${remainingFeats}`
         : remainingFeats;
     }
-    // 美觀版僅容許縮短玩家筆記，保留所有特性與選項。專長溢出時仍保留全文。
-    payload.classFeatures2 = options.outputMode === 'compact' && !featResult.overflowTitles.length
+    // 有續頁時要先量完整筆記，首頁放不下的部分由詳頁接續。
+    payload.classFeatures2 = !details && options.outputMode === 'compact' && !featResult.overflowTitles.length
       ? wrapTextForPdfWithEllipsis(payload.classFeatures2, {
         ...textSpecs.classFeatures2,
         maxLines: Math.max(textSpecs.classFeatures1.maxLines, remaining.length + 1)

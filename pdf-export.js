@@ -248,6 +248,10 @@
         alignment1: 9.7,
         extra1: 11,
         equipment1: 11,
+        spell_cast_attri1: 14,
+        spell_cast_Mod1: 18,
+        spell_cast_DC1: 18,
+        spell_cast_toHit1: 18,
         toolsProficiency1: 12,
         weaponsProficiency1: 12
       },
@@ -263,10 +267,6 @@
         speed1: 24,
         passivePerception1: 24,
         initiative1: 24,
-        spell_cast_attri1: 14,
-        spell_cast_Mod1: 18,
-        spell_cast_DC1: 18,
-        spell_cast_toHit1: 18,
         hp_dice_max1: 9,
         'spell-level-1': 13,
         'spell-level-2': 13,
@@ -302,15 +302,15 @@
         `toHit${slot}`,
         `dmg_type_${slot}`,
         `wp-note-${slot}`
-      ]), ['toolsProficiency1', 'weaponsProficiency1'], Object.keys(ORIGIN_AND_ATTUNEMENT_SIZES)),
-      // Attack columns have no safe spare horizontal space. Preserve full text
-      // down to 10 pt, then truncate only an exceptionally long value.
+      ]), ['toolsProficiency1', 'weaponsProficiency1', 'spell_cast_attri1', 'spell_cast_Mod1', 'spell_cast_DC1', 'spell_cast_toHit1'],
+        Object.keys(ORIGIN_AND_ATTUNEMENT_SIZES)),
+      // 攻擊名稱與傷害保留 10 pt。含戲法來源的備註可降到 8 pt，仍放不下就另列全文。
       truncateAtMinimumFields: Object.fromEntries([
         ...Array.from({ length: 7 }, (_, index) => index + 1).flatMap((slot) => [
           [`attack-weap-name-${slot}`, 10],
           [`toHit${slot}`, 10],
           [`dmg_type_${slot}`, 10],
-          [`wp-note-${slot}`, 10]
+          [`wp-note-${slot}`, 8]
         ]),
         ...Array.from({ length: SPELL_ROW_COUNT }, (_, index) => index + 1).flatMap((row) => [
           [`sp-level-${row}`, 10],
@@ -359,7 +359,9 @@
         fontPath: 'fonts/twD20SerifTC-Bold.otf',
         subsetFont: true,
         flattenForm: true,
-        layoutId: 'compact'
+        layoutId: 'compact',
+        // 思源宋體子集的 en dash 會消失，改用同份字型可正常顯示的範圍符號。
+        glyphSubstitutions: Object.freeze({ '–': '～' })
       })
     }),
     official: Object.freeze({
@@ -811,6 +813,9 @@
     const fontBytes = await getCjkFontBytes(profile.fontPath);
     if (!fontBytes) throw new Error('字型載入失敗');
     const cjkFont = await pdfDoc.embedFont(fontBytes, { subset: profile.subsetFont });
+    // 空白橫式角色卡可能沒有任何文字。fontkit 無法寫出空的 CFF 子集，
+    // 預先收錄空格即可讓空白卡照常完成匯出，不會在頁面畫出額外文字。
+    if (profile.layoutId === 'compact') cjkFont.encodeText(' ');
     return { font: cjkFont, fontName: cjkFont?.name || '', fontPath: profile.fontPath };
   }
 
@@ -1185,14 +1190,14 @@
     return truncationMinimum;
   }
 
-  function expandCompactDamageFields(form, cjkFont, layoutSettings) {
+  function expandCompactDamageFields(form, cjkFont, layoutSettings, payload) {
     const minimumFontSize = 10;
 
     for (let slot = 1; slot <= 7; slot += 1) {
       try {
         const damageField = form.getTextField(`dmg_type_${slot}`);
         const noteField = form.getTextField(`wp-note-${slot}`);
-        const damageText = damageField.getText?.() || '';
+        const damageText = payload[`dmg_type_${slot}`] || '';
         const damageWidgets = damageField.acroField?.getWidgets?.() || [];
         const noteWidgets = noteField.acroField?.getWidgets?.() || [];
         if (!damageText || damageWidgets.length === 0 || noteWidgets.length === 0) continue;
@@ -1531,8 +1536,7 @@
     });
   }
 
-  // 橫式表單先算好分頁，才能在前兩頁填入正確的頁碼。續頁沿用同一份字型，
-  // 以獨立的 AcroForm 欄位接續，不複製範本上其他區域或重用原欄位名稱。
+  // 橫式先用各版本的實際字型算好分頁，才能在前兩頁填入正確的頁碼。
   const DETAIL_COLUMN_WIDTH = 254;
   const DETAIL_BODY_SIZE = 9;
   const DETAIL_TITLE_SIZE = 10.5;
@@ -1606,11 +1610,11 @@
     return { pages, firstPage };
   }
 
-  function planLandscapePages(form, font, payload, details) {
+  function planLandscapePages(form, font, payload, details, profile) {
     const { sections, spells, notes, classSummary } = details;
     const overflow = [];
-    const layout = PDF_LAYOUT_SETTINGS.editable;
-    const normalize = text => normalizePdfOutputText(text || '', PDF_EXPORT_PROFILES['third-party'].editable);
+    const layout = getPdfLayoutSettings(profile);
+    const normalize = text => normalizePdfOutputText(text || '', profile);
     for (const fields of spells) {
       for (const key of Object.keys(fields)) if (typeof fields[key] === 'string') fields[key] = normalize(fields[key]);
     }
@@ -1639,7 +1643,15 @@
     };
     for (const [name, title] of [['language1', '語言'], ['weaponsProficiency1', '武器熟練'], ['toolsProficiency1', '工具熟練']]) {
       const width = layout.fieldAdjustments[name]?.width || getTextFieldRectangle(form.getTextField(name)).width;
-      checkWidth(payload, name, title, width - layout.horizontalPadding, layout.minFontSize);
+      checkWidth(payload, name, title, width - layout.horizontalPadding, layout.truncateAtMinimumFields[name] || 7);
+    }
+    if (profile.flattenForm) {
+      for (let slot = 1; slot <= 7; slot++) {
+        const name = `wp-note-${slot}`;
+        if (!payload[name]) continue;
+        const title = payload[`attack-weap-name-${slot}`] || `攻擊 ${slot}`;
+        checkWidth(payload, name, `${title} ｜ 備註`, getMeasuredWrapWidth(form.getTextField(name), layout), layout.truncateAtMinimumFields[name]);
+      }
     }
     for (let row = 1; row <= SPELL_ROW_COUNT + spells.length; row++) {
       const continuation = row > SPELL_ROW_COUNT;
@@ -1647,22 +1659,25 @@
       const spell = fields[`sp-name-${row}`];
       if (!spell) continue;
       const note = `note${row}`;
+      // 扁平化後無法點入看全文。首頁依各欄的截短門檻檢查，續表維持至少 7 pt。
+      const noteSize = layout.spellNotes.truncateAtMinimum ? layout.spellNotes.fontSizes.at(-1) : 7;
       for (const [prefix, label, width, checkbox] of SPELL_COLUMNS) {
         const name = prefix + row;
         if (checkbox || !fields[name]) continue;
-        const available = continuation ? width - 10 : getTextFieldRectangle(form.getTextField(name)).width - layout.horizontalPadding;
+        const minimum = continuation ? 7 : name === note ? noteSize : layout.truncateAtMinimumFields[name] || 7;
+        const available = continuation ? width - 10 : getMeasuredWrapWidth(form.getTextField(name), layout);
         // 多種施法時間（例如植物滋長的「動作或8小時」）優先留在同一行，避免截斷關鍵數字。
         if (!continuation && (prefix === 'sp-cast-time-' || prefix === 'sp-range-')
-          && font.widthOfTextAtSize(fields[name], layout.minFontSize) > available) {
+          && font.widthOfTextAtSize(fields[name], minimum) > available) {
           const full = [fields[note], `${label}:${fields[name]}`].filter(Boolean).join(' | ');
           const noteWidth = getTextFieldRectangle(form.getTextField(note)).width - layout.horizontalPadding;
-          if (font.widthOfTextAtSize(full, layout.minFontSize) <= noteWidth) {
+          if (font.widthOfTextAtSize(full, noteSize) <= noteWidth) {
             fields[note] = full;
             fields[name] = '見備註';
             continue;
           }
         }
-        checkWidth(fields, name, `第 ${row} 列 ${spell} ｜ ${label}`, available, layout.minFontSize);
+        checkWidth(fields, name, `第 ${row} 列 ${spell} ｜ ${label}`, available, minimum);
       }
     }
     if (overflow.length) sections.push({ kind: 'notes', title: '補充資料', items: overflow });
@@ -1700,11 +1715,11 @@
         for (const key of keys) payload[key] = (payload[key] || '').split('／')[0];
       }
     }
-    return { pages, firstPage, spells };
+    return { pages, firstPage, spells, compact: profile.flattenForm };
   }
 
   function appendLandscapePages(pdfDoc, form, font, plan, characterName, fontAlias) {
-    const { pages, spells, firstPage } = plan;
+    const { pages, spells, firstPage, compact } = plan;
     const { PDFName, TextAlignment, grayscale } = globalScope.PDFLib;
     const spellPages = Math.ceil(spells.length / SPELL_ROWS_PER_PAGE);
     const total = 2 + pages.length + spellPages;
@@ -1722,7 +1737,7 @@
     const { width, height } = template.getSize();
     const addPage = (number, heading, section) => {
       const page = pdfDoc.addPage([width, height]);
-      page.node.set(PDFName.of('Tabs'), PDFName.of('A'));
+      if (!compact) page.node.set(PDFName.of('Tabs'), PDFName.of('A'));
       page.drawRectangle({ x: 22, y: 554, width: 45, height: 24, color: ink });
       label(page, number, 34, 560, 14, grayscale(1));
       label(page, heading, 78, 559, 15);
@@ -1734,8 +1749,17 @@
       label(page, pad(pdfDoc.getPageCount()) + '   /   ' + pad(total), width - 22, 10, 9, ink, true);
       return page;
     };
-    // 每格獨立命名，依閱讀順序登記。外觀使用嵌入字型，編輯時與原頁使用相同的 DA 別名。
+    // 固定版直接畫出已分行的文字，共用原頁的子集字型，免建數百個暫時表單欄位。
+    // 可編輯版每格獨立命名，依閱讀順序登記，沿用原頁的 DA 別名。
     const addText = (page, name, value, x, top, width, height, size, multiline = false, centered = false) => {
+      if (compact) {
+        if (!value) return;
+        const lineHeight = font.heightAtSize(size) * 1.2;
+        const baseline = top - height / 2 + (value.split('\n').length - 1) * lineHeight / 2 - size * 0.38;
+        const left = centered ? x + (width - font.widthOfTextAtSize(value, size)) / 2 : x + 2;
+        page.drawText(value, { x: left, y: baseline, lineHeight, font, size, color: ink });
+        return;
+      }
       const field = form.createTextField(name);
       if (multiline) field.enableMultiline();
       if (centered) field.setAlignment(TextAlignment.Center);
@@ -1764,8 +1788,12 @@
         if (block.memo) {
           label(page, '自由筆記', x + 3, top - 11, 9, muted);
           rule(page, x + 45, top - 8, x + DETAIL_COLUMN_WIDTH, top - 8);
-          addText(page, `memo-${block.column + 1}`, '', x + 2, top - 16, DETAIL_COLUMN_WIDTH - 2,
-            top - 16 - DETAIL_BOTTOM, DETAIL_BODY_SIZE, true);
+          if (compact) {
+            for (let y = top - 35; y > DETAIL_BOTTOM; y -= 22) rule(page, x + 2, y, x + DETAIL_COLUMN_WIDTH, y);
+          } else {
+            addText(page, `memo-${block.column + 1}`, '', x + 2, top - 16, DETAIL_COLUMN_WIDTH - 2,
+              top - 16 - DETAIL_BOTTOM, DETAIL_BODY_SIZE, true);
+          }
           continue;
         }
         if (block.section) {
@@ -1786,7 +1814,8 @@
     for (let index = 0; index < spellPages; index++) {
       const first = SPELL_ROW_COUNT + index * SPELL_ROWS_PER_PAGE + 1;
       const last = Math.min(first + SPELL_ROWS_PER_PAGE - 1, SPELL_ROW_COUNT + spells.length);
-      const page = addPage('06', '法術續表', `第 ${first}–${last} 列`);
+      const range = compact ? `${first}～${last}` : `${first}–${last}`;
+      const page = addPage('06', '法術續表', `第 ${range} 列`);
       const rowHeight = 19.25;
       const bottom = 516 - SPELL_ROWS_PER_PAGE * rowHeight;
       page.drawRectangle({ x: 22, y: 516, width: 798, height: 23, color: grayscale(0.91) });
@@ -1805,7 +1834,14 @@
         x = 22;
         for (const [prefix, , width, check] of SPELL_COLUMNS) {
           const name = prefix + row;
-          if (check) {
+          if (check && compact) {
+            const left = x + (width - 9) / 2;
+            page.drawRectangle({ x: left, y: top - 14, width: 9, height: 9, borderWidth: 0.65, borderColor: muted });
+            if (fields[name]) {
+              rule(page, left + 1.5, top - 9.5, left + 3.5, top - 12, 1.2, ink);
+              rule(page, left + 3.5, top - 12, left + 7.5, top - 7, 1.2, ink);
+            }
+          } else if (check) {
             const field = form.createCheckBox(name);
             field.addToPage(page, { x: x + (width - 9) / 2, y: top - 14, width: 9, height: 9,
               borderWidth: 0.65, borderColor: muted, textColor: ink });
@@ -1843,7 +1879,7 @@
     const raceChoiceOptions = Object.fromEntries(Object.values(globalScope.getAllRaceRules?.() || {})
       .flatMap((rules) => rules.choice ? [globalScope.getRaceChoiceOptionKey(rules.choice.id)] : [])
       .map((key) => [key, exportOptions[key] || '']));
-    const landscapeDetails = profile.layoutId === 'editable' ? {} : null;
+    const landscapeDetails = sheetTemplate === 'third-party' ? {} : null;
     const payload = globalScope.buildPdfFieldPayload(state, {
       ...(landscapeDetails ? { landscapeDetails, grantedLanguages: exportOptions.grantedLanguages } : {}),
       characterName,
@@ -1866,15 +1902,19 @@
     Object.entries(payload).forEach(([fieldName, value]) => {
       if (typeof value === 'string') payload[fieldName] = normalizePdfOutputText(value, profile);
     });
-    const detailFont = landscapeDetails ? await embedCjkFont(pdfDoc, profile) : null;
-    const pagePlan = landscapeDetails ? planLandscapePages(form, detailFont.font, payload, landscapeDetails) : null;
+    const layoutSettings = getPdfLayoutSettings(profile);
+    const fontEmbedResult = await embedCjkFont(pdfDoc, profile);
+    if (profile.layoutId === 'compact') {
+      // 先為傷害留足空間，才能依備註欄的實際剩餘寬度決定是否需要詳頁。
+      expandCompactDamageFields(form, fontEmbedResult.font, layoutSettings, payload);
+    }
+    const pagePlan = landscapeDetails ? planLandscapePages(form, fontEmbedResult.font, payload, landscapeDetails, profile) : null;
     const missingFields = applyPayloadToForm(form, payload);
 
     if (missingFields.length > 0) {
       console.info('以下欄位未成功寫入 PDF（可能不存在或型別不符）：', missingFields);
     }
 
-    const layoutSettings = getPdfLayoutSettings(profile);
     const defaultAppearanceFontAlias = profile.appearanceFontAlias || (profile.flattenForm ? 'Noto' : 'NotoMono');
     normalizeProblematicFieldDA(globalScope.PDFLib, pdfDoc, form, undefined, defaultAppearanceFontAlias);
     applyTemplateFieldSettings(form, layoutSettings);
@@ -1885,7 +1925,6 @@
       configureEditableMultilineFields(form, layoutSettings);
     }
 
-    const fontEmbedResult = detailFont || await embedCjkFont(pdfDoc, profile);
     const characterNameMeasurement = measurePdfCharacterName(
       fontEmbedResult.font,
       characterName,
@@ -1903,12 +1942,6 @@
     );
     if (!englishNameMeasurement.fits) {
       throw new Error('英文名超出 Name2 欄位在 12 pt 可容納的寬度，請縮短後再試。');
-    }
-    if (profile.layoutId === 'compact') {
-      // Damage type is rules-significant, so preserve it at the compact
-      // attack-row minimum instead of replacing its tail with an ellipsis.
-      // Borrow only the required space from the adjacent note widget.
-      expandCompactDamageFields(form, fontEmbedResult.font, layoutSettings);
     }
     fitPayloadTextFields(form, payload, fontEmbedResult.font, layoutSettings);
     if (profile.flattenForm) markAllTextFieldsDirtyForFlattening(form);
