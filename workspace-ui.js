@@ -457,7 +457,7 @@
         confirmLabel: preview.confirmLabel || "合併並匯入",
         renderContent(body) {
           previewBody(body, preview);
-          if (!preview.description) body.append(note(preview.fromShare ? "現有的角色與作品都會保留。"
+          if (!preview.description) body.append(note(preview.fromShare ? "現有的角色與作品都會保留。另存後會開啟新角色卡。"
             : "現有資料會保留。同一份作品只會保留一件。"));
         }
       });

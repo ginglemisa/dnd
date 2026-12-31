@@ -324,7 +324,11 @@
       validate: validateCharacterState, migrate: migrateCharacterState, flush: flushPendingAutosave,
       currentCharacter, chooseFile, describeCharacter: describe,
       afterImport(result, type, mode) {
-        if (SHARE_MODE) return;
+        if (SHARE_MODE) {
+          // 分享頁的修改不會存檔，另存後直接換到自己的那張。
+          if (result.roles[0]) cards.navigate(result.roles[0].id);
+          return;
+        }
         trackFile(type, "import");
         if (mode === "replace" && type === "all" && cards.getActive()) cards.navigate(null);
         else if (type === "character") {

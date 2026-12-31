@@ -333,3 +333,22 @@ function setupClosePageAutoSave() {
     flushPendingAutosave({ leaving: true });
   });
 }
+
+// 按上一頁或往回滑時，瀏覽器可能直接叫回離開前的畫面，不重新開頁。
+// 這段期間角色若在別頁存過，舊畫面顯示的是舊資料，之後的修改也存不進去，所以重新載入。
+function setupPageReturnRefresh() {
+  window.addEventListener("pageshow", async event => {
+    const workspace = window.WorkspaceCharacters;
+    if (!event.persisted || SHARE_MODE || !workspace?.ready() || characterTransactionActive) return;
+    try {
+      // 離開前沒存完的修改先存。存不進去就留在畫面上，由存檔失敗或分頁衝突的提示處理。
+      if (autosaveDirty && !await flushPendingAutosave()) return;
+      if (await workspace.isLatest() || autosaveDirty) return;
+    } catch (error) {
+      console.warn("無法確認角色卡是不是最新的：", error);
+      return;
+    }
+    cancelPendingAutosaveForClear();
+    location.reload();
+  });
+}

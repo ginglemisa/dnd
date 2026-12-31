@@ -3369,18 +3369,6 @@ async function verifyShareAttachments(browser, url) {
     await sharedBook.getByText("測試團錄 山谷營火", { exact: true }).waitFor();
     await sharedBook.getByRole("button", { name: "關閉冒險日誌", exact: true }).click();
     assert.deepEqual(await recipient.evaluate(async id => (await WorkspaceBackup.readJournal(id)).book.entries, originalRole), []);
-    await recipient.locator("#save-shared-character-btn").click();
-    const save = recipient.getByRole("dialog", { name: "另存為我的角色", exact: true });
-    await save.getByText("隨附冒險日誌", { exact: true }).waitFor();
-    await save.getByRole("button", { name: "另存新角色", exact: true }).click();
-    await recipient.waitForFunction(async id => (await WorkspaceCharacters.list()).some(role => role.id !== id), originalRole);
-    const saved = await recipient.evaluate(async id => {
-      const role = (await WorkspaceCharacters.list()).find(record => record.id !== id);
-      return { image: role.settings[TABLETOP_AVATAR_STORAGE_KEY], journal: (await WorkspaceBackup.readJournal(role.id)).book };
-    }, originalRole);
-    assert.equal(saved.image, sent.avatar);
-    assert.deepEqual(saved.journal, sent.journal);
-    assert.equal(await recipient.evaluate(() => window.SHARE_MODE), true, "saving leaves the viewer on the shared card");
     await clickMenuEntry(recipient, "#export-json-btn");
     const exported = recipient.getByRole("dialog", { name: "匯出 JSON", exact: true });
     const [download] = await Promise.all([recipient.waitForEvent("download"),
@@ -3388,6 +3376,22 @@ async function verifyShareAttachments(browser, url) {
     const backup = JSON.parse(await fs.promises.readFile(await download.path(), "utf8"));
     assert.equal(backup.character.settings["dnd.tabletopAvatar.v1"], sent.avatar);
     assert.deepEqual(backup.journal, sent.journal);
+    await recipient.locator("#save-shared-character-btn").click();
+    const save = recipient.getByRole("dialog", { name: "另存為我的角色", exact: true });
+    await save.getByText("隨附冒險日誌", { exact: true }).waitFor();
+    await save.getByRole("button", { name: "另存新角色", exact: true }).click();
+    await recipient.waitForFunction(id => window.WorkspaceCharacters?.getActive() && WorkspaceCharacters.getActive().id !== id
+      && document.getElementById("alignment")?.dataset.autosaveBound === "true", originalRole);
+    const saved = await recipient.evaluate(async id => {
+      const role = (await WorkspaceCharacters.list()).find(record => record.id !== id);
+      return { image: role.settings[TABLETOP_AVATAR_STORAGE_KEY], journal: (await WorkspaceBackup.readJournal(role.id)).book };
+    }, originalRole);
+    assert.equal(saved.image, sent.avatar);
+    assert.deepEqual(saved.journal, sent.journal);
+    assert.deepEqual(await recipient.evaluate(() => [window.SHARE_MODE, location.hash]), [false, ""], "saving opens the saved copy");
+    await recipient.locator("#class-extra").fill("另存後的修改");
+    assert.equal(await recipient.evaluate(() => flushPendingAutosave()), true);
+    assert.equal(await recipient.evaluate(async () => (await WorkspaceCharacters.get(WorkspaceCharacters.getActive().id)).state["class-extra"]), "另存後的修改");
     console.log("Share attachments: defaults, picture preview and replacement, size limits, both URL payloads, journal viewer and saving a local copy.");
   } finally { await Promise.all([page.close(), recipient.close()]); }
 }
@@ -21888,6 +21892,98 @@ async function verifyExitCopy(browser, url) {
   } finally { await context.close(); }
 }
 
+// 上一頁或往回滑叫回舊畫面。測試瀏覽器不會真的叫回，改在別的分頁先存檔，再送出相同的事件。
+async function verifyPageReturn(browser, url) {
+  const { context, page, newTab } = await newUiContext(browser);
+  const ready = target => target.waitForFunction(() => window.WorkspaceCharacters?.getActive()
+    && document.getElementById("alignment")?.dataset.autosaveBound === "true");
+  const spells = target => target.evaluate(() => SpellManagement.getPlayerEntries().map(entry => entry.spellId));
+  const setSpells = (target, ids) => target.evaluate(async next => {
+    SpellManagement.setPlayerEntries(next.map(spellId => ({ spellId, spellClass: "cleric" })));
+    return flushPendingAutosave();
+  }, ids);
+  const comeBack = async (target, persisted = true) => {
+    await prepareOwnerNavigation(target);
+    await target.evaluate(value => {
+      window.oldView = true;
+      dispatchEvent(new PageTransitionEvent("pageshow", { persisted: value }));
+    }, persisted);
+  };
+  const reloaded = target => target.waitForFunction(() => !window.oldView);
+  // 等檢查做完。畫面沒換掉才代表沒有重新載入。
+  const stayed = async target => {
+    await target.evaluate(async () => { await WorkspaceCharacters.isLatest(); await new Promise(resolve => setTimeout(resolve, 300)); });
+    assert.equal(await target.evaluate(() => window.oldView), true);
+  };
+  try {
+    await gotoWorkspaceSheet(page, url);
+    await page.evaluate(async () => {
+      applyStateObject({ class: "cleric", level: "5", race: "dwarf", background: "soldier", wis: "16" });
+      await saveAllFields();
+    });
+    assert.equal(await setSpells(page, ["bless", "bane"]), true);
+    const other = await newTab();
+    await gotoWorkspaceSheet(other, currentTestUrl(page));
+
+    await comeBack(page);
+    await stayed(page);
+
+    assert.equal(await setSpells(other, ["command", "sanctuary"]), true);
+    await comeBack(page, false);
+    await stayed(page);
+    assert.deepEqual(await spells(page), ["bless", "bane"], "一般開頁不檢查");
+    await comeBack(page);
+    await reloaded(page);
+    await ready(page);
+    assert.deepEqual(await spells(page), ["command", "sanctuary"], "別頁存過就載入最新的法術");
+    assert.equal(await setSpells(page, ["bless"]), true, "載入後的修改存得進去");
+    assert.equal(await page.locator("#tab-lock-bar").isVisible(), false);
+
+    // 離開前沒存完，別頁也沒存過：補存，不重新載入。
+    await page.evaluate(() => {
+      SpellManagement.setPlayerEntries([{ spellId: "bane", spellClass: "cleric" }]);
+      clearAutosaveTimer();
+    });
+    await comeBack(page);
+    await page.waitForFunction(() => !autosaveDirty);
+    await stayed(page);
+    assert.deepEqual(await page.evaluate(async () => (await WorkspaceCharacters.get(WorkspaceCharacters.getActive().id)).state
+      .__spellManagement.entries.filter(entry => !entry.spellSource).map(entry => entry.spellId)), ["bane"]);
+
+    // 兩邊都改過：留下畫面上的修改，由衝突提示處理。
+    await other.reload();
+    await ready(other);
+    assert.equal(await setSpells(other, ["command"]), true);
+    await page.evaluate(() => {
+      SpellManagement.setPlayerEntries([{ spellId: "sanctuary", spellClass: "cleric" }]);
+      clearAutosaveTimer();
+    });
+    await comeBack(page);
+    await page.locator("#tab-lock-bar").waitFor();
+    await stayed(page);
+    assert.deepEqual(await spells(page), ["sanctuary"], "還沒存的修改不會被重新載入蓋掉");
+    assert.deepEqual(await spells(other), ["command"]);
+
+    // 讀不到資料庫時維持原畫面。
+    await other.evaluate(() => { IDBObjectStore.prototype.get = () => { throw new DOMException("unavailable", "InvalidStateError"); }; });
+    await prepareOwnerNavigation(other);
+    await other.evaluate(() => { window.oldView = true; dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })); });
+    await other.waitForTimeout(300);
+    assert.equal(await other.evaluate(() => window.oldView), true);
+
+    // 角色已在別頁刪除：回到選角頁，不顯示刪掉的角色。
+    const last = await newTab();
+    await gotoWorkspaceSheet(last, currentTestUrl(page));
+    const remover = await newTab();
+    await gotoWorkspaceSheet(remover, currentTestUrl(page));
+    await remover.evaluate(async () => { cancelPendingAutosaveForClear(); await WorkspaceCharacters.removeActive(0); });
+    await comeBack(last);
+    await reloaded(last);
+    await last.locator("#workspace-home").getByRole("button", { name: "新增角色", exact: true }).waitFor();
+    console.log("Page return: stale views reload, unsaved edits are kept, unchanged and unreadable data leave the view alone, deleted characters go home.");
+  } finally { await context.close(); }
+}
+
 async function verifyTabLock(browser, url) {
   for (const disableLocks of [false, true]) {
     const context = await browser.newContext({ reducedMotion: "reduce" });
@@ -22024,7 +22120,7 @@ function listChecks(sections) {
     verifySaveFormat, verifyManualStatsRestore, verifyMulticlassProficienciesAndHp, verifyClassOptionMemory, verifyBackgroundSkillAutoTick,
     verifyAutoCalculatedChecks, verifyShareReadonlyMode
   );
-  if (all || sections.has("--data-only") || sections.has("--character-safety-only")) add(verifyAutosaveTiming, verifyExitCopy);
+  if (all || sections.has("--data-only") || sections.has("--character-safety-only")) add(verifyAutosaveTiming, verifyExitCopy, verifyPageReturn);
   if (sections.has("--character-safety-only")) add(verifyCharacterDataSafety);
   if (sections.has("--fixed-bonuses-only")) add(verifyUserFixedBonusEditor);
   if (all || sections.has("--data-only") || sections.has("--user-items-only")) add(verifyCustomItemCasting);

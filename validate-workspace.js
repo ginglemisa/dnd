@@ -339,8 +339,11 @@ async function verifySharedFirstMigration(browser, url) {
     assert.equal(await page.evaluate(() => WorkspaceCharacters.ready()), false);
     await save.click();
     await page.getByRole("button", { name: "另存新角色", exact: true }).click();
-    await page.waitForFunction(() => WorkspaceCharacters.list().then(items => items.length === 2));
+    await page.waitForURL(next => next.searchParams.has("character") && !next.hash);
+    await waitCard(page);
+    assert.equal(await page.evaluate(() => WorkspaceCharacters.getActive().state.characterName), sharedRole.characterName);
     const current = await inspectCurrent(page);
+    assert.equal(current.roles.length, 2);
     const local = current.roles.find(role => role.state.characterName === oldRole.characterName);
     const copied = current.roles.find(role => role.state.characterName === sharedRole.characterName);
     assert.ok(local && copied);
@@ -581,7 +584,9 @@ async function verifyWorkspace(browser, url) {
     assert.equal(await page.evaluate(() => WorkspaceCharacters.list().then(items => items.length)), 3);
     await viewer.locator("#save-shared-character-btn").click();
     await viewer.getByRole("button", { name: "另存新角色", exact: true }).click();
-    await viewer.waitForFunction(() => WorkspaceCharacters.list().then(items => items.length === 4));
+    await viewer.waitForURL(next => next.searchParams.has("character") && !next.hash);
+    await waitCard(viewer);
+    assert.equal(await viewer.evaluate(() => WorkspaceCharacters.list().then(items => items.length)), 4);
     console.log("Workspace: v8 migration, character-only dependencies, collision remapping, distinct and same-card tabs, three backup options, standalone journals and readonly shortcode passed.");
     return { single, works, book, full, roleId };
   } finally { await context.close(); }

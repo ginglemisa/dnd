@@ -294,6 +294,7 @@ window.addEventListener("DOMContentLoaded", async function() {
   if (!window.demoTour && !window.isWorkspaceHomeRequest) {
     setupVisibilityAutoSave();
     setupClosePageAutoSave();
+    setupPageReturnRefresh();
     setupAutoSave();
   }
   setupMoneyTracker();

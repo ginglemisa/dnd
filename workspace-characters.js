@@ -271,6 +271,15 @@
     return request;
   }
 
+  // 畫面上的角色是不是資料庫目前的版本。角色已刪除時不是。
+  async function isLatest() {
+    await saveQueue.catch(() => {});
+    if (!active) return false;
+    const current = await get(active.id);
+    // 另一頁替這一頁補回離開時的備份，內容相同。
+    return Boolean(current) && (current.revision === active.revision || current.revision === exitRevision);
+  }
+
   async function removeActive(expectedJournalRevision) {
     if (!active) return;
     const id = active.id;
@@ -292,6 +301,6 @@
 
   globalScope.WorkspaceCharacters = Object.freeze({
     SETTINGS, LEGACY_SETTINGS, JOURNAL_MIGRATION, initialize, restoreExitCopies, ready, getRoute, getActive, createRecord, captureSettings, openRecord, skippedLegacyAutosave,
-    list, get, create, save, removeActive, navigate, consumeQuickStart
+    list, get, create, save, isLatest, removeActive, navigate, consumeQuickStart
   });
 })(window);
