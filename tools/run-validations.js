@@ -38,7 +38,7 @@ const CORE = [
   ["validate-tabletop-spellcasting.js"],
   ["validate-ui.js", "--only", [
     "verifySaveFormat", "verifyManualStatsRestore", "verifyMulticlassSaveFormat", "verifyJsonImportTransaction", "verifyCharacterDataSafety",
-    "verifyAutosaveTiming", "verifyExitCopy", "verifyPageReturn", "verifyTabLock", "verifyShareReadonlyMode"
+    "verifyAutosaveTiming", "verifyExitCopy", "verifyPageReturn", "verifyTabLock", "verifyTabSync", "verifyShareReadonlyMode"
   ].join(",")],
   ["validate-action-metadata.js", "--only", [
     "verifyFeatContent", "verifyUserDiceTemplates", "verifyUserGrantShapes", "verifyActionCoverage",

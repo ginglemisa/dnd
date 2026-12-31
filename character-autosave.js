@@ -146,7 +146,7 @@ function saveAllFields({ preserveProtection = false, leaving = false } = {}) {
         // 改由另一個分頁的提示說明，再存一次也不會成功。
         autosaveRestoreBlocked = true;
         setAutosaveFailure("");
-        void window.WorkspaceApp.showConflict();
+        window.WorkspaceApp.showConflict();
       } else setAutosaveFailure("storage");
       return false;
     });
@@ -341,28 +341,99 @@ function hasOpenDialog() {
     .some(el => !el.closest("#legal-modal") && el.getClientRects().length > 0 && getComputedStyle(el).visibility === "visible");
 }
 
-// 按上一頁或往回滑時，瀏覽器可能直接叫回離開前的畫面，不重新開頁。
-// 這段期間角色若在別頁存過，舊畫面顯示的是舊資料，之後的修改也存不進去，所以重新載入。
-function setupPageReturnRefresh() {
-  window.addEventListener("pageshow", async event => {
-    const workspace = window.WorkspaceCharacters;
-    if (!event.persisted) return;
-    workspace?.resumeSaves();
-    if (SHARE_MODE || !workspace?.ready() || characterTransactionActive) return;
-    try {
-      // 離開前沒存完的修改先存。存不進去就留在畫面上，由存檔失敗或分頁衝突的提示處理。
-      if (autosaveDirty && !await flushPendingAutosave()) return;
-      if (await workspace.isLatest() || autosaveDirty) return;
-      // 日誌、房規等視窗裡的草稿還沒存，重新載入會不見。改由玩家決定何時載入。
-      if (hasOpenDialog()) {
-        void window.WorkspaceApp.showConflict();
-        return;
-      }
-    } catch (error) {
-      console.warn("無法確認角色卡是不是最新的：", error);
-      return;
-    }
-    cancelPendingAutosaveForClear();
-    location.reload();
+// 同一張角色在別的分頁存過後，讓這一頁跟上，見 docs/DATA-COMPATIBILITY.md。
+// 來源有三種：notice 是別頁存檔的通知，resume 是切回這一頁，return 是按上一頁或往回滑叫回舊畫面。
+const NEWER_SAVE_WAIT_MS = 1500;
+const SYNCED_VIEW_KEY = "twd20.syncedView";
+let newerSaveTimer = null;
+let newerSaveChecking = false;
+let newerSaveNext = "";
+
+// 別頁連續修改時等它停下來，免得每存一次就重新載入一次。
+function queueNewerSaveCheck() {
+  window.clearTimeout(newerSaveTimer);
+  newerSaveTimer = window.setTimeout(() => followNewerSave("notice"), NEWER_SAVE_WAIT_MS);
+}
+
+async function followNewerSave(source) {
+  if (newerSaveChecking) {
+    // 切回時常有好幾個事件一起來，查一次就夠。檢查途中才到的通知要再查一次。
+    if (source !== "resume" && newerSaveNext !== "return") newerSaveNext = source;
+    return;
+  }
+  newerSaveChecking = true;
+  try { await loadNewerSave(source); }
+  catch (error) { console.warn("無法確認角色卡是不是最新的：", error); }
+  finally { newerSaveChecking = false; }
+  const next = newerSaveNext;
+  newerSaveNext = "";
+  if (next) await followNewerSave(next);
+}
+
+async function loadNewerSave(source) {
+  const workspace = window.WorkspaceCharacters;
+  // 看不到的分頁等切回來再查。autosaveClearing 是正在刪除或重新載入，刪除後叫回的舊畫面仍要離開。
+  if (source === "notice" && document.visibilityState === "hidden") return;
+  if (autosaveRestoreBlocked || (autosaveClearing && source !== "return")) return;
+  if (characterTransactionActive || autosaveSuspended) {
+    queueNewerSaveCheck();
+    return;
+  }
+  // 還沒存完的修改先存。存不進去就留在畫面上，由存檔失敗或分頁衝突的提示處理。
+  if (autosaveDirty && !await flushPendingAutosave()) return;
+  if (await workspace.isLatest()) return;
+  // 查詢途中又有修改，等存檔時處理。
+  if (autosaveDirty || characterTransactionActive) {
+    queueNewerSaveCheck();
+    return;
+  }
+  // 視窗裡可能有草稿，重新載入會不見。改由玩家決定何時載入。
+  if (hasOpenDialog() || window.onboardingTour?.active || (source === "notice" && isTyping())) {
+    window.WorkspaceApp.showNewerSave();
+    return;
+  }
+  rememberSyncedView();
+  cancelPendingAutosaveForClear();
+  location.reload();
+}
+
+function isTyping() {
+  return document.hasFocus() && Boolean(document.activeElement?.matches?.(
+    'textarea, [contenteditable=""], [contenteditable="true"], input:not([type]), input[type="text"], input[type="number"], input[type="search"]'));
+}
+
+// 重新載入後留在原本的頁籤或跑團畫面。
+function rememberSyncedView() {
+  const view = { id: window.WorkspaceCharacters.getActive()?.id, tab: document.querySelector(".tab-content.active")?.id.replace("tab-", ""),
+    mode: window.TabletopMode?.getMode(), panel: window.TabletopMode?.getPanel() };
+  try { sessionStorage.setItem(SYNCED_VIEW_KEY, JSON.stringify(view)); } catch (_error) { /* 沒有 sessionStorage 就回到角色記住的頁籤。 */ }
+}
+
+function restoreSyncedView() {
+  let view;
+  try {
+    view = JSON.parse(sessionStorage.getItem(SYNCED_VIEW_KEY));
+    sessionStorage.removeItem(SYNCED_VIEW_KEY);
+  } catch (_error) { return; }
+  if (!view || view.id !== window.WorkspaceCharacters.getActive().id) return;
+  if (document.getElementById(`tab-${view.tab}`)) showTab(view.tab, null, { activateSheet: false, persist: false });
+  if (view.mode !== "tabletop") return;
+  window.TabletopMode.setMode("tabletop", { restoreScroll: false });
+  window.TabletopMode.setPanel(view.panel);
+}
+
+function setupNewerSaveSync() {
+  const workspace = window.WorkspaceCharacters;
+  window.addEventListener("pageshow", event => { if (event.persisted) workspace?.resumeSaves(); });
+  const role = !SHARE_MODE && workspace?.ready() && workspace.getActive();
+  if (!role) return;
+  restoreSyncedView();
+  window.Twd20Data.subscribe(topic => {
+    if (topic === "characters" || topic === `character:${role.id}`) queueNewerSaveCheck();
+  });
+  window.addEventListener("pageshow", event => { if (event.persisted) void followNewerSave("return"); });
+  window.addEventListener("focus", () => void followNewerSave("resume"));
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") void followNewerSave("resume");
   });
 }

@@ -474,23 +474,43 @@
     }
   }
 
-  async function showConflict() {
+  // 衝突時停止存檔。只是有較新的存檔時照常可用，之後改了內容才會變成衝突。
+  const UPDATE_NOTICES = {
+    conflict: {
+      title: "另一個分頁已儲存這張角色卡。",
+      text: "這個分頁的修改尚未儲存。載入最新存檔會捨棄這個分頁的修改。你可以先用「匯出 JSON → 角色備份」備份。"
+    },
+    newer: {
+      title: "這張角色卡有較新的存檔。",
+      text: "你在別的分頁改過這張角色卡。這裡有開著的視窗或正在輸入，所以沒有自動更新。"
+    }
+  };
+  let updateNotice = "";
+
+  function showUpdateNotice(kind) {
     const bar = byId("tab-lock-bar");
-    if (!bar || !bar.hidden) return;
-    byId("tab-lock-bar-title").textContent = "另一個分頁已儲存這張角色卡。";
-    byId("tab-lock-bar-text").textContent = "這個分頁的修改尚未儲存。載入最新存檔會捨棄這個分頁的修改。你可以先用「匯出 JSON → 角色備份」備份。";
+    if (!bar || updateNotice === kind || updateNotice === "conflict") return;
     const button = byId("tab-lock-primary");
+    if (!updateNotice) button.addEventListener("click", () => void loadLatestSave(button));
+    updateNotice = kind;
+    byId("tab-lock-bar-title").textContent = UPDATE_NOTICES[kind].title;
+    byId("tab-lock-bar-text").textContent = UPDATE_NOTICES[kind].text;
     button.textContent = "載入最新存檔";
-    button.addEventListener("click", async () => {
-      const confirmed = await globalScope.AppDialog.requestDecision({
-        title: "載入最新存檔", message: "載入最新存檔會捨棄這個分頁的修改。",
-        cancelLabel: "繼續編輯（暫不儲存）", confirmLabel: "載入最新存檔", trigger: button
-      });
-      if (confirmed) { cancelPendingAutosaveForClear(); location.reload(); }
-    });
     bar.hidden = false;
   }
 
-  globalScope.WorkspaceApp = Object.freeze({ start, setupShare, showConflict, resumeLegacyImport, chooseExport,
+  async function loadLatestSave(trigger) {
+    if (updateNotice === "newer") { await followNewerSave("resume"); return; }
+    const confirmed = await globalScope.AppDialog.requestDecision({
+      title: "載入最新存檔", message: "載入最新存檔會捨棄這個分頁的修改。",
+      cancelLabel: "繼續編輯（暫不儲存）", confirmLabel: "載入最新存檔", trigger
+    });
+    if (confirmed) { cancelPendingAutosaveForClear(); location.reload(); }
+  }
+
+  const showConflict = () => showUpdateNotice("conflict");
+  const showNewerSave = () => showUpdateNotice("newer");
+
+  globalScope.WorkspaceApp = Object.freeze({ start, setupShare, showConflict, showNewerSave, resumeLegacyImport, chooseExport,
     offerPendingJournal, getSharedJournal: () => sharedAttachments.journal });
 })(window);

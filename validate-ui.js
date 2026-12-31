@@ -21892,9 +21892,13 @@ async function verifyExitCopy(browser, url) {
   } finally { await context.close(); }
 }
 
+// 關掉分頁通知，只核對存檔與切回時的檢查。通知本身見 verifyTabSync。
+const withoutTabNotices = context => context.addInitScript(() => { delete window.BroadcastChannel; });
+
 // 上一頁或往回滑叫回舊畫面。測試瀏覽器不會真的叫回，改在別的分頁先存檔，再送出相同的事件。
 async function verifyPageReturn(browser, url) {
   const { context, page, newTab } = await newUiContext(browser);
+  await withoutTabNotices(context);
   const ready = target => target.waitForFunction(() => window.WorkspaceCharacters?.getActive()
     && document.getElementById("alignment")?.dataset.autosaveBound === "true");
   const spells = target => target.evaluate(() => SpellManagement.getPlayerEntries().map(entry => entry.spellId));
@@ -21961,7 +21965,7 @@ async function verifyPageReturn(browser, url) {
     await openSettings(reader);
     assert.equal(await setSpells(page, ["bane"]), true);
     await comeBack(reader);
-    await reader.locator("#tab-lock-bar").waitFor({ state: "visible" });
+    await reader.locator("#tab-lock-bar").getByText("這張角色卡有較新的存檔。", { exact: true }).waitFor();
     await stayed(reader);
     await reader.close();
 
@@ -22010,9 +22014,146 @@ async function verifyPageReturn(browser, url) {
   } finally { await context.close(); }
 }
 
+// 同一張角色開在兩個分頁：一頁存檔，另一頁自動跟上。
+async function verifyTabSync(browser, url) {
+  const { context, page, newTab } = await newUiContext(browser);
+  const ready = target => target.waitForFunction(() => window.WorkspaceCharacters?.getActive()
+    && document.getElementById("alignment")?.dataset.autosaveBound === "true" && !autosaveDirty);
+  const note = target => target.locator("#class-extra").inputValue();
+  const save = (target, value) => target.evaluate(async text => {
+    document.getElementById("class-extra").value = text;
+    return await saveAllFields();
+  }, value);
+  const mark = async (...targets) => {
+    for (const target of targets) {
+      await prepareOwnerNavigation(target);
+      await target.evaluate(() => { window.oldView = true; });
+    }
+  };
+  const kept = target => target.evaluate(() => window.oldView === true);
+  const followed = async (target, value) => {
+    await target.waitForFunction(() => !window.oldView);
+    await ready(target);
+    assert.equal(await note(target), value);
+  };
+  // 通知後最多等 1.5 秒才檢查，這段時間過後仍沒動作才算沒有重新載入。
+  const settle = target => target.waitForTimeout(2200);
+  const bar = target => target.locator("#tab-lock-bar");
+  try {
+    await gotoWorkspaceSheet(page, url);
+    await page.evaluate(async () => {
+      applyStateObject({ class: "cleric", level: "5", race: "dwarf", background: "soldier", wis: "16" });
+      await saveAllFields();
+    });
+    await ready(page);
+    const sheet = currentTestUrl(page);
+    const second = await newTab();
+    await gotoWorkspaceSheet(second, sheet);
+    await ready(second);
+
+    // 另一張角色與選角頁不受影響。
+    const otherId = await page.evaluate(() => WorkspaceCharacters.create({ __saveVersion: 8 }).then(role => role.id));
+    const otherUrl = new URL(url); otherUrl.searchParams.set("character", otherId);
+    const different = await newTab();
+    await gotoWorkspaceSheet(different, otherUrl.href);
+    await ready(different);
+    const home = await newTab();
+    await home.goto(url);
+    await home.locator(".workspace-character").first().waitFor();
+    await home.locator(".workspace-character").first().evaluate(card => { card.dataset.oldCard = "true"; });
+
+    // 只切頁籤不通知。沒有未存內容的分頁自動更新，留在自己的頁籤。
+    await mark(page, second, different, home);
+    await second.evaluate(() => showTab("skills"));
+    await settle(page);
+    assert.equal(await kept(page), true, "只切頁籤，另一頁不重新載入");
+    assert.equal(await save(page, "第一頁存檔"), true);
+    await followed(second, "第一頁存檔");
+    assert.equal(await second.evaluate(() => document.querySelector(".tab-content.active").id), "tab-skills");
+    // 更新完的分頁不會反過來讓第一頁重新載入。
+    await mark(second);
+    await settle(second);
+    await settle(second);
+    assert.deepEqual([await kept(page), await kept(second), await kept(different), await kept(home)], [true, true, true, true]);
+    assert.equal(await home.locator('.workspace-character[data-old-card="true"]').count(), 1, "選角頁不隨每次存檔重畫");
+    await Promise.all([different.close(), home.close()]);
+
+    // 反方向也會更新，跑團中的分頁留在原本的跑團畫面。
+    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("spells"); });
+    await page.waitForFunction(() => !autosaveDirty);
+    await mark(page);
+    assert.equal(await save(second, "第二頁存檔"), true);
+    await followed(page, "第二頁存檔");
+    assert.deepEqual(await page.evaluate(() => [TabletopMode.getMode(), TabletopMode.getPanel()]), ["tabletop", "spells"]);
+    await page.evaluate(() => TabletopMode.setMode("sheet"));
+
+    // 開著視窗時只提示。關掉視窗後由玩家載入，沒有修改就不再確認。
+    await openSettings(second);
+    await mark(second);
+    assert.equal(await save(page, "視窗開著"), true);
+    await bar(second).getByText("這張角色卡有較新的存檔。", { exact: true }).waitFor();
+    assert.equal(await kept(second), true);
+    await second.keyboard.press("Escape");
+    await second.locator('.app-dialog[data-variant="menu-settings"]').waitFor({ state: "detached" });
+    await closeMenu(second);
+    await bar(second).getByRole("button", { name: "載入最新存檔", exact: true }).click();
+    await followed(second, "視窗開著");
+    assert.equal(await bar(second).isVisible(), false);
+
+    // 正在輸入時不打斷。接著改了內容就是衝突，兩份都留著。
+    await second.evaluate(() => showTab("basic"));
+    await second.locator("#class-extra").focus();
+    await mark(second);
+    assert.equal(await save(page, "第一頁的版本"), true);
+    await bar(second).getByText("這張角色卡有較新的存檔。", { exact: true }).waitFor();
+    await second.locator("#class-extra").fill("第二頁的版本");
+    await bar(second).getByText("另一個分頁已儲存這張角色卡。", { exact: true }).waitFor();
+    await settle(second);
+    assert.deepEqual([await kept(second), await note(second), await note(page)], [true, "第二頁的版本", "第一頁的版本"]);
+    await second.close();
+
+    // 切回時一次來好幾個事件，只查一次。
+    assert.equal(await page.evaluate(async () => {
+      const get = IDBObjectStore.prototype.get;
+      let reads = 0;
+      IDBObjectStore.prototype.get = function (...args) { reads += 1; return get.apply(this, args); };
+      dispatchEvent(new Event("focus"));
+      document.dispatchEvent(new Event("visibilitychange"));
+      dispatchEvent(new Event("focus"));
+      await new Promise(resolve => setTimeout(resolve, 300));
+      IDBObjectStore.prototype.get = get;
+      return reads;
+    }), 1);
+
+    // 分享頁不跟著更新。
+    const share = await newTab();
+    await share.goto(url + await page.evaluate(() => encodeStateToHash(collectShareState())));
+    await share.waitForFunction(() => window.SHARE_MODE === true && document.documentElement.classList.contains("is-share-mode"));
+    await share.evaluate(() => { window.oldView = true; });
+    assert.equal(await save(page, "分享頁不跟"), true);
+    await settle(share);
+    assert.equal(await kept(share), true);
+    await share.close();
+
+    // 別頁刪掉角色就回選角頁。
+    const remover = await newTab();
+    await gotoWorkspaceSheet(remover, sheet);
+    await mark(page);
+    await remover.evaluate(async () => {
+      cancelPendingAutosaveForClear();
+      await WorkspaceCharacters.removeActive(0);
+      Twd20Data.publish("characters");
+    });
+    await page.waitForFunction(() => !window.oldView);
+    await page.locator("#workspace-home").getByRole("button", { name: "新增角色", exact: true }).waitFor();
+    console.log("Tab sync: idle tabs follow the latest save and keep their view, dialogs and typing only prompt, edits on both sides stay, other cards, home and shares are left alone, deleted characters go home.");
+  } finally { await context.close(); }
+}
+
 async function verifyTabLock(browser, url) {
   for (const disableLocks of [false, true]) {
     const context = await browser.newContext({ reducedMotion: "reduce" });
+    await withoutTabNotices(context);
     if (disableLocks) await context.addInitScript(() => {
       try { Object.defineProperty(Navigator.prototype, "locks", { get: () => undefined }); } catch (_error) {}
     });
@@ -22142,7 +22283,7 @@ function listChecks(sections) {
     verifyWorkspaceLibraryLimits, verifyWorkspaceSaveLimits
   );
   if (all || sections.has("--data-only") || sections.has("--tab-lock-only")) add(
-    verifyUserLibraryTabs, verifyUnreadableLibraryTabs, verifyWorkspaceLibraryRetention, verifyTabLock
+    verifyUserLibraryTabs, verifyUnreadableLibraryTabs, verifyWorkspaceLibraryRetention, verifyTabLock, verifyTabSync
   );
   if (all || sections.has("--data-only")) add(
     verifyUserLibraryMerge, verifyCustomSpellSavePaths, verifyUserFeatProficiencyGrants, verifyUserFeatGrantEffects,

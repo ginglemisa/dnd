@@ -34,9 +34,13 @@
     return channel;
   }
 
+  function announce(topic) {
+    notifyChannel()?.postMessage(topic);
+  }
+
   function publish(topic) {
     deliver(topic);
-    notifyChannel()?.postMessage(topic);
+    announce(topic);
   }
 
   function subscribe(callback) {
@@ -212,6 +216,6 @@
   globalScope.Twd20Data = Object.freeze({
     DATABASE, LIMITS, LIBRARY_STORES, JOURNAL_STORES, JOURNAL_KIND, PENDING_JOURNAL_OWNER,
     JOURNAL_COPIED_KEY, JOURNAL_INVALID_KEY, open, transaction, receive,
-    readLibraryFrom, writeLibraryIn, readLibrary, changeLibrary, publish, subscribe, id, bytes, issue
+    readLibraryFrom, writeLibraryIn, readLibrary, changeLibrary, announce, publish, subscribe, id, bytes, issue
   });
 })(window);

@@ -323,6 +323,8 @@
       if (active?.id !== target) throw db.issue("conflict", "已切換到另一張角色卡。");
       if (sameContent(active, { state, settings: fields })) return active;
       active = await writeRecord(started => editRecord(target, active.revision, createRecord(state, fields, { id: target, revision }), started));
+      // 只告訴開著這張角色的其他分頁，選角頁不必跟著每次存檔重畫。
+      if (active.revision === revision) db.announce(`character:${target}`);
       return active;
     }).finally(() => { pendingRevisions = pendingRevisions.filter(item => item !== revision); }).then(record => {
       // 資料庫已有這份或更新的內容，備份用不到了。
