@@ -35,12 +35,12 @@
     return element("p", tone ? `workspace-dialog__note workspace-dialog__note--${tone}` : "workspace-dialog__note", text);
   }
 
-  function showChoices({ title, choices, trigger, headerNote, plain = false, hasCharacter = true }) {
+  function showChoices({ title, choices, trigger, headerNote, hasCharacter = true }) {
     return window.AppDialog.showContent({
       title, trigger, headerNote, variant: "workspace-choices", initialFocus: "content",
       actions: [{ label: "取消", value: false }],
       renderContent(body, dialog) {
-        const list = element("div", plain ? "workspace-choices workspace-choices--plain" : "workspace-choices");
+        const list = element("div", "workspace-choices");
         for (const [value, label, description] of choices) {
           const control = button(null, "workspace-choice", () => dialog.close(value));
           const name = element("strong", "workspace-choice__label", label);
@@ -66,7 +66,7 @@
       ["sheet", "認識角色卡", "了解如何建立角色、決定屬性、選擇裝備、管理法術與搜尋規則。"],
       ["tabletop", "初次遊玩", "練習跑團模式的基本操作，從擲骰到完成你的回合。"]
     ];
-    return showChoices({ title: "使用說明", choices, trigger, plain: true });
+    return showChoices({ title: "使用說明", choices, trigger });
   }
 
   function chooseExport({ hasCharacter = true, shareMode = false, hasSharedJournal = false, trigger } = {}) {

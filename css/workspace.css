@@ -328,7 +328,7 @@
   color: var(--text-muted);
 }
 
-.workspace-choices:not(.workspace-choices--plain) {
+.workspace-choices {
   border-top: 1px solid var(--border-strong);
 }
 
