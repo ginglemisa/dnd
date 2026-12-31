@@ -350,6 +350,8 @@
       editable: Object.freeze({
         sourcePdfPath: SHARED_PDF_SOURCE_PATH,
         fontPath: 'fonts/NotoSansTC-Regular-IdentityCID.otf',
+        appearanceFontAlias: 'NotoTCEdit',
+        postscriptName: 'NotoSansTC-Regular',
         subsetFont: false,
         flattenForm: false,
         layoutId: 'editable'
@@ -812,11 +814,76 @@
     pdfDoc.registerFontkit(globalScope.fontkit);
     const fontBytes = await getCjkFontBytes(profile.fontPath);
     if (!fontBytes) throw new Error('字型載入失敗');
-    const cjkFont = await pdfDoc.embedFont(fontBytes, { subset: profile.subsetFont });
+    const cjkFont = await pdfDoc.embedFont(fontBytes, { subset: profile.subsetFont, customName: profile.postscriptName });
     // 空白橫式角色卡可能沒有任何文字。fontkit 無法寫出空的 CFF 子集，
     // 預先收錄空格即可讓空白卡照常完成匯出，不會在頁面畫出額外文字。
     if (profile.layoutId === 'compact') cjkFont.encodeText(' ');
     return { font: cjkFont, fontName: cjkFont?.name || '', fontPath: profile.fontPath };
+  }
+
+  // PDF CMap 每段最多 100 筆。自訂 Encoding 以雙位元組字碼讀取輸入，
+  // 兩份 ToUnicode 則分別將首繪的 CID 和編輯後的字碼還原為 Unicode。
+  function landscapeCMap(context, name, entries, encoding = false) {
+    const { PDFString } = globalScope.PDFLib;
+    const ordering = encoding ? 'Identity' : 'UCS';
+    const operator = encoding ? 'cidchar' : 'bfchar';
+    const lines = [
+      '/CIDInit /ProcSet findresource begin', '12 dict begin', 'begincmap',
+      `/CIDSystemInfo << /Registry (Adobe) /Ordering (${ordering}) /Supplement 0 >> def`,
+      `/CMapName /${name} def`, `/CMapType ${encoding ? 1 : 2} def`, '/WMode 0 def',
+      '1 begincodespacerange\n<0000> <FFFF>',
+      'endcodespacerange'
+    ];
+    for (let i = 0; i < entries.length; i += 100) {
+      const group = entries.slice(i, i + 100);
+      lines.push(`${group.length} begin${operator}`, ...group, `end${operator}`);
+    }
+    lines.push('endcmap', 'CMapName currentdict /CMap defineresource pop', 'end', 'end', '');
+    return context.flateStream(lines.join('\n'), encoding ? {
+      Type: 'CMap', CMapName: name, WMode: 0,
+      CIDSystemInfo: { Registry: PDFString.of('Adobe'), Ordering: PDFString.of(ordering), Supplement: 0 }
+    } : {});
+  }
+
+  async function embedLandscapeEditingFont(pdfDoc, font, editingRef) {
+    await font.embed();
+    const { PDFName, PDFHexString } = globalScope.PDFLib;
+    const { context } = pdfDoc;
+    const display = context.lookup(font.ref);
+    // 這份 IdentityCID 字型的 GID 就是 CID。PDF.js 反查 CFF 字形時只能取一個
+    // 字碼，故優先採用一般漢字，避免「長、力、月」等被同形部首搶走。
+    const byCid = new Map();
+    const face = font.embedder.font;
+    for (const code of font.getCharacterSet()) {
+      if (code < 32) continue;
+      const cid = face.glyphForCodePoint(code).id;
+      if (!cid) continue;
+      const preferred = (code >= 0x3400 && code <= 0x9fff) || code === 0x20
+        || '–‧／〈〉～　'.includes(String.fromCodePoint(code));
+      if (preferred || !byCid.has(cid)) byCid.set(cid, code);
+    }
+    // Poppler 只接受兩個位元組的 ToUnicode 來源碼。這份字型沒有私用區字形，
+    // 用空的私用區碼位轉接非 BMP 字形。/V 與 ToUnicode 目的端仍保留完整 Unicode。
+    let spare = 0xe000;
+    const drawn = [], encoding = [], unicode = [];
+    for (const [cid, code] of byCid) {
+      const hex = PDFHexString.fromText(String.fromCodePoint(code)).asString().slice(4); // 去除 BOM
+      drawn.push(`<${cid.toString(16).padStart(4, '0')}> <${hex}>`);
+      const input = code <= 0xffff ? hex : (spare++).toString(16).toUpperCase();
+      encoding.push(`<${input}> ${cid}`);
+      unicode.push(`<${input}> <${hex}>`);
+    }
+    context.assign(display.get(PDFName.of('ToUnicode')),
+      landscapeCMap(context, 'NotoTC-CID-UCS', drawn));
+    // /AP 的 Identity-H 直接拿來當 /DA 可能讓編輯中的中文消失。
+    // 另外註冊 Type0 供閱讀器重繪，兩者共用同一份字型檔和字寬。
+    const name = 'NotoTC-UCS-H';
+    context.assign(editingRef, context.obj({
+      Type: 'Font', Subtype: 'Type0', BaseFont: `${font.name}-${name}`,
+      DescendantFonts: display.get(PDFName.of('DescendantFonts')),
+      Encoding: context.register(landscapeCMap(context, name, encoding, true)),
+      ToUnicode: context.register(landscapeCMap(context, 'NotoTC-Edit-UCS', unicode))
+    }));
   }
 
   // fontkit 匯出的子集是 CID-keyed CFF，pdf-lib 卻沿用原始 OTF 容器的標籤。
@@ -1551,12 +1618,34 @@
     ['note', '學派、持續時間與備註', 266]
   ];
 
-  function paginateLandscapeDetails(sections, font) {
+  function paginateLandscapeDetails(sections, font, editable) {
     const pages = [];
     const firstPage = {};
-    const bodyLine = font.heightAtSize(DETAIL_BODY_SIZE) * 1.2;
+    const bodyLine = editable ? DETAIL_BODY_SIZE * 1.5 : font.heightAtSize(DETAIL_BODY_SIZE) * 1.2;
     const titleLine = font.heightAtSize(DETAIL_TITLE_SIZE) * 1.2;
-    const wrap = (text, size, width) => wrapPdfTextToWidth(text, value => font.widthOfTextAtSize(value, size), width);
+    // 保留原文切點。換欄時只把該欄的文字寫入 /V，軟換行只畫在 /AP。
+    const wrap = (text, size, width) => text.split('\n').flatMap(paragraph => {
+      const rows = wrapPdfTextToWidth(paragraph, value => font.widthOfTextAtSize(value, size), width);
+      let offset = 0;
+      return rows.map((line, index) => {
+        const start = offset;
+        const last = index === rows.length - 1;
+        offset = last ? paragraph.length : paragraph.indexOf(line, start) + line.length;
+        return { line, raw: paragraph.slice(start, offset), last };
+      });
+    });
+    const blockText = rows => ({
+      appearance: rows.map(row => row.line).join('\n'),
+      value: rows.map((row, i) => (i && rows[i - 1].last ? '\n' : '') + row.raw).join('')
+    });
+    // 短段落之間留一行修改空間。長段落依折行數預留，總共最多三行。
+    // 跨欄時先放正文，避免只為空行增加一頁。
+    const bodyHeight = rows => {
+      if (!editable || rows.length < 2) return rows.length * bodyLine;
+      const gaps = rows.slice(0, -1).filter(row => row.last).length;
+      const wraps = rows.length - 1 - gaps;
+      return (rows.length + Math.min(3, gaps, Math.max(1, wraps))) * bodyLine;
+    };
     let column = 2;
     let top = DETAIL_BOTTOM;
     const nextColumn = () => {
@@ -1576,9 +1665,10 @@
         const space = () => top - DETAIL_BOTTOM - (heading ? DETAIL_SECTION_HEIGHT : 0) - titleHeight - 5;
         const capacity = () => Math.floor(space() / bodyLine);
         do {
-          const whole = titleHeight + 5 + lines.length * bodyLine + DETAIL_SECTION_HEIGHT;
+          const required = bodyHeight(lines);
+          const whole = titleHeight + 5 + required + DETAIL_SECTION_HEIGHT;
           if (space() < Math.min(2, lines.length) * bodyLine
-            || (lines.length > capacity() && whole <= DETAIL_TOP - DETAIL_BOTTOM)) {
+            || (required > space() && whole <= DETAIL_TOP - DETAIL_BOTTOM)) {
             nextColumn();
             heading = true;
           }
@@ -1591,8 +1681,8 @@
             continued = true;
           }
           const body = lines.splice(0, capacity());
-          const height = body.length ? body.length * bodyLine + 5 : 0;
-          page.push({ column, top, title: title.join('\n'), titleHeight, text: body.join('\n'), height });
+          const height = body.length ? Math.min(bodyHeight(body), space()) + 5 : 0;
+          page.push({ column, top, title: blockText(title), titleHeight, text: blockText(body), height });
           top -= titleHeight + height + 6;
           if (lines.length) {
             nextColumn();
@@ -1688,7 +1778,7 @@
         item.text = normalize(item.text);
       }
     }
-    const { pages, firstPage } = paginateLandscapeDetails(sections, font);
+    const { pages, firstPage } = paginateLandscapeDetails(sections, font, !profile.flattenForm);
     for (const item of overflow) {
       if (item.field) payload[item.field] = `${item.title}見第 ${firstPage.notes} 頁起`;
     }
@@ -1751,13 +1841,14 @@
     };
     // 固定版直接畫出已分行的文字，共用原頁的子集字型，免建數百個暫時表單欄位。
     // 可編輯版每格獨立命名，依閱讀順序登記，沿用原頁的 DA 別名。
-    const addText = (page, name, value, x, top, width, height, size, multiline = false, centered = false) => {
+    const addText = (page, name, value, x, top, width, height, size, options = {}) => {
+      const { multiline, centered, appearance = value } = options;
       if (compact) {
-        if (!value) return;
+        if (!appearance) return;
         const lineHeight = font.heightAtSize(size) * 1.2;
-        const baseline = top - height / 2 + (value.split('\n').length - 1) * lineHeight / 2 - size * 0.38;
+        const baseline = top - height / 2 + (appearance.split('\n').length - 1) * lineHeight / 2 - size * 0.38;
         const left = centered ? x + (width - font.widthOfTextAtSize(value, size)) / 2 : x + 2;
-        page.drawText(value, { x: left, y: baseline, lineHeight, font, size, color: ink });
+        page.drawText(appearance, { x: left, y: baseline, lineHeight, font, size, color: ink });
         return;
       }
       const field = form.createTextField(name);
@@ -1765,11 +1856,34 @@
       if (centered) field.setAlignment(TextAlignment.Center);
       const da = `/${fontAlias} ${size} Tf 0 g`;
       field.acroField.setDefaultAppearance(da);
-      if (value) field.setText(value);
+      if (value && !multiline) field.setText(value);
       field.addToPage(page, { x, y: top - height, width, height, font, borderWidth: 0,
         borderColor: undefined, backgroundColor: undefined, textColor: ink });
+      if (multiline && value) {
+        field.setText(value);
+        // 9 pt 內文的預設行距約 16 pt，閱讀器重繪常落在 12–13 pt。
+        // 首繪也用接近的行距，讓預留的空間能供玩家繼續填寫。
+        field.updateAppearances(font, () => globalScope.PDFLib.drawTextField({
+          x: 0, y: 0, width, height, borderWidth: 0, padding: 1,
+          font: font.name, fontSize: size, textColor: ink,
+          textLines: appearance.split('\n').map((line, i) => ({
+            encoded: font.encodeText(line), x: 1, y: height - size * (1.2 + i * 1.4)
+          }))
+        }));
+      }
       field.acroField.setDefaultAppearance(da);
       form.markFieldAsClean(field.ref);
+      // 續頁每欄只顯示一次，仿範本將欄位與註解合一。否則 Poppler 會把
+      // 修改寫到子註解的 /V，表單樹仍讀出父欄位的舊值。
+      const widgetRef = field.acroField.Kids().get(0);
+      const dict = field.acroField.dict;
+      for (const [key, item] of pdfDoc.context.lookup(widgetRef).entries()) {
+        if (key !== PDFName.of('Parent')) dict.set(key, item);
+      }
+      dict.delete(PDFName.of('Kids'));
+      page.node.removeAnnot(widgetRef);
+      page.node.addAnnot(field.ref);
+      pdfDoc.context.delete(widgetRef);
     };
     if (pages.length) {
       const refs = ['特性  3', firstPage.race && '種族  ' + firstPage.race, firstPage.feats && '專長  ' + firstPage.feats,
@@ -1792,7 +1906,7 @@
             for (let y = top - 35; y > DETAIL_BOTTOM; y -= 22) rule(page, x + 2, y, x + DETAIL_COLUMN_WIDTH, y);
           } else {
             addText(page, `memo-${block.column + 1}`, '', x + 2, top - 16, DETAIL_COLUMN_WIDTH - 2,
-              top - 16 - DETAIL_BOTTOM, DETAIL_BODY_SIZE, true);
+              top - 16 - DETAIL_BOTTOM, DETAIL_BODY_SIZE, { multiline: true });
           }
           continue;
         }
@@ -1805,10 +1919,10 @@
         }
         id++;
         page.drawRectangle({ x: x + 1, y: top - 11, width: 4, height: 4, color: ink });
-        addText(page, `detail-${id}-title`, block.title, x + 9, top, DETAIL_COLUMN_WIDTH - 9, block.titleHeight,
-          DETAIL_TITLE_SIZE, block.title.includes('\n'));
-        if (block.height) addText(page, `detail-${id}-text`, block.text, x + 2, top - block.titleHeight,
-          DETAIL_COLUMN_WIDTH - 2, block.height, DETAIL_BODY_SIZE, true);
+        addText(page, `detail-${id}-title`, block.title.value, x + 9, top, DETAIL_COLUMN_WIDTH - 9, block.titleHeight,
+          DETAIL_TITLE_SIZE, { multiline: block.title.appearance.includes('\n'), appearance: block.title.appearance });
+        if (block.height) addText(page, `detail-${id}-text`, block.text.value, x + 2, top - block.titleHeight,
+          DETAIL_COLUMN_WIDTH - 2, block.height, DETAIL_BODY_SIZE, { multiline: true, appearance: block.text.appearance });
       }
     }
     for (let index = 0; index < spellPages; index++) {
@@ -1849,7 +1963,7 @@
           } else {
             const value = fields[name] || '';
             const size = value ? Math.min(10, Math.floor((width - 10) / font.widthOfTextAtSize(value, 1) * 10) / 10) : 10;
-            addText(page, name, value, x + 3, top - 0.5, width - 6, rowHeight - 1, size, false, prefix === 'sp-level-');
+            addText(page, name, value, x + 3, top - 0.5, width - 6, rowHeight - 1, size, { centered: prefix === 'sp-level-' });
           }
           x += width;
         }
@@ -1915,7 +2029,8 @@
       console.info('以下欄位未成功寫入 PDF（可能不存在或型別不符）：', missingFields);
     }
 
-    const defaultAppearanceFontAlias = profile.appearanceFontAlias || (profile.flattenForm ? 'Noto' : 'NotoMono');
+    const defaultAppearanceFontAlias = profile.appearanceFontAlias || 'Noto';
+    const editingRef = profile.layoutId === 'editable' ? pdfDoc.context.nextRef() : undefined;
     normalizeProblematicFieldDA(globalScope.PDFLib, pdfDoc, form, undefined, defaultAppearanceFontAlias);
     applyTemplateFieldSettings(form, layoutSettings);
     applyFieldAdjustments(form, layoutSettings);
@@ -1950,7 +2065,7 @@
       globalScope.PDFLib,
       pdfDoc,
       form,
-      profile.flattenForm ? fontEmbedResult.font.ref : undefined,
+      profile.flattenForm ? fontEmbedResult.font.ref : editingRef,
       defaultAppearanceFontAlias
     );
     if (profile.layoutId === 'editable') {
@@ -1978,6 +2093,7 @@
       console.info(`PDF 匯出已移除 ${removedObjectGenerations} 個被取代的間接物件 generation。`);
     }
 
+    if (editingRef) await embedLandscapeEditingFont(pdfDoc, fontEmbedResult.font, editingRef);
     if (profile.subsetFont) await embedCjkSubset(pdfDoc, fontEmbedResult.font);
     const outputBytes = await pdfDoc.save({
       updateFieldAppearances: false,
