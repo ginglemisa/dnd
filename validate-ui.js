@@ -2228,9 +2228,14 @@ async function verifyPdf(page, fieldsOnly) {
     const checkTabOrder = doc => {
       const fields = doc.getForm().getFields();
       const names = new Map(fields.map(field => [field.ref.toString(), field.getName()]));
+      if (new Set(names.values()).size !== fields.length) throw new Error("Landscape PDF field names must be unique");
       const pages = doc.getPages().map(page => {
         if (page.node.get(PDFLib.PDFName.of("Tabs"))?.toString() !== "/A") throw new Error("Landscape PDF must use annotation order for Tab");
-        return page.node.Annots().asArray().map(ref => names.get(ref.toString()));
+        // 範本的欄位與註解是同一物件，pdf-lib 新建的註解則以 Parent 指回欄位。
+        return page.node.Annots().asArray().map(ref => {
+          const parent = doc.context.lookup(ref, PDFLib.PDFDict).get(PDFLib.PDFName.of("Parent"));
+          return names.get((parent || ref).toString());
+        });
       });
       const order = pages.flat();
       if (order.length !== fields.length || order.some((name, i) => name !== fields[i].getName())) throw new Error("Landscape PDF tab and form orders differ");
@@ -2338,7 +2343,7 @@ async function verifyPdf(page, fieldsOnly) {
       try {
         await exportCharacterPdfFromState({ class: 'fighter', level: '1', ...landscapeState }, { outputMode: 'compact', characterName: '艾尼克斯', englishName: 'Enix Zakarum' });
         const compact = await PDFLib.PDFDocument.load(await blob.arrayBuffer());
-        if (!checkedCompact || compact.catalog.has(PDFLib.PDFName.of('AcroForm'))) throw new Error('Compact flattening');
+        if (!checkedCompact || compact.getPageCount() !== 2 || compact.catalog.has(PDFLib.PDFName.of('AcroForm'))) throw new Error('Compact flattening');
         const measurement = await validateCompactEnglishName('Enix Zakarum');
         if (Math.abs(measurement.maxWidth - (140.47 - 3)) > 0.001) throw new Error('English name validation width');
         const editableMeasurement = await validatePdfEnglishName('Enix Zakarum', 'editable');
@@ -2359,6 +2364,74 @@ async function verifyPdf(page, fieldsOnly) {
         const descriptor = font?.lookup(PDFName.of("DescendantFonts"))?.lookup(0, PDFDict)?.lookup(PDFName.of("FontDescriptor"), PDFDict);
         if (descriptor && ["FontFile", "FontFile2", "FontFile3"].some(key => descriptor.has(PDFName.of(key)))) throw new Error(`Editable field font is not embedded: ${label}`);
       };
+
+      // 匯出實際檔案再讀表單。剛好一頁、溢出一列、再跨一頁，並保留同名法術各自的來源與免費次數。
+      const spells = SpellCatalog.getAllSpells().map(({ spellId, level }) => ({ spellId, level }));
+      const rows = [
+        ...spells.filter(s => s.level === 1 && s.spellId !== "detect-magic").slice(0, 20),
+        { spellId: "detect-magic", spellSource: "class", spellClass: "wizard", sourceLabel: "法師", sourceKey: "wizard-detect", freeUses: 1, freeUsesRecover: "short" },
+        { spellId: "detect-magic", spellSource: "class", spellClass: "druid", sourceLabel: "德魯伊", sourceKey: "druid-detect" },
+        ...spells.filter(s => s.level > 1).sort((a, b) => a.level - b.level).slice(0, 60)
+      ];
+      const feats = ["強韌體魄", "熟習", "醫療兵", "臨陣施法", "封鎖者", "尋物好手", "異獸之友", "生死之交", "擒抱者", "迅捷步法", "道聽塗說", "警覺"];
+      const character = { class: "druid", level: "10", subclass: "land", race: "dwarf", int: "18", wis: "18",
+        druid: { knownForms: ["wolf", "giant_spider"] },
+        __multiclass: { enabled: true, classes: [{ classId: "wizard", level: 10, subclassId: "evoker" }] } };
+      const notes = Array.from({ length: 120 }, (_, i) => `旅程第${i + 1}天`).join("\n");
+      applyStateObject(character);
+      try {
+        for (const count of [20, 21, rows.length]) {
+          const entries = rows.slice(0, count);
+          if (count === 20) entries[19] = { spellId: "plant-growth", level: 3 };
+          const state = { ...character, __spellManagement: { version: 2, manual: true, entries } };
+          if (count === rows.length) {
+            feats.forEach((feat, i) => { state[`feat-${i}`] = feat; });
+            state["spell-notes"] = notes;
+            state.__wizardSpellbook = { version: 2, manualSpellIds: [...new Set(entries.map(row => row.spellId))] };
+          }
+          const result = await exportCharacterPdfFromState(state, { outputMode: "editable", sheetTemplate: "third-party" });
+          const doc = await PDFLib.PDFDocument.load(await blob.arrayBuffer());
+          checkTabOrder(doc);
+          const form = doc.getForm();
+          checkEditingFont(form, "landscape continuation");
+          const text = name => form.getTextField(name).getText() || "";
+          if (result.missingFields.length || entries.some(({ spellId }, i) => text(`sp-name-${i + 1}`) !== SpellCatalog.getSpell(spellId).nameZh)) {
+            throw new Error(`Landscape spell rows missing or out of order: ${count}`);
+          }
+          if (count === 20) {
+            if (form.getFieldMaybe("sp-name-21")) throw new Error("Exactly 20 spells need no continuation");
+            if (text("sp-cast-time-20") !== "見備註" || !text("note20").includes("動作或8小時")) throw new Error("Missing alternative casting time");
+            continue;
+          }
+          if (!form.getCheckBox("sp-c-21").isChecked() || !form.getCheckBox("sp-r-21").isChecked() || form.getCheckBox("sp-m-21").isChecked()
+            || !text("note21").includes("免費1/短休") || text("extra1").includes("其他準備法術")) throw new Error("Spell continuation lost flags or notes");
+          if (count === 21) {
+            if (text("sp-name-22") || form.getField("sp-name-22").isReadOnly()) throw new Error("Spare continuation rows must remain editable");
+            continue;
+          }
+          if (!text("sp-source-21") || !text("sp-source-22") || text("sp-source-21") === text("sp-source-22") || text("note22").includes("免費")) {
+            throw new Error("Distinct sources of the same spell must remain independent");
+          }
+          const details = form.getFields().filter(field => field.getName().startsWith("detail-"));
+          if (details.some(field => field.isReadOnly() || !field.acroField.getWidgets()[0].getAppearances()?.normal)) throw new Error("Missing editable detail appearance");
+          const prose = details.map(field => field.getText()).join("").replace(/\s/g, "");
+          // 大地之援依德魯伊 10 級（3d6）而非總等級 20 級（4d6）。警覺在首頁已放不下。
+          for (const phrase of ["荒野形態", "已知形態：狼、巨蜘蛛", "3d6黯蝕傷害", "震顫感知", "自願盟友", "塑能學派"]) {
+            if (!prose.includes(phrase)) throw new Error(`Missing multiclass, race or feat detail: ${phrase}`);
+          }
+          if (!text("extra1").includes("法術書見第") || !prose.includes("1環｜21道") || !prose.includes("偵測魔法*")) {
+            throw new Error("Large spellbook lost its page reference, grouping or ritual marker");
+          }
+          if (prose.match(/旅程第\d+天/gu)?.join("\n") !== notes) throw new Error("Long notes must be preserved exactly once, in order");
+          form.getTextField("sp-name-21").setText("修改後");
+          form.getCheckBox("sp-c-21").uncheck();
+          const edited = (await PDFLib.PDFDocument.load(await doc.save({ updateFieldAppearances: false }))).getForm();
+          if (edited.getTextField("sp-name-21").getText() !== "修改後" || edited.getTextField("sp-name-22").getText() !== "偵測魔法"
+            || edited.getCheckBox("sp-c-21").isChecked() || !edited.getCheckBox("sp-c-22").isChecked()) throw new Error("Editing a continuation affected another row");
+        }
+      } finally {
+        applyStateObject({});
+      }
 
       // equipment1/extra1 appearances use measured lines that pdf-lib keeps
       // as drawn; the editable value keeps only the player's line breaks.

@@ -1026,8 +1026,7 @@
     return Math.min(width - layoutSettings.horizontalPadding, width - 2 * (borderWidth + 1));
   }
 
-  function layoutMeasuredWrapField(field, cjkFont, preferredSize, layoutSettings) {
-    const text = field.getText?.() || '';
+  function layoutMeasuredWrapField(field, cjkFont, preferredSize, layoutSettings, text = field.getText?.() || '') {
     const rectangle = getTextFieldRectangle(field);
     if (!text || !rectangle) return { fontSize: preferredSize, lines: text ? text.split('\n') : [] };
 
@@ -1043,7 +1042,7 @@
       const fontSize = tenths / 10;
       const lines = wrapPdfTextToWidth(text, (value) => cjkFont.widthOfTextAtSize(value, fontSize), maxWidth, wrapOptions);
       const height = lines.length * cjkFont.heightAtSize(fontSize) * lineHeightFactor;
-      if (height <= usableHeight || tenths <= minimumTenths) return { fontSize, lines };
+      if (height <= usableHeight || tenths <= minimumTenths) return { fontSize, lines, overflow: height > usableHeight };
     }
   }
 
@@ -1532,6 +1531,296 @@
     });
   }
 
+  // 橫式表單先算好分頁，才能在前兩頁填入正確的頁碼。續頁沿用同一份字型，
+  // 以獨立的 AcroForm 欄位接續，不複製範本上其他區域或重用原欄位名稱。
+  const DETAIL_COLUMN_WIDTH = 254;
+  const DETAIL_BODY_SIZE = 9;
+  const DETAIL_TITLE_SIZE = 10.5;
+  const DETAIL_TOP = 539;
+  const DETAIL_BOTTOM = 32;
+  const DETAIL_SECTION_HEIGHT = 25;
+  const SPELL_ROWS_PER_PAGE = 25;
+  const SPELL_COLUMNS = [
+    ['sp-level-', '環', 27], ['sp-name-', '法術名稱', 135], ['sp-source-', '來源', 121],
+    ['sp-cast-time-', '施法時間', 71], ['sp-range-', '射程', 82],
+    ['sp-c-', '專注', 32, true], ['sp-r-', '儀式', 32, true], ['sp-m-', '材料', 32, true],
+    ['note', '學派、持續時間與備註', 266]
+  ];
+
+  function paginateLandscapeDetails(sections, font) {
+    const pages = [];
+    const firstPage = {};
+    const bodyLine = font.heightAtSize(DETAIL_BODY_SIZE) * 1.2;
+    const titleLine = font.heightAtSize(DETAIL_TITLE_SIZE) * 1.2;
+    const wrap = (text, size, width) => wrapPdfTextToWidth(text, value => font.widthOfTextAtSize(value, size), width);
+    let column = 2;
+    let top = DETAIL_BOTTOM;
+    const nextColumn = () => {
+      column = (column + 1) % 3;
+      if (!column) pages.push([]);
+      top = DETAIL_TOP;
+    };
+    for (const section of sections) {
+      let heading = true;
+      let continued = false;
+      for (const item of section.items) {
+        const title = wrap(item.title, DETAIL_TITLE_SIZE, DETAIL_COLUMN_WIDTH - 17);
+        const lines = item.text ? wrap(item.text, DETAIL_BODY_SIZE, DETAIL_COLUMN_WIDTH - 9) : [];
+        // 超長自填名稱也能跨欄，標題至少與一行內文同行。
+        if (title.length > 2) lines.unshift(...title.splice(1));
+        const titleHeight = title.length * titleLine + 2;
+        const space = () => top - DETAIL_BOTTOM - (heading ? DETAIL_SECTION_HEIGHT : 0) - titleHeight - 5;
+        const capacity = () => Math.floor(space() / bodyLine);
+        do {
+          const whole = titleHeight + 5 + lines.length * bodyLine + DETAIL_SECTION_HEIGHT;
+          if (space() < Math.min(2, lines.length) * bodyLine
+            || (lines.length > capacity() && whole <= DETAIL_TOP - DETAIL_BOTTOM)) {
+            nextColumn();
+            heading = true;
+          }
+          const page = pages.at(-1);
+          if (heading) {
+            if (!firstPage[section.kind]) firstPage[section.kind] = 2 + pages.length;
+            page.push({ column, top, section: section.title + (continued ? '（續）' : '') });
+            top -= DETAIL_SECTION_HEIGHT;
+            heading = false;
+            continued = true;
+          }
+          const body = lines.splice(0, capacity());
+          const height = body.length ? body.length * bodyLine + 5 : 0;
+          page.push({ column, top, title: title.join('\n'), titleHeight, text: body.join('\n'), height });
+          top -= titleHeight + height + 6;
+          if (lines.length) {
+            nextColumn();
+            heading = true;
+          }
+        } while (lines.length);
+      }
+    }
+    // 最後一頁的空欄留作可填寫的筆記。只有真正空下來的區域才建立欄位。
+    if (pages.length) {
+      for (; column < 3; column++, top = DETAIL_TOP) {
+        if (top - DETAIL_BOTTOM > 100) pages.at(-1).push({ column, top: top - 4, memo: true });
+      }
+    }
+    return { pages, firstPage };
+  }
+
+  function planLandscapePages(form, font, payload, details) {
+    const { sections, spells, notes, classSummary } = details;
+    const overflow = [];
+    const layout = PDF_LAYOUT_SETTINGS.editable;
+    const normalize = text => normalizePdfOutputText(text || '', PDF_EXPORT_PROFILES['third-party'].editable);
+    for (const fields of spells) {
+      for (const key of Object.keys(fields)) if (typeof fields[key] === 'string') fields[key] = normalize(fields[key]);
+    }
+    // 與原頁使用同一套量測。只在最低字級仍放不下時，將法術書按環階搬到詳頁。
+    const exceeds = (name, text) => layoutMeasuredWrapField(form.getTextField(name), font,
+      layout.fieldMinFontSizes[name], layout, text).overflow;
+    const splitBook = details.books && exceeds('extra1', payload.extra1);
+    if (splitBook) {
+      sections.push(...details.books);
+      payload.extra1 = normalize(details.otherNotes);
+    }
+    for (const [name, title] of [['extra1', '其他特性與備註'], ['equipment1', '攜帶物品']]) {
+      const text = payload[name];
+      const reserve = name === 'extra1' && splitBook ? '\n法術書見第 999 頁起' : '';
+      if (text && exceeds(name, text + reserve)) overflow.push({ title, text, field: name });
+    }
+    const summaryFull = [payload.classFeatures1, payload.classFeatures2].some(value => value.split('\n').length > 17);
+    if (summaryFull && notes) overflow.push({ title: '職業與技能筆記', text: notes });
+    if (summaryFull && details.optionsText) overflow.push({ title: '能力選項', text: details.optionsText });
+    // 狹窄的單行欄位若連最小字級也放不下，完整內容另列，不靠捲動閱讀。
+    const checkWidth = (fields, name, title, width, size) => {
+      const text = fields[name];
+      if (!text || font.widthOfTextAtSize(text, size) <= width) return;
+      overflow.push({ title, text });
+      fields[name] = truncateTextToWidth(text, font, size, width);
+    };
+    for (const [name, title] of [['language1', '語言'], ['weaponsProficiency1', '武器熟練'], ['toolsProficiency1', '工具熟練']]) {
+      const width = layout.fieldAdjustments[name]?.width || getTextFieldRectangle(form.getTextField(name)).width;
+      checkWidth(payload, name, title, width - layout.horizontalPadding, layout.minFontSize);
+    }
+    for (let row = 1; row <= SPELL_ROW_COUNT + spells.length; row++) {
+      const continuation = row > SPELL_ROW_COUNT;
+      const fields = continuation ? spells[row - SPELL_ROW_COUNT - 1] : payload;
+      const spell = fields[`sp-name-${row}`];
+      if (!spell) continue;
+      const note = `note${row}`;
+      for (const [prefix, label, width, checkbox] of SPELL_COLUMNS) {
+        const name = prefix + row;
+        if (checkbox || !fields[name]) continue;
+        const available = continuation ? width - 10 : getTextFieldRectangle(form.getTextField(name)).width - layout.horizontalPadding;
+        // 多種施法時間（例如植物滋長的「動作或8小時」）優先留在同一行，避免截斷關鍵數字。
+        if (!continuation && (prefix === 'sp-cast-time-' || prefix === 'sp-range-')
+          && font.widthOfTextAtSize(fields[name], layout.minFontSize) > available) {
+          const full = [fields[note], `${label}:${fields[name]}`].filter(Boolean).join(' | ');
+          const noteWidth = getTextFieldRectangle(form.getTextField(note)).width - layout.horizontalPadding;
+          if (font.widthOfTextAtSize(full, layout.minFontSize) <= noteWidth) {
+            fields[note] = full;
+            fields[name] = '見備註';
+            continue;
+          }
+        }
+        checkWidth(fields, name, `第 ${row} 列 ${spell} ｜ ${label}`, available, layout.minFontSize);
+      }
+    }
+    if (overflow.length) sections.push({ kind: 'notes', title: '補充資料', items: overflow });
+    for (const section of sections) {
+      section.title = normalize(section.title);
+      for (const item of section.items) {
+        item.title = normalize(item.title);
+        item.text = normalize(item.text);
+      }
+    }
+    const { pages, firstPage } = paginateLandscapeDetails(sections, font);
+    for (const item of overflow) {
+      if (item.field) payload[item.field] = `${item.title}見第 ${firstPage.notes} 頁起`;
+    }
+    if (splitBook) {
+      payload.extra1 = [`法術書見第 ${firstPage.book} 頁起`, payload.extra1].filter(Boolean).join('\n');
+    }
+    if (summaryFull) {
+      const limit = 16;
+      const summary = classSummary.slice(0, 2 * limit - 1).map(normalize);
+      const split = Math.ceil(summary.length / 2);
+      payload.classFeatures1 = summary.slice(0, split).join('\n');
+      payload.classFeatures2 = [...summary.slice(split), '完整特性與筆記見第 3 頁起'].join('\n');
+    }
+    if (details.featsOverflow && firstPage.feats) {
+      payload.feats1 = [...payload.feats1.split('\n').slice(0, 9), `詳見第${firstPage.feats}頁`].join('\n');
+    }
+    if (details.raceSummary && details.raceSummary !== payload.specie_features1 && firstPage.race) {
+      payload.specie_features1 = [...normalize(details.raceSummary).split('\n').slice(0, 9), `詳見第${firstPage.race}頁`].join('\n');
+    }
+    if (firstPage.casting) {
+      // 多組施法數值必須成組縮減，避免命中和 DC 落在不同職業。
+      const keys = ['spell_cast_attri1', 'spell_cast_Mod1', 'spell_cast_DC1', 'spell_cast_toHit1'];
+      if (keys.some(key => font.widthOfTextAtSize(payload[key] || '', 7) > getTextFieldRectangle(form.getTextField(key)).width - 4)) {
+        for (const key of keys) payload[key] = (payload[key] || '').split('／')[0];
+      }
+    }
+    return { pages, firstPage, spells };
+  }
+
+  function appendLandscapePages(pdfDoc, form, font, plan, characterName, fontAlias) {
+    const { pages, spells, firstPage } = plan;
+    const { PDFName, TextAlignment, grayscale } = globalScope.PDFLib;
+    const spellPages = Math.ceil(spells.length / SPELL_ROWS_PER_PAGE);
+    const total = 2 + pages.length + spellPages;
+    const ink = grayscale(0.09);
+    const muted = grayscale(0.32);
+    const lineColor = grayscale(0.75);
+    const label = (page, value, x, y, size, color = ink, right = false) => {
+      if (right) x -= font.widthOfTextAtSize(value, size);
+      page.drawText(value, { x, y, font, size, color });
+    };
+    const rule = (page, x, y, endX, endY, thickness = 0.45, color = lineColor) =>
+      page.drawLine({ start: { x, y }, end: { x: endX, y: endY }, color, thickness });
+    const pad = value => String(value).padStart(2, '0');
+    const template = pdfDoc.getPage(0);
+    const { width, height } = template.getSize();
+    const addPage = (number, heading, section) => {
+      const page = pdfDoc.addPage([width, height]);
+      page.node.set(PDFName.of('Tabs'), PDFName.of('A'));
+      page.drawRectangle({ x: 22, y: 554, width: 45, height: 24, color: ink });
+      label(page, number, 34, 560, 14, grayscale(1));
+      label(page, heading, 78, 559, 15);
+      label(page, section, 200, 560, 9, muted);
+      label(page, characterName, width - 22, 560, 11, ink, true);
+      rule(page, 22, 550, width - 22, 550, 1, ink);
+      rule(page, 22, 26, width - 22, 26, 1.5, ink);
+      label(page, 'twD20    /    ' + heading, 22, 11, 8, muted);
+      label(page, pad(pdfDoc.getPageCount()) + '   /   ' + pad(total), width - 22, 10, 9, ink, true);
+      return page;
+    };
+    // 每格獨立命名，依閱讀順序登記。外觀使用嵌入字型，編輯時與原頁使用相同的 DA 別名。
+    const addText = (page, name, value, x, top, width, height, size, multiline = false, centered = false) => {
+      const field = form.createTextField(name);
+      if (multiline) field.enableMultiline();
+      if (centered) field.setAlignment(TextAlignment.Center);
+      const da = `/${fontAlias} ${size} Tf 0 g`;
+      field.acroField.setDefaultAppearance(da);
+      if (value) field.setText(value);
+      field.addToPage(page, { x, y: top - height, width, height, font, borderWidth: 0,
+        borderColor: undefined, backgroundColor: undefined, textColor: ink });
+      field.acroField.setDefaultAppearance(da);
+      form.markFieldAsClean(field.ref);
+    };
+    if (pages.length) {
+      const refs = ['特性  3', firstPage.race && '種族  ' + firstPage.race, firstPage.feats && '專長  ' + firstPage.feats,
+        firstPage.casting && '施法  ' + firstPage.casting, firstPage.notes && '補充  ' + firstPage.notes].filter(Boolean);
+      const index = refs.join('  /  ');
+      label(template, index, 813, 581, Math.min(8, 164 / font.widthOfTextAtSize(index, 1)), muted, true);
+    }
+    if (spellPages) label(pdfDoc.getPage(1), `法術續表見第 ${3 + pages.length} 頁起`, 218, 581, 9, muted);
+    let id = 0;
+    for (const blocks of pages) {
+      const page = addPage('05', '特性與能力', '角色詳頁');
+      for (const x of [285, 557]) rule(page, x, 538, x, 36);
+      for (const block of blocks) {
+        const x = 22 + block.column * 272;
+        const top = block.top;
+        if (block.memo) {
+          label(page, '自由筆記', x + 3, top - 11, 9, muted);
+          rule(page, x + 45, top - 8, x + DETAIL_COLUMN_WIDTH, top - 8);
+          addText(page, `memo-${block.column + 1}`, '', x + 2, top - 16, DETAIL_COLUMN_WIDTH - 2,
+            top - 16 - DETAIL_BOTTOM, DETAIL_BODY_SIZE, true);
+          continue;
+        }
+        if (block.section) {
+          page.drawRectangle({ x, y: top - 20, width: DETAIL_COLUMN_WIDTH, height: 20, color: grayscale(0.91) });
+          page.drawRectangle({ x, y: top - 20, width: 3, height: 20, color: ink });
+          const size = Math.min(11, 236 / font.widthOfTextAtSize(block.section, 1));
+          label(page, block.section, x + 9, top - 14, size);
+          continue;
+        }
+        id++;
+        page.drawRectangle({ x: x + 1, y: top - 11, width: 4, height: 4, color: ink });
+        addText(page, `detail-${id}-title`, block.title, x + 9, top, DETAIL_COLUMN_WIDTH - 9, block.titleHeight,
+          DETAIL_TITLE_SIZE, block.title.includes('\n'));
+        if (block.height) addText(page, `detail-${id}-text`, block.text, x + 2, top - block.titleHeight,
+          DETAIL_COLUMN_WIDTH - 2, block.height, DETAIL_BODY_SIZE, true);
+      }
+    }
+    for (let index = 0; index < spellPages; index++) {
+      const first = SPELL_ROW_COUNT + index * SPELL_ROWS_PER_PAGE + 1;
+      const last = Math.min(first + SPELL_ROWS_PER_PAGE - 1, SPELL_ROW_COUNT + spells.length);
+      const page = addPage('06', '法術續表', `第 ${first}–${last} 列`);
+      const rowHeight = 19.25;
+      const bottom = 516 - SPELL_ROWS_PER_PAGE * rowHeight;
+      page.drawRectangle({ x: 22, y: 516, width: 798, height: 23, color: grayscale(0.91) });
+      let x = 22;
+      for (const [prefix, title, width, check] of SPELL_COLUMNS) {
+        const offset = check || prefix === 'sp-level-' ? (width - font.widthOfTextAtSize(title, 9)) / 2 : 5;
+        label(page, title, x + offset, 523, 9);
+        if (x > 22) rule(page, x, 539, x, bottom);
+        x += width;
+      }
+      for (let i = 0; i < SPELL_ROWS_PER_PAGE; i++) {
+        const row = first + i;
+        const fields = spells[row - SPELL_ROW_COUNT - 1] || {};
+        const top = 516 - rowHeight * i;
+        rule(page, 22, top - rowHeight, 820, top - rowHeight);
+        x = 22;
+        for (const [prefix, , width, check] of SPELL_COLUMNS) {
+          const name = prefix + row;
+          if (check) {
+            const field = form.createCheckBox(name);
+            field.addToPage(page, { x: x + (width - 9) / 2, y: top - 14, width: 9, height: 9,
+              borderWidth: 0.65, borderColor: muted, textColor: ink });
+            if (fields[name]) field.check();
+          } else {
+            const value = fields[name] || '';
+            const size = value ? Math.min(10, Math.floor((width - 10) / font.widthOfTextAtSize(value, 1) * 10) / 10) : 10;
+            addText(page, name, value, x + 3, top - 0.5, width - 6, rowHeight - 1, size, false, prefix === 'sp-level-');
+          }
+          x += width;
+        }
+      }
+    }
+  }
+
   async function exportCharacterPdfFromState(state, exportOptions = {}) {
     if (!globalScope.PDFLib || !globalScope.PDFLib.PDFDocument) {
       throw new Error('pdf-lib 尚未載入');
@@ -1554,7 +1843,9 @@
     const raceChoiceOptions = Object.fromEntries(Object.values(globalScope.getAllRaceRules?.() || {})
       .flatMap((rules) => rules.choice ? [globalScope.getRaceChoiceOptionKey(rules.choice.id)] : [])
       .map((key) => [key, exportOptions[key] || '']));
+    const landscapeDetails = profile.layoutId === 'editable' ? {} : null;
     const payload = globalScope.buildPdfFieldPayload(state, {
+      ...(landscapeDetails ? { landscapeDetails, grantedLanguages: exportOptions.grantedLanguages } : {}),
       characterName,
       englishName,
       ...raceChoiceOptions,
@@ -1575,6 +1866,8 @@
     Object.entries(payload).forEach(([fieldName, value]) => {
       if (typeof value === 'string') payload[fieldName] = normalizePdfOutputText(value, profile);
     });
+    const detailFont = landscapeDetails ? await embedCjkFont(pdfDoc, profile) : null;
+    const pagePlan = landscapeDetails ? planLandscapePages(form, detailFont.font, payload, landscapeDetails) : null;
     const missingFields = applyPayloadToForm(form, payload);
 
     if (missingFields.length > 0) {
@@ -1592,7 +1885,7 @@
       configureEditableMultilineFields(form, layoutSettings);
     }
 
-    const fontEmbedResult = await embedCjkFont(pdfDoc, profile);
+    const fontEmbedResult = detailFont || await embedCjkFont(pdfDoc, profile);
     const characterNameMeasurement = measurePdfCharacterName(
       fontEmbedResult.font,
       characterName,
@@ -1639,6 +1932,7 @@
       layoutSettings,
       profile.layoutId === 'editable' ? EDITABLE_APPEARANCE_FONT_SIZES : {}
     );
+    if (pagePlan) appendLandscapePages(pdfDoc, form, fontEmbedResult.font, pagePlan, payload.Name1 || '', defaultAppearanceFontAlias);
     const avatarPlaced = await placeAvatarImage(pdfDoc, form, layoutSettings, exportOptions.avatarDataUrl);
 
     if (profile.flattenForm) {

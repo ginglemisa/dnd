@@ -305,7 +305,11 @@
       return (option ? (pdf.options?.[option.value]?.[line.choice] || []) : line.fallback).map(fill);
     });
     const lines = pdf ? expand(pdf.lines) : [];
-    return wrapTextForPdf(lines.join('\n'), getPdfTextSpecs(options).specie_features1);
+    const spec = getPdfTextSpecs(options).specie_features1;
+    if (options.landscapeDetails) {
+      options.landscapeDetails.raceSummary = wrapTextForPdf(lines.join('\n'), { maxUnitsPerLine: spec.maxUnitsPerLine, maxLines: Infinity });
+    }
+    return wrapTextForPdf(lines.join('\n'), spec);
   }
 
   function normalizeText(value) {
@@ -935,7 +939,7 @@
           && !globalScope.SpellManagement.isEntryAvailable(entry, { state })) return [];
         const classKey = entry.spellClass || (!entry.spellSource && !state.__spellManagement.manual ? state.class || '' : '');
         const classCast = !state.__spellManagement.manual && (!entry.spellSource || entry.spellSource === 'class' || entry.spellSource === 'subclass');
-        return [{ idx, level: spell.level, classKey, classCast, spellId, racial: entry.spellSource === 'race',
+        return [{ idx, level: spell.level, classKey, classCast, spellId, sourceLabel: entry.sourceLabel, racial: entry.spellSource === 'race',
           castAbility: entry.castAbility || '', freeLabel: getSpellFreeUseLabel(entry, state) }];
       }).concat(buildLegacyCustomSpellRows(state, state.__spellManagement.entries.length))
         .sort((a, b) => a.level - b.level || a.idx - b.idx);
@@ -1126,11 +1130,17 @@ function isWeaponRowEmpty(payload, slot) {
   return !weaponName && otherFieldsAreEmpty;
 }
 
-  // 回傳實際寫進第一頁武器列的戲法 spellId，第二頁法術欄據此略過；列不下的戲法不在其中。
-  function fillDamageCantripsToWeaponRows(payload, spellRows, state, maxSlots, castingRows = []) {
-    const placedSpellIds = new Set();
+  // 橫式可編輯版以個別來源為單位，避免一個戲法有兩種施法方式時，誤刪另一列。
+  function getLandscapeSpellSource(row) {
+    const label = normalizeText(row.sourceLabel).replace(/^來源[：:]\s*/u, '');
+    return (label && label !== '職業' ? label : getClassLabel(row.classKey)) || (row.racial ? '種族' : '自選');
+  }
+
+  // 回傳實際寫進第一頁武器列的戲法，第二頁法術欄據此略過；列不下的戲法不在其中。
+  function fillDamageCantripsToWeaponRows(payload, spellRows, state, maxSlots, castingRows = [], separateSources = false) {
+    const placed = new Set();
     const cantripRows = spellRows.filter((row) => row.level === 0);
-    if (!cantripRows.length) return placedSpellIds;
+    if (!cantripRows.length) return placed;
 
     const attackBonus = normalizeText(state['spell-attack-bonus']);
     const saveDc = normalizeText(state['spell-save-dc']);
@@ -1164,7 +1174,10 @@ function isWeaponRowEmpty(payload, slot) {
         : caster ? normalizeText(caster.attack) : attackBonus;
       payload[`dmg_type_${slot}`] = exportValues.damage;
       payload[`wp-note-${slot}`] = exportValues.note;
-      placedSpellIds.add(row.spellId);
+      if (separateSources) {
+        payload[`wp-note-${slot}`] = [getLandscapeSpellSource(row), exportValues.note, row.freeLabel].filter(Boolean).join(' | ');
+      }
+      placed.add(separateSources ? row : row.spellId);
       slot += 1;
 
       while (slot <= 2 && !isWeaponRowEmpty(payload, slot)) {
@@ -1175,7 +1188,7 @@ function isWeaponRowEmpty(payload, slot) {
         slot = 3;
       }
     }
-    return placedSpellIds;
+    return placed;
   }
 
   // 角色紙的法術位欄位是 spell-level-1～spell-level-9（直式角色卡另由 lvl-1～lvl-9 複製），數量來自 getSpellSlotCounts()。
@@ -1245,7 +1258,7 @@ function isWeaponRowEmpty(payload, slot) {
 
   const STARTING_FEAT_SOURCE = /^derived-feat-(?:background|human-origin|user-race-[a-z0-9]{8}-origin)$/;
 
-  function getSelectedFeatEntries(state) {
+  function getSelectedFeatEntries(state, numericLevels = false) {
     const entries = Object.keys(state)
       // Match source rows only, excluding feat-choice mirrors and Magic Initiate subfields.
       .filter((key) => /^feat-\d+$/.test(key) || STARTING_FEAT_SOURCE.test(key) || /^derived-feat-(?:fighting-style-[a-z]+(?:-\d+)?|[a-z]+-level-\d+|lessons-\d+)$/.test(key))
@@ -1253,7 +1266,7 @@ function isWeaponRowEmpty(payload, slot) {
         const aDerived = a.startsWith('derived-feat-') ? 0 : 1;
         const bDerived = b.startsWith('derived-feat-') ? 0 : 1;
         if (aDerived !== bDerived) return aDerived - bDerived;
-        if (!aDerived) return a.localeCompare(b, 'zh-Hant');
+        if (!aDerived) return a.localeCompare(b, 'zh-Hant', numericLevels ? { numeric: true } : undefined);
         return Number.parseInt(a.split('-')[1], 10) - Number.parseInt(b.split('-')[1], 10);
       })
       .map((key) => ({
@@ -1411,6 +1424,297 @@ function isWeaponRowEmpty(payload, slot) {
     return picks.concat(globalScope.UserContent?.getActiveClassOptionNames?.('invocations') || []);
   }
 
+  // 橫式表單詳頁直接讀內容庫，不用首頁已經截短、合併或換行的欄位。
+  function pdfDetailLines(...lines) {
+    return lines.flat().filter(Boolean).join('\n').split(/\r?\n/).map(line => line.trim()).filter(Boolean).join('\n');
+  }
+
+  function pdfResourceLines(owner, resources, description = '') {
+    return (owner?.resources || [owner?.resource]).flatMap(rule => {
+      const pool = resources.get(rule?.key);
+      if (!pool?.maximum || pool.counter || Number.isInteger(pool.recovery?.longRest)) return [];
+      // 跑團文字已有特殊恢復方式，只補上短休時可用的實際額度。
+      if (pool.restChoice?.budget) {
+        const amount = pool.restChoice.budget;
+        return [pool.restChoice.effect === 'points' ? `短休最多恢復 ${amount} 點` : `短休恢復法術位的環階總和上限：${amount}`];
+      }
+      if (rule.note && description) return [];
+      const unit = pool.kind === 'points' ? '點' : '次';
+      const count = `${pool.maximum} ${unit}`;
+      if (description.includes(`使用次數：${count}`) || description.includes(`目前上限 ${count}`)) return [];
+      const recovery = pool.recoveryNote || (rule.kind === 'checkboxes' ? '長休後恢復。' : '');
+      return [`${pool.label} ${count}${recovery ? `，${recovery}` : ''}`];
+    });
+  }
+
+  // 跑團文字由 tools/class-content/render.js 產生。用匯出當下的職業等級、
+  // 有效屬性、總等級熟練加值與該職業的 DC 代入，避免沿用畫面上的另一個角色。
+  function pdfClassDescription(html, state, context, feature) {
+    if (!html || !globalScope.document?.createElement) return '';
+    const template = document.createElement('template');
+    template.innerHTML = html;
+    const block = template.content;
+    if (block.querySelector('[data-user-text]')) {
+      return globalScope.ActionPanel?.getClassDescription(state.class, feature.id) || '';
+    }
+    block.querySelectorAll('table, input, button, select, label, [hidden], .is-hidden, script, style').forEach(node => node.remove());
+    // 跑團版的選項依 feature.options 排列。一般卡片只有效果，休息可換的卡片已帶名稱。
+    if (feature?.options) {
+      const list = [...block.children].filter(node => node.matches('.druid-mission-options, ul.class-rule-list')).at(-1);
+      if (list?.children.length === feature.options.length) {
+        [...list.children].forEach((node, index) => {
+          const option = feature.options[index];
+          if (!state[option.id]) node.remove();
+          else if (!node.textContent.startsWith(option.name)) {
+            const label = option.grants?.cantrips?.label || option.name;
+            (node.querySelector('.druid-mission-option__heading') || node).prepend(label);
+          }
+        });
+        if (!list.children.length) list.textContent = `尚未選擇（${feature.options.map(option => option.name).join('、')}）`;
+        const prompt = list.previousElementSibling;
+        if (prompt?.matches('p')) {
+          prompt.textContent = prompt.textContent.replace(/^(?:從下列.+中選擇|選擇並獲得下列|選擇下列) 1 項[：，。]/u, '');
+        }
+      }
+    }
+    // 始終準備的子職法術以規則檔為準，排除未達等級的環階並補齊摘要略去的高階法術。
+    if (feature?.spells?.some(spell => spell.level)) {
+      const list = block.querySelector('ul.class-rule-list');
+      if (list && /^\d+ 級：/u.test(list.textContent)) {
+        const granted = new Map();
+        for (const spell of feature.spells) {
+          const level = spell.level || feature.level;
+          const name = getCanonicalSpell(spell.id)?.nameZh;
+          if (level > context.level || !name) continue;
+          if (!granted.has(level)) granted.set(level, []);
+          granted.get(level).push(name);
+        }
+        if (granted.size) list.textContent = [...granted].map(([level, names]) => `${level} 級：${names.join('、')}。`).join('\n');
+      }
+    }
+    block.querySelectorAll('[data-tabletop-value]').forEach(node => {
+      const value = globalScope.getClassValueText?.(state.class, node.dataset.tabletopValue, context);
+      if (value != null && String(value).trim()) node.textContent = value;
+    });
+    block.querySelectorAll('p, li, h4, h5, summary, br, .druid-mission-option__heading').forEach(node => node.after('\n'));
+    const lines = block.textContent
+      .replace(/完整內容請見「[^」]+」頁籤的「[^」]+」。/gu, '')
+      .replace(/選擇下表的/gu, '選擇').replace(/依下表生成/gu, '生成')
+      .replace(/按「[^」]+」查看法術並確認施放，不會改動準備清單。|按「[^」]+」並確認後，|可在資源區查看剩餘次數，/gu, '')
+      .split('\n').map(line => line.trim()).filter(line => line && !/^(?:建議選擇：|例如 \d+ 級)/u.test(line));
+    if (feature && lines[0]?.startsWith(`${feature.name}：`)) lines[0] = lines[0].slice(feature.name.length + 1);
+    return lines.join('\n');
+  }
+
+  function pdfClassSelections(feature, state, context) {
+    if (feature.behavior === 'wild-shape-known-forms') {
+      const { level } = context;
+      const rules = globalScope.getDruidWildShapeRules(level, state.subclass);
+      const { maxCr } = globalScope.getDruidWildShapeMaxCr(level);
+      const known = new Set(state.druid?.knownForms || []);
+      const forms = globalScope.getDruidBeastForms(maxCr)
+        .filter(form => known.has(form.key) && globalScope.isDruidBeastAllowed(form, level, maxCr))
+        .map(form => form.label);
+      return pdfDetailLines(
+        `已知形態上限 ${rules.known} 種｜最高 CR ${globalScope.formatCrNumber(maxCr)}｜${rules.flight ? '可飛行' : '不可飛行'}`,
+        forms.length ? `已知形態：${forms.join('、')}` : ''
+      );
+    }
+    if (feature.id === `${state.class}-spellcasting` || feature.id === 'warlock-pact-magic') {
+      const prepared = globalScope.getPreparedSpellLimit?.(state.class, context.level);
+      const cantrips = globalScope.getClassCantripLimit?.(state.class, context.level);
+      return [cantrips && `戲法 ${cantrips} 個`, prepared && `準備法術 ${prepared} 個`].filter(Boolean).join('｜');
+    }
+    const choices = [];
+    const addFeat = key => {
+      if (state[key]) choices.push(globalScope.getFeatName?.(state[key]) || state[key]);
+    };
+    if (feature.feat === 'level') addFeat(`derived-feat-${state.class}-level-${feature.level}`);
+    if (feature.feat === 'style' || feature.options?.some(option => option.featChoice && state[option.id])) {
+      const style = CLASS_FEATURE_CHOICE_SPECS[state.class]?.find(spec => spec.heading === getClassFeatureHeading(feature, state.class));
+      if (style) addFeat(style.featStateKey);
+    }
+    if (feature.select) choices.push(feature.select.choices.find(choice => choice.value === state[feature.select.id])?.name);
+    if (!usesManualSpells(state) && (feature.spellChoices || feature.options)) {
+      const spec = getClassFeatureCantripSpec(state.class, feature.id);
+      const keys = feature.spellChoices?.keys || (state[spec.magicStateKey] && spec.cantripKeys) || [];
+      const entries = state.__spellManagement?.entries;
+      if (Array.isArray(entries)) {
+        for (const entry of entries) {
+          if (keys.includes(entry.sourceKey) && globalScope.SpellManagement?.isEntryAvailable?.(entry, { state }) !== false) {
+            choices.push(getCanonicalSpell(resolveStateSpellId(entry.spellId))?.nameZh);
+          }
+        }
+      } else choices.push(...getClassFeatureCantripNames(state, keys));
+    }
+    for (const pick of feature.picks || []) {
+      const count = globalScope.getClassPickCount(state.class, pick, context.level);
+      for (const field of pick.fields.slice(0, count)) {
+        choices.push(pick.kind === 'language' ? getLanguageLabelByValue(state[field]) : state[field]);
+      }
+    }
+    const terrain = feature.spellsByChoice || feature.resistancesByChoice;
+    const selected = terrain?.choices.find(choice => choice.value === state[terrain.control]);
+    if (selected) {
+      choices.push(selected.name);
+      for (const spell of selected.spells || []) {
+        if (!spell.level || spell.level <= context.level) choices.push(getCanonicalSpell(spell.id)?.nameZh);
+      }
+      for (const type of selected.resistances || []) choices.push(`${globalScope.getDamageTypeLabel(type)}抗性`);
+    }
+    const names = choices.filter(Boolean);
+    return names.length ? `已選：${names.join('、')}` : '';
+  }
+
+  function pdfClassAppendixItems(rules, state, context) {
+    const items = [];
+    for (const appendix of rules.appendix || []) {
+      const isInvocation = appendix.kind === 'invocations';
+      if (!isInvocation && appendix.kind !== 'metamagic') continue;
+      const effective = isInvocation && getPdfInvocationEffectiveness(state);
+      if (!isInvocation && !rules.features.some(feature => feature.id === 'sorcerer-metamagic' && feature.level <= context.level)) continue;
+      appendix.parts.forEach((part, index) => {
+        if (isInvocation ? !effective(index) : !state[`metamagic-option-${index + 1}`]) return;
+        const keys = isInvocation ? Object.keys(state).filter(key =>
+          new RegExp(`^eldritch-invocation-${index}-\\d+$`).test(key) && state[key]) : [];
+        const targets = keys.map(key => getCanonicalSpell(resolveStateSpellId(state[`${key}-cantrip`]))?.nameZh).filter(Boolean);
+        const title = `${isInvocation ? '魔能祈喚' : '超魔法'}｜${part.name}${keys.length > 1 ? ` ×${keys.length}` : ''}`;
+        const text = pdfDetailLines(targets.join('、'), part.detail?.replace(/^－/u, ''), pdfClassDescription(part.html, state, context));
+        items.push({ title, text });
+      });
+    }
+    return items;
+  }
+
+  function pdfRaceItems(state, race, choice, level, resources) {
+    const content = globalScope.getRaceText(state.race);
+    const items = [];
+    const darkvision = choice?.darkvision || race.darkvision;
+    if (darkvision) items.push({ title: '黑暗視覺', text: `你擁有 ${darkvision} 呎黑暗視覺。` });
+    for (const trait of race.traits) {
+      if (trait.level > level || (trait.id === 'darkvision' && darkvision)) continue;
+      if (trait.modeSource && !globalScope.UserContent?.ruleMatchesMode?.(trait, state.__userContentPicks || {})) continue;
+      if (choice && trait.name === race.choice.label && !trait.resource) continue;
+      let text = content?.traits?.[trait.id];
+      if (trait.resource?.key === 'dragonborn-breath') {
+        const dc = getDragonbornBreathSaveDc(level, getAbilityModifierNumber(state.con));
+        text = pdfDetailLines(`目前為 ${getDragonbornBreathDamageDice(level)}d10，敏捷豁免 DC ${dc}。`, text);
+      }
+      items.push({ title: trait.name, text: pdfDetailLines(pdfResourceLines(trait, resources), text) });
+    }
+    if (choice) {
+      const text = [];
+      if (choice.resistance) text.push(`${globalScope.getDamageTypeLabel(choice.resistance)}傷害抗性`);
+      if (choice.speed) text.push(`速度 ${choice.speed} 呎`);
+      if (content?.options?.[choice.value]) text.push(content.options[choice.value]);
+      const pick = choice.cantripChoice;
+      if (pick) {
+        const spell = !usesManualSpells(state) && getCanonicalSpell(resolveStateSpellId(state[pick.field] || pick.default));
+        text.push(`自選戲法：${spell?.nameZh || getClassLabel(pick.spellList) + '戲法'}`);
+      }
+      const ability = SPELL_CAST_ABILITY_LABELS[state[`race-${state.race}-spellcasting-ability`]];
+      if (ability && (pick || choice.spells?.length)) text.push(`施法屬性：${ability}`);
+      for (const spell of choice.spells || []) {
+        const name = getCanonicalSpell(spell.spellId)?.nameZh;
+        if (name && spell.level <= level) {
+          const count = spell.freeUses === 'proficiencyBonus' ? getPdfProficiencyValueByLevel(level) : spell.freeUses;
+          text.push(`${spell.ring === 'cantrips' ? '戲法' : `${spell.ring} 環`}｜${name}${count ? `（免費 ${count} 次／長休）` : ''}`);
+        }
+      }
+      items.push({ title: `${race.choice.label}｜${choice.heading || choice.name}`, text: pdfDetailLines(text) });
+    }
+    return items;
+  }
+
+  function pdfFeatDetail(state, entry, options, resources) {
+    const { name, key } = entry;
+    const rule = globalScope.getFeatRules?.(name);
+    const notice = globalScope.getContentSourceNotice?.(rule?.source);
+    // plain 開頭為名稱、副標和空白行。使用效果原文，避免每個擴充專長重複說明來源。
+    const effects = globalScope.getFeatText?.(name)?.plain?.split('\n').slice(3).filter(line => line !== notice).join('\n');
+    const lines = getFeatPdfLineGroup(state, entry, options).slice(1);
+    const level = key.match(/^derived-feat-([a-z]+)-level-(\d+)$/u);
+    const style = key.match(/^derived-feat-fighting-style-([a-z]+)/u);
+    const source = level ? `${getClassLabel(level[1])} ${level[2]} 級` : style ? `${getClassLabel(style[1])}戰鬥風格`
+      : key === 'derived-feat-background' ? '背景' : STARTING_FEAT_SOURCE.test(key) ? '種族'
+      : key.startsWith('derived-feat-lessons-') ? '遠古者的教誨' : '';
+    const selected = [];
+    if (name === '魔法學徒' && !usesManualSpells(state)) {
+      const prefix = `${key}-magic-initiate-`;
+      const list = state[`${prefix}class`];
+      if (list) selected.push(MAGIC_INITIATE_CLASS_LABELS[list] || extractChineseDisplayLabel(list));
+      for (const field of ['cantrip-1', 'cantrip-2', 'level-1']) {
+        const spell = getCanonicalSpell(resolveStateSpellId(state[prefix + field]));
+        if (spell) selected.push(spell.nameZh);
+      }
+    }
+    const title = [globalScope.getFeatName?.(name) || name, source].filter(Boolean).join('｜');
+    const text = pdfDetailLines(selected.length ? `已選：${selected.join('、')}` : '', pdfResourceLines(rule, resources),
+      effects || lines, effects ? lines.filter(line => line.startsWith('夥伴:')) : []);
+    return { title, text };
+  }
+
+  function buildLandscapeFeatureSections(state, options, classStates, featEntries) {
+    const sections = [];
+    const level = globalScope.getCharacterTotalLevel(state, { withoutClass: true });
+    const proficiencyBonus = getProficiencyBonusNumberByLevel(level);
+    const race = globalScope.getRaceRules?.(state.race);
+    const choice = race?.choice && globalScope.getRaceChoiceOption(state.race, getPdfRaceChoiceValue(state, options));
+    const specs = globalScope.getCharacterResourceSpecs?.({
+      level, proficiencyBonus, classEntries: classStates.map(item => item.entry).filter(Boolean),
+      race: state.race, raceChoice: choice?.value, featIds: featEntries.map(entry => entry.name),
+      abilityScores: state, wisdomScore: state.wis, charismaScore: state.cha
+    }) || [];
+    const resources = new Map(specs.map(spec => [spec.key, spec]));
+    for (const { entry, state: local } of classStates) {
+      const rules = getClassRules(local.class);
+      if (!rules || !entry) continue;
+      const dc = local.class === state.class ? state['spell-save-dc']
+        : options.spellCastingRows?.find(row => row.classId === local.class)?.saveDc;
+      const context = {
+        level: entry.level, levelBlank: !local.level, proficiencyBonus, abilityScores: state,
+        ...(Number.parseInt(dc, 10) ? { getSpellSaveDc: () => Number.parseInt(dc, 10) } : {})
+      };
+      const blocks = typeof classTabletopText === 'undefined' ? {} : classTabletopText[local.class]?.tabletop;
+      const features = getClassFeatureRules(local.class, { ...local, subclass: entry.subclassId })
+        .filter(feature => feature.type !== 'subclass' && feature.level <= entry.level);
+      // 牧師、德魯伊的強化卡是施法選項的續文，若走武器路線，要用對應等級的攻擊提示。
+      const upgrades = new Map();
+      for (const base of features.filter(item => item.choiceGroup)) {
+        const selected = base.options.find(option => local[option.id]);
+        for (const option of base.options) {
+          if (option === selected) continue;
+          for (const id of option.hint?.append || []) {
+            const level = features.find(item => item.id === id)?.level;
+            const note = selected?.attackNoteByLevel?.[level];
+            if (note) upgrades.set(id, selected.attackNoteDisplay?.[note]?.card || note);
+            else if (!selected) upgrades.set(id, `尚未選擇「${base.name}」的選項。`);
+          }
+        }
+      }
+      const items = features.map(feature => {
+        const description = upgrades.get(feature.id) || pdfClassDescription(blocks?.[feature.id], local, context, feature);
+        return {
+          title: getClassFeatureHeading(feature, local.class),
+          text: pdfDetailLines(pdfClassSelections(feature, local, context), pdfResourceLines(feature, resources, description), description)
+        };
+      });
+      items.push(...pdfClassAppendixItems(rules, local, context));
+      const subclass = entry.level >= rules.subclassLevel ? getPdfEntrySubclassLabel(entry) : '';
+      const title = [`${rules.name} ${entry.level} 級`, subclass].filter(Boolean).join('｜');
+      if (items.length) sections.push({ kind: 'class', title, items });
+    }
+    if (race) {
+      const items = pdfRaceItems(state, race, choice, level, resources);
+      if (items.length) sections.push({ kind: 'race', title: `種族特性｜${race.name}`, items });
+    }
+    if (featEntries.length) {
+      const items = featEntries.map(entry => pdfFeatDetail(state, entry, options, resources));
+      sections.push({ kind: 'feats', title: '專長', items });
+    }
+    return sections;
+  }
+
   // 種族所選的血統選項值：PDF 匯出選項（getRaceChoiceOptionKey，例如 elfLineage）優先，沒有時取角色資料。
   function getPdfRaceChoiceValue(state, options = {}) {
     const choiceId = globalScope.getRaceRules?.(normalizeText(state?.race))?.choice?.id;
@@ -1475,6 +1779,8 @@ function isWeaponRowEmpty(payload, slot) {
     const backgroundKey = normalizeText(state.background);
     const level = normalizeText(state.level);
     const official = isOfficialSheet(options);
+    // 只有橫式可編輯匯出器要求續頁。一般欄位對照仍只回傳範本中存在的欄位。
+    const details = !official && options.outputMode === 'editable' && options.landscapeDetails;
     const textSpecs = getPdfTextSpecs(options);
 
     Object.entries(DIRECT_FIELD_MAP).forEach(([stateKey, pdfFieldName]) => {
@@ -1645,14 +1951,36 @@ function isWeaponRowEmpty(payload, slot) {
     payload.classFeatures1 = headings.slice(0, split).join('\n');
     payload.classFeatures2 = [...remaining, normalizeText(state['class-extra']), normalizeText(state['skill-extra'])]
       .filter(Boolean).join('\n');
-    const featEntries = getSelectedFeatEntries(state);
+    const featEntries = getSelectedFeatEntries(state, Boolean(details));
     const startingFeats = official ? [] : featEntries.filter(({ key }) => STARTING_FEAT_SOURCE.test(key)).slice(0, 2);
     startingFeats.forEach(({ name }, index) => {
       payload[`originFeat${index + 1}`] = globalScope.getFeatName?.(name) || name;
     });
     const featResult = buildFeatPdfText(state, featEntries, startingFeats, options);
     payload.feats1 = featResult.text;
-    if (featResult.overflowTitles.length) {
+    if (details) {
+      details.sections = buildLandscapeFeatureSections(state, options, classStates, featEntries);
+      details.notes = [state['class-extra'], state['skill-extra']].map(normalizeText).filter(Boolean).join('\n');
+      details.classSummary = [...headings, ...choices];
+      details.optionsText = extraClassLines.join('\n');
+      details.featsOverflow = featResult.overflowTitles.length > 0;
+      if (castingRows.length) {
+        const casters = [...castingRows];
+        const ability = state['spellcasting-ability'];
+        if (SPELL_CAST_ABILITY_LABELS[ability]) {
+          casters.unshift({ classId: classKey, ability, modifier: state['spell-adjustment'],
+            saveDc: state['spell-save-dc'], attack: state['spell-attack-bonus'] });
+        }
+        details.sections.push({
+          title: '施法能力', kind: 'casting',
+          items: casters.map(row => ({
+            title: [row.racial ? payload.Specie1 || '種族' : getClassLabel(row.classId) || '其他來源', SPELL_CAST_ABILITY_LABELS[row.ability]].join(' ｜ '),
+            text: [`調整值 ${row.modifier || '—'}`, `豁免 DC ${row.saveDc || '—'}`, `命中 ${row.attack || '—'}`].join('　')
+          }))
+        });
+      }
+    }
+    if (!details && featResult.overflowTitles.length) {
       const remainingFeats = `其餘專長:${featResult.overflowTitles.join(', ')}`;
       payload.classFeatures2 = payload.classFeatures2
         ? `${payload.classFeatures2}\n${remainingFeats}`
@@ -1699,42 +2027,51 @@ function isWeaponRowEmpty(payload, slot) {
     const maxSpellRows = official ? OFFICIAL_MAX_PDF_SPELL_ROWS : MAX_PDF_SPELL_ROWS;
     // 自創法術和內建法術一樣從角色選的法術讀（法術目錄有它們）；舊資料的額外法術在 buildSpellRows 接上。
     const sortedSpellRows = buildSpellRows(state);
-    // A damage cantrip written into a page-1 attack row is left out of the
-    // page-2 spell list (matched by spellId); ones that did not fit stay there.
+    // 已寫進攻擊欄的傷害戲法不重複印在法術表。
     const cantripsOnAttackRows = fillDamageCantripsToWeaponRows(
       payload,
       sortedSpellRows,
       state,
       official ? OFFICIAL_MAX_PDF_WEAPON_ROWS : MAX_PDF_WEAPON_ROWS,
-      castingRows
+      castingRows,
+      Boolean(details)
     );
-    const allSpellRows = sortedSpellRows.filter((row) => !(row.level === 0 && cantripsOnAttackRows.has(row.spellId)));
-    const spellRows = allSpellRows.slice(0, maxSpellRows);
-    const remainingSpellRows = allSpellRows.slice(maxSpellRows);
+    const allSpellRows = sortedSpellRows.filter((row) => !(row.level === 0 && cantripsOnAttackRows.has(details ? row : row.spellId)));
+    const spellRows = details ? allSpellRows : allSpellRows.slice(0, maxSpellRows);
+    const remainingSpellRows = allSpellRows.slice(spellRows.length);
+    if (details) details.spells = [];
     if (spellRows.length > 0) {
       spellRows.forEach((row, index) => {
         const xx = String(index + 1);
         const header = getSpellRowHeader(row);
+        const continuation = details && index >= maxSpellRows;
+        const fields = continuation ? {} : payload;
+        const source = details ? getLandscapeSpellSource(row) : '';
+        if (continuation) {
+          fields[`sp-source-${xx}`] = source;
+          details.spells.push(fields);
+        }
 
-        payload[`sp-level-${xx}`] = String(row.level);
+        fields[`sp-level-${xx}`] = String(row.level);
         const spellName = getCanonicalSpell(row.spellId)?.nameZh || '';
         // Spell-name fields on both sheets are single-line and fit by width.
-        payload[`sp-name-${xx}`] = normalizeText(spellName);
+        fields[`sp-name-${xx}`] = normalizeText(spellName);
         // 自創法術的「自訂」施法時間沒有結構化形狀（castingTimes 是空的），改讀顯示文字。
-        payload[`sp-cast-time-${xx}`] = header.castingTimes?.length
+        fields[`sp-cast-time-${xx}`] = header.castingTimes?.length
           ? formatPdfCastTimes(header.castingTimes)
           : convertCastTimeText(header.castingTime || '');
-        payload[`sp-range-${xx}`] = row.spellId === 'spare-the-dying'
-          ? getSpareTheDyingRangeForPdf(level)
+        fields[`sp-range-${xx}`] = row.spellId === 'spare-the-dying'
+          ? getSpareTheDyingRangeForPdf(details ? getPdfTotalLevelText(state) : level)
           : header.range || '';
-        payload[`sp-c-${xx}`] = Boolean(header.concentration);
-        payload[`sp-r-${xx}`] = Boolean(header.ritual);
-        payload[`sp-m-${xx}`] = Boolean(header.hasMaterial);
+        fields[`sp-c-${xx}`] = Boolean(header.concentration);
+        fields[`sp-r-${xx}`] = Boolean(header.ritual);
+        fields[`sp-m-${xx}`] = Boolean(header.hasMaterial);
         // Keep spell notes unwrapped here. The two PDF modes use different
         // fonts and field heights, so pdf-export.js measures the real glyph
         // widths and chooses either the comfortable or smaller single-line
         // style for the selected template.
-        payload[`note${xx}`] = [
+        fields[`note${xx}`] = [
+          continuation ? '' : source,
           convertSpellSchoolForNote(header.school),
           convertDurationForNote(header.duration),
           row.freeLabel || ''
@@ -1752,6 +2089,25 @@ function isWeaponRowEmpty(payload, slot) {
     });
 
     const extraNotes = [];
+    // 長法術書移到詳頁時，按原始法術資料分環，玩家筆記仍留在原頁。
+    const books = [];
+    const addSpellbook = (name, spells, markRituals) => {
+      if (!spells.length) return;
+      const ritual = spell => markRituals && getSpellCatalog()?.isRitual(spell) ? '*' : '';
+      const text = spells.map(spell => `${spell.nameZh}(${spell.level}環)${ritual(spell)}`).join('、');
+      extraNotes.push(`${name}：${text}。${markRituals ? '* 為儀式法術。' : ''}`);
+      if (!details) return;
+      const byRing = new Map();
+      for (const spell of spells) {
+        if (!byRing.has(spell.level)) byRing.set(spell.level, []);
+        byRing.get(spell.level).push(spell.nameZh + ritual(spell));
+      }
+      const items = [...byRing.keys()].sort((a, b) => a - b).map(ring => ({
+        title: `${ring ? ring + ' 環' : '戲法'} ｜ ${byRing.get(ring).length} 道`,
+        text: byRing.get(ring).join('、')
+      }));
+      books.push({ kind: 'book', title: name + (markRituals ? '　* 儀式法術' : ''), items });
+    };
     const overflowToolNames = official ? [] : selectedToolNames.slice(2);
     if (overflowToolNames.length > 0) {
       extraNotes.push(`其他工具熟練：${overflowToolNames.join('、')}`);
@@ -1776,14 +2132,15 @@ function isWeaponRowEmpty(payload, slot) {
     const bookIds = bookState?.version >= 2
       ? (manualSpellbook ? bookState.manualSpellIds : bookState.wizardSpellIds)
       : bookState?.spellIds;
+    const bookStart = extraNotes.length;
     if (options.includeSpellbook !== false && showSpellbook && Array.isArray(bookIds)) {
       const bookSpells = [...new Set(bookIds)].map(getCanonicalSpell).filter(Boolean);
-      if (bookSpells.length) extraNotes.push(`法術書：${bookSpells.map(spell => `${spell.nameZh}(${spell.level}環)${getSpellCatalog()?.isRitual(spell) ? '*' : ''}`).join('、')}。* 為儀式法術。`);
+      addSpellbook('法術書', bookSpells, true);
     }
     if (options.includeSpellbook !== false && state.__userClassSpellbooks) {
       (globalScope.UserContent?.getActiveClassSpellbooks?.(state) || []).forEach(book => {
         const spells = (state.__userClassSpellbooks[book.id] || []).map(getCanonicalSpell).filter(Boolean);
-        if (spells.length) extraNotes.push(`${book.name}：${spells.map(spell => `${spell.nameZh}(${spell.level}環)`).join('、')}。`);
+        addSpellbook(book.name, spells, false);
       });
     }
     if (spellNotesText) {
@@ -1804,6 +2161,11 @@ function isWeaponRowEmpty(payload, slot) {
 
     if (extraNotes.length) {
       payload.extra1 = normalizeUserTextForPdf(extraNotes.join('\n'));
+    }
+
+    if (books.length) {
+      details.books = books;
+      details.otherNotes = normalizeUserTextForPdf(extraNotes.filter((_, i) => i < bookStart || i >= bookStart + books.length).join('\n'));
     }
 
     // 橫式角色卡只有三個同調欄，依物品欄順序填入，攜帶物品仍照常列出全部。

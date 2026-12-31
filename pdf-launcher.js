@@ -49,8 +49,8 @@ async function ensurePdfExportReady() {
     pdfExportLoaderPromise = (async () => {
       await loadScriptOnce("pdf-lib.custom.min.js");
       await loadScriptOnce("fontkit.custom.min.js");
-      await loadScriptOnce("pdf-field-map.js?v=20261229-pdf");
-      await loadScriptOnce("pdf-export.js?v=20261227-translations");
+      await loadScriptOnce("pdf-field-map.js?v=20261231-pages");
+      await loadScriptOnce("pdf-export.js?v=20261231-pages");
     })().catch((error) => {
       pdfExportLoaderPromise = null;
       throw error;
@@ -393,7 +393,7 @@ function showPdfExportModal(state, reminders, exportPdfBtn) {
       else if(step==='sheet'){
         const choices=document.createElement('div'); choices.className='pdf-export-choice-options';
         [
-          ['third-party','赤赤AkaA 橫式角色卡','橫式雙頁版面；可編輯表單版約 6 MB，美觀易讀版約 1 MB。'],
+          ['third-party','赤赤AkaA 橫式角色卡','橫式雙頁，可編輯表單版會依角色特性與法術數量加頁。'],
           ['official','原版直式角色卡（非官方中翻）','直式雙頁，D&D 2024 原版版面的非官方中文翻譯；可編輯版約 6 MB，不可編輯版約 1 MB。']
         ].filter(([value])=>value!=='official'||!officialSheetMissing).forEach(([value,title,description])=>{
           const button=document.createElement('button'); button.type='button'; button.className='pdf-export-choice-option';
@@ -548,7 +548,7 @@ function showPdfExportModal(state, reminders, exportPdfBtn) {
           );
         } else {
           options.append(
-            createOption('editable','可編輯表單版','約 6 MB','使用 Noto Sans TC；保留文字輸入區，下載後仍可填寫或修改，檔案較大。'),
+            createOption('editable','可編輯表單版','約 6 MB','使用 Noto Sans TC，附特性詳頁，法術超過 20 列時自動加頁。下載後仍可填寫或修改。'),
             createOption('compact','美觀易讀版','輸出約 1 MB','使用思源宋體，文字固定、下載後無法編輯。')
           );
         }
