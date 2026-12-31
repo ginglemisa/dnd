@@ -18213,6 +18213,7 @@ async function verifyUserLibraryImport(browser, url) {
     await preview.getByText("先前選擇的角色備份", { exact: true }).waitFor();
     await accept();
     await page.waitForFunction(() => window.WorkspaceCharacters?.getActive()?.state.characterName === "匯入角色"
+      && document.getElementById("alignment")?.dataset.autosaveBound === "true"
       && !sessionStorage.getItem("dnd.pendingJsonImport.v1"));
     // 還原職業後，先把角色卡重算的熟練項目寫入，再比對後續操作的快照。
     assert.ok(await page.evaluate(() => saveAllFields()));
