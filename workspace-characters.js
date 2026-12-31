@@ -25,6 +25,11 @@
   const EXIT_COPY_PREFIX = "dnd.characterExitCopy.v1:";
   let pendingRevisions = [];
   let exitRevision = "";
+  // Safari 會把離開的頁面連同寫到一半的存檔一起凍結，下一頁就一直等不到資料庫。
+  // 已留備份時先中止寫入，回到這頁再重寫。沒回來就由下一頁補回備份。
+  let writing = null;
+  let interrupted = null;
+  let frozen = null;
   let initialization;
   let started = false;
 
@@ -230,8 +235,35 @@
     });
   }
 
-  function editRecord(id, expected, update) {
+  function pauseSaves() {
+    if (frozen || !exitRevision) return;
+    let resume;
+    const promise = new Promise(resolve => { resume = resolve; });
+    frozen = { promise, resume };
+    if (!writing) return;
+    interrupted = writing;
+    try { writing.abort(); } catch (_error) { /* 已經寫完，照常結束。 */ }
+  }
+
+  function resumeSaves() {
+    frozen?.resume();
+    frozen = null;
+  }
+
+  async function writeRecord(id, expected, update) {
+    for (;;) {
+      if (frozen) await frozen.promise;
+      let current;
+      try { return await editRecord(id, expected, update, tx => { current = writing = tx; }); }
+      catch (error) { if (!current || interrupted !== current) throw error; }
+      finally { if (writing === current) writing = null; }
+      interrupted = null;
+    }
+  }
+
+  function editRecord(id, expected, update, started) {
     return db.transaction([STORE], "readwrite", (tx, done, abort) => {
+      started(tx);
       const store = tx.objectStore(STORE);
       db.receive(store.get(id), current => {
         // 另一個分頁可能已替這個分頁補回離開時的備份，內容相同，不算衝突。
@@ -257,7 +289,7 @@
     const request = saveQueue.catch(() => {}).then(async () => {
       if (active?.id !== target) throw db.issue("conflict", "已切換到另一張角色卡。");
       if (JSON.stringify(active.state) === JSON.stringify(state) && JSON.stringify(active.settings) === JSON.stringify(fields)) return active;
-      active = await editRecord(target, active.revision, () => createRecord(state, fields, { id: target, revision }));
+      active = await writeRecord(target, active.revision, () => createRecord(state, fields, { id: target, revision }));
       return active;
     }).finally(() => { pendingRevisions = pendingRevisions.filter(item => item !== revision); }).then(record => {
       // 資料庫已有這份或更新的內容，備份用不到了。
@@ -301,6 +333,6 @@
 
   globalScope.WorkspaceCharacters = Object.freeze({
     SETTINGS, LEGACY_SETTINGS, JOURNAL_MIGRATION, initialize, restoreExitCopies, ready, getRoute, getActive, createRecord, captureSettings, openRecord, skippedLegacyAutosave,
-    list, get, create, save, isLatest, removeActive, navigate, consumeQuickStart
+    list, get, create, save, pauseSaves, resumeSaves, isLatest, removeActive, navigate, consumeQuickStart
   });
 })(window);

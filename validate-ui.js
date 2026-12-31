@@ -21939,6 +21939,32 @@ async function verifyPageReturn(browser, url) {
     assert.equal(await setSpells(page, ["bless"]), true, "載入後的修改存得進去");
     assert.equal(await page.locator("#tab-lock-bar").isVisible(), false);
 
+    // 離開時存到一半：讓出資料庫，下一頁讀得到剛改的內容，回來後照常可存。
+    await page.evaluate(() => {
+      SpellManagement.setPlayerEntries([{ spellId: "guidance", spellClass: "cleric" }]);
+      void saveAllFields();
+      dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+    });
+    const next = await newTab();
+    await gotoWorkspaceSheet(next, currentTestUrl(page));
+    assert.deepEqual(await spells(next), ["guidance"], "舊頁還沒回來，下一頁已補回備份");
+    assert.equal(await page.evaluate(() => autosaveDirty), true);
+    await comeBack(page);
+    await page.waitForFunction(() => !autosaveDirty);
+    await stayed(page);
+    assert.equal(await setSpells(page, ["bless"]), true);
+    await next.close();
+
+    // 視窗開著時可能有草稿，只提示，由玩家決定何時載入。
+    const reader = await newTab();
+    await gotoWorkspaceSheet(reader, currentTestUrl(page));
+    await openSettings(reader);
+    assert.equal(await setSpells(page, ["bane"]), true);
+    await comeBack(reader);
+    await reader.locator("#tab-lock-bar").waitFor({ state: "visible" });
+    await stayed(reader);
+    await reader.close();
+
     // 離開前沒存完，別頁也沒存過：補存，不重新載入。
     await page.evaluate(() => {
       SpellManagement.setPlayerEntries([{ spellId: "bane", spellClass: "cleric" }]);

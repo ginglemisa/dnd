@@ -329,9 +329,16 @@ function setupVisibilityAutoSave() {
 }
 
 function setupClosePageAutoSave() {
-  window.addEventListener("pagehide", () => {
+  window.addEventListener("pagehide", event => {
     flushPendingAutosave({ leaving: true });
+    if (event.persisted) window.WorkspaceCharacters?.pauseSaves();
   });
+}
+
+// 骰面選單關著時只是看不見，仍占著版面，所以連 visibility 一起看。
+function hasOpenDialog() {
+  return [...document.querySelectorAll('[aria-modal="true"], [role="dialog"], dialog[open]')]
+    .some(el => !el.closest("#legal-modal") && el.getClientRects().length > 0 && getComputedStyle(el).visibility === "visible");
 }
 
 // 按上一頁或往回滑時，瀏覽器可能直接叫回離開前的畫面，不重新開頁。
@@ -339,11 +346,18 @@ function setupClosePageAutoSave() {
 function setupPageReturnRefresh() {
   window.addEventListener("pageshow", async event => {
     const workspace = window.WorkspaceCharacters;
-    if (!event.persisted || SHARE_MODE || !workspace?.ready() || characterTransactionActive) return;
+    if (!event.persisted) return;
+    workspace?.resumeSaves();
+    if (SHARE_MODE || !workspace?.ready() || characterTransactionActive) return;
     try {
       // 離開前沒存完的修改先存。存不進去就留在畫面上，由存檔失敗或分頁衝突的提示處理。
       if (autosaveDirty && !await flushPendingAutosave()) return;
       if (await workspace.isLatest() || autosaveDirty) return;
+      // 日誌、房規等視窗裡的草稿還沒存，重新載入會不見。改由玩家決定何時載入。
+      if (hasOpenDialog()) {
+        void window.WorkspaceApp.showConflict();
+        return;
+      }
     } catch (error) {
       console.warn("無法確認角色卡是不是最新的：", error);
       return;
