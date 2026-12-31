@@ -7,7 +7,7 @@ const http = require("node:http");
 const { chromium, webkit } = require("playwright");
 const { makeWorkspaceLibrary } = require("./tools/workspace-library-fixture");
 const { verifyReferenceReader, verifyReferenceWindow } = require("./tools/regression-reference");
-const { clickMenuEntry } = require("./tools/regression-workspace");
+const { clickMenuEntry, reloadAsOwner } = require("./tools/regression-workspace");
 require("./tools/regression-legal-notice");
 
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
@@ -181,7 +181,7 @@ async function verifyLegacyMigrationRetry(browser, url) {
     assert.equal(Object.hasOwn(migrated.preferences, "customSpells"), false);
     assert.deepEqual((await exportFile(page, "角色備份")).journal.entries.map(({ id, notes }) => ({ id, notes })),
       legacyBook.entries.map(({ id, notes }) => ({ id, notes })), "the original journal migrates with its first character");
-    await page.reload();
+    await reloadAsOwner(page);
     await waitCard(page);
     assert.equal(await page.evaluate(() => WorkspaceCharacters.list().then(roles => roles.length)), 1);
     console.log("Workspace: v4 background and old tabletop spells migrate together; injected transaction failure keeps both legacy stores and retries once.");
@@ -501,7 +501,7 @@ async function verifyWorkspace(browser, url) {
     assert.equal(await page.evaluate(id => WorkspaceCharacters.get(id).then(card => card.state.characterName), secondId), "深林斥候乙");
 
     const same = await context.newPage();
-    await same.goto(firstUrl);
+    await same.goto(roleUrl(url, firstId));
     await waitCard(same);
     assert.equal(await changeName(page, "潮汐守衛更新"), true);
     assert.equal(await changeName(same, "尚未儲存的修改"), false);
@@ -1254,7 +1254,7 @@ async function verifyRebuiltCharacterFields(browser, url) {
       const card = await WorkspaceCharacters.get(WorkspaceCharacters.getActive().id);
       return card.state["language-extra-2"];
     }), "common-sign", "the language is committed before pagehide can flush it");
-    await page.reload();
+    await reloadAsOwner(page);
     await waitCard(page);
     const { state, shared } = await page.evaluate(() => ({ state: collectStateObject(), shared: collectShareState() }));
     for (const data of [state, shared]) {

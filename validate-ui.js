@@ -11,7 +11,7 @@ const { loadUserContent } = require("./tools/user-content-scripts");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
 const { keepD20Prompt } = require("./tools/regression-d20-prompt");
-const { gotoWorkspaceSheet, disableClassPrompts, reloadAsOwner, openMenu, closeMenu, clickMenuEntry, openSettings, chooseSetting, openReference, closeReference } = require("./tools/regression-workspace");
+const { gotoWorkspaceSheet, disableClassPrompts, prepareOwnerNavigation, reloadAsOwner, openMenu, closeMenu, clickMenuEntry, openSettings, chooseSetting, openReference, closeReference } = require("./tools/regression-workspace");
 const { parseCheckArgs, selectChecks, runChecks } = require("./tools/regression-checks");
 const { missingPrivateAssets, privateAssetsSkipped, MISSING_HELP } = require("./tools/copy-private-assets");
 
@@ -7262,7 +7262,7 @@ async function verifyAdventureJournal(browser, url) {
     await open(page);
     await action(page, "toggle-search").click();
     assert.equal(await page.locator("#journal-search").inputValue(), "", "close clears search state");
-    await page.reload();
+    await reloadAsOwner(page);
     await open(page);
     assert.equal((await readBook(page)).book.entries.length, 3, "IndexedDB survives reload");
     const importBook = async () => {
@@ -7622,7 +7622,7 @@ async function verifyAutoCalculatedChecks(browser, url) {
             done();
           });
         }, state);
-        await page.reload();
+        await reloadAsOwner(page);
         await ready();
       },
       json: async state => {
@@ -7660,7 +7660,7 @@ async function verifyAutoCalculatedChecks(browser, url) {
     // Turned-off data stays exactly as it was across another save and load.
     await loaders.autosave({ ...base, "skill-隱匿": "+9" });
     assert.equal(await page.evaluate(() => saveAllFields()), true);
-    await page.reload();
+    await reloadAsOwner(page);
     await ready();
     assert.deepEqual([await value(TOGGLE), await value("skill-隱匿"), await value("skill-歷史")], [false, "+9", ""], "manual data survives saving and reloading");
 
@@ -7915,7 +7915,7 @@ async function verifyAutoCalculatedChecks(browser, url) {
     await tick("exp-巧手");
     await chooseAsPlayer("class", "fighter");
     assert.equal(await page.evaluate(() => saveAllFields()), true);
-    await page.reload();
+    await reloadAsOwner(page);
     await ready();
     await chooseAsPlayer("class", "rogue");
     assert.deepEqual(await values(["exp-巧手", "prof-巧手"]), [false, true], "reloading forgets expertise");
@@ -7935,7 +7935,7 @@ async function verifyAutoCalculatedChecks(browser, url) {
       dndStorage.setItem(key, JSON.stringify({ version: 1, classes: { rogue: { level: 4, values: {}, lists: { expertise: ["運動"] } } } }));
       await saveAllFields();
     }, MEMORY);
-    await page.reload();
+    await reloadAsOwner(page);
     await ready();
     await chooseAsPlayer("class", "fighter");
     await chooseAsPlayer("class", "rogue");
@@ -8175,7 +8175,7 @@ async function verifyClassOptionMemory(browser, url) {
         dndStorage.setItem(key, raw);
         await saveAllFields();
       }, { key: MEMORY, raw });
-      await page.reload();
+      await reloadAsOwner(page);
       await page.waitForFunction(() => window.ClassOptionMemory && window.WorkspaceCharacters?.getActive() &&
         document.getElementById("alignment")?.dataset.autosaveBound === "true");
     };
@@ -8361,7 +8361,7 @@ async function verifyBackgroundChoiceMemory(browser, url) {
     assert.equal(await record("acolyte"), null, "clearing records clears the memory");
     await chooseAsPlayer("acolyte");
     assert.ok(await record("soldier"));
-    await page.reload();
+    await reloadAsOwner(page);
     await page.waitForFunction(() => window.ClassOptionMemory && window.WorkspaceCharacters?.getActive() &&
       document.getElementById("alignment")?.dataset.autosaveBound === "true");
     assert.equal(await record("soldier"), null, "reloading clears the memory");
@@ -9110,7 +9110,7 @@ async function verifyFirstLoadDefaults(browser, url) {
       document.getElementById("dice-system-toggle").click();
       document.getElementById("inventory-weight-toggle").click();
     });
-    await page.reload();
+    await reloadAsOwner(page);
     await page.waitForFunction(() => window.WorkspaceCharacters?.getActive() &&
       document.getElementById("alignment")?.dataset.autosaveBound === "true");
     assert.deepEqual(await state(page), [false, "false"], "the player's own choices survive a reload without an autosave");
@@ -9154,7 +9154,7 @@ async function verifyFirstLoadDefaults(browser, url) {
         });
         localStorage.setItem("dnd.inventoryWeightHidden.v1", "true");
       });
-      await migrationPage.reload();
+      await reloadAsOwner(migrationPage);
       await migrationPage.locator("#workspace-home").waitFor();
       assert.equal(await migrationPage.evaluate(async () => (await WorkspaceCharacters.get("old-off")).state["magic-item-acquire"]), false, "later character choices are retained");
       assert.equal(await migrationPage.evaluate(() => localStorage.getItem("dnd.inventoryWeightHidden.v1")), "true", "later weight choices are retained");
@@ -10300,7 +10300,7 @@ async function verifyFieldDetailsIntro(browser, url) {
       await flushPendingAutosave();
       return WorkspaceCharacters.getActive().id;
     });
-    await page.reload();
+    await reloadAsOwner(page);
     await page.waitForFunction(() => window.WorkspaceCharacters?.getActive() &&
       document.getElementById("alignment")?.dataset.autosaveBound === "true");
     assert.equal(await seen(), "1", "the intro stays seen after reloading the first character");
@@ -10386,7 +10386,7 @@ async function verifyLevelTenPersistence(browser, url) {
       __spellManagement: { version: 2, manual: false, entries: [{ spellId: "fireball", spellClass: "wizard" }, { spellId: "cone-of-cold", spellClass: "wizard" }] }, __spellSlotsUsed: { 5: 1 } };
     const expected10 = { players: ["fireball", "cone-of-cold"], available: ["fireball", "cone-of-cold"], book: ["magic-missile", "fireball", "cone-of-cold", "wall-of-force"], slots: [4, 3, 3, 3, 2, 0, 0, 0, 0] };
     await page.evaluate(async state => { applyStateObject(state); await saveAllFields(); }, wizard10);
-    await page.reload();
+    await reloadAsOwner(page);
     await ready();
     const fromAutosave = await snapshot();
     assert.deepEqual({ level: fromAutosave.level, players: fromAutosave.players, available: fromAutosave.available, book: fromAutosave.book, slots: fromAutosave.slots, used: fromAutosave.used[4] },
@@ -10720,7 +10720,7 @@ async function verifySaveFormat(browser, url) {
       });
       return current.id;
     }, newerState);
-    await page.reload();
+    await reloadAsOwner(page);
     await page.getByRole("heading", { name: "無法開啟本機資料", exact: true }).waitFor();
     assert.match(await page.locator("#workspace-home").textContent(), /較新版本/u);
     assert.deepEqual(await page.evaluate(async id => [await saveAllFields(), document.getElementById("class").value,
@@ -11532,7 +11532,7 @@ async function verifyCharacterDataSafety(browser, url) {
     await page.waitForFunction(() => window.SpellManagement && window.TabletopMode);
     await page.evaluate(async state => { applyStateObject(state); await saveAllFields(); }, state);
     await assertSafeTag(page);
-    await page.reload();
+    await reloadAsOwner(page);
     await assertSafeTag(page);
 
     const hashes = await page.evaluate(async state => [
@@ -11645,7 +11645,7 @@ async function verifyCharacterDataSafety(browser, url) {
     await page.getByRole("dialog", { name: "匯入預覽", exact: true }).getByRole("button", { name: "合併並匯入", exact: true }).click();
     await page.waitForURL(address => address.searchParams.has("character") && address.searchParams.get("character") !== oldId);
     await assertSafeTag(page);
-    await page.reload();
+    await reloadAsOwner(page);
     await assertSafeTag(page);
 
     const invalidState = { class: "fighter", characterName: { damaged: true }, __multiclass: { classes: 1 }, "feats-area-count": 1000000 };
@@ -11659,7 +11659,7 @@ async function verifyCharacterDataSafety(browser, url) {
       });
       return current.id;
     }, invalidState);
-    await page.reload();
+    await reloadAsOwner(page);
     await page.getByRole("heading", { name: "無法開啟本機資料", exact: true }).waitFor();
     assert.deepEqual(await page.evaluate(async id => [await saveAllFields(), (await WorkspaceCharacters.get(id)).state], invalidId), [false, invalidState]);
     for (const [width, height] of [[320, 568], [390, 844], [1280, 900]]) {
@@ -12453,7 +12453,7 @@ async function verifyUserSubclass(browser, url) {
     "below the feature level the dropdown leaves the page but the pick stays saved and grants nothing");
     await page.evaluate(async () => { document.getElementById("level").value = "7"; document.getElementById("level").dispatchEvent(new Event("change")); await saveAllFields(); });
     // autosave：重新整理後子職、玩家選都在。
-    await page.reload();
+    await reloadAsOwner(page);
     await page.waitForFunction(() => document.getElementById("class")?.value === "fighter" && window.UserContent?.getState());
     assert.deepEqual((await sheet()).picks, [["user-sc-rustblad-f1-pick-resistances-1", "fire", "true"]], "the autosave restores the subclass and its pick");
     // JSON：匯出帶 __userContentPicks 與整個內容庫；分享只帶用到的子職。
@@ -12831,7 +12831,7 @@ async function verifyUserSubclassCasting(browser, url) {
     await manager.getByRole("button", { name: "取消" }).click();
 
     // autosave：重新整理後子職、施法設定、準備的法術與上限都在。
-    await page.reload();
+    await reloadAsOwner(page);
     await page.waitForFunction(() => document.getElementById("class")?.value === "fighter" && window.UserContent?.getState() && !autosaveRestoreBlocked);
     assert.deepEqual(await rules(), { slots: [2, 0, 0, 0], limits: { cantrips: 2, prepared: 3, maxLevel: 1 }, capability: true,
       players: ["fire-bolt", "magic-missile"], available: 2, list: "法術清單：法師", message: true }, "autosave restores the casting subclass");
@@ -13593,7 +13593,7 @@ async function verifyUserGrantedShortRestSpells(browser, url) {
     // 三條存檔路：用掉的次數照計數類勾選框存（autosave），作品的 use 隨 JSON 與分享帶。
     await spendAll();
     await page.evaluate(() => saveAllFields());
-    await page.reload();
+    await reloadAsOwner(page);
     await page.waitForFunction(() => document.getElementById("class")?.value === "ranger" && window.UserContent?.getState() && !autosaveRestoreBlocked);
     assert.deepEqual(await freeState(), expected([1, 1, 3]), "autosave keeps the used short-rest free casts");
     assert.deepEqual(await page.evaluate(() => [JSON.parse(collectJsonExportText().text).__userContent.feats[0].spells.map(row => row.use),
@@ -13655,7 +13655,7 @@ async function verifyUserSpellLine(browser, url) {
     const hidden = await lines();
     assert.deepEqual([hidden.feat, hidden.subclass, hidden.race, hidden.granted], [[], [], [], shown.granted], "hiding the line keeps the granted spells");
     // autosave、JSON、分享都保留。
-    await page.reload();
+    await reloadAsOwner(page);
     await page.waitForFunction(() => document.getElementById("class")?.value === "ranger" && window.UserContent?.getState() && !autosaveRestoreBlocked);
     assert.deepEqual((await lines()).feat, [], "autosave keeps the setting");
     assert.deepEqual(await page.evaluate(() => {
@@ -14364,7 +14364,7 @@ async function verifyUserClassOptions(browser, url) {
       "a lower level keeps the custom picks and marks them as not in effect");
     await page.evaluate(async () => { document.getElementById("level").value = "5"; document.getElementById("level").dispatchEvent(new Event("change")); await saveAllFields(); });
     // autosave、JSON、分享。
-    await page.reload();
+    await reloadAsOwner(page);
     await page.waitForFunction(() => document.getElementById("class")?.value === "warlock" && window.UserContent?.getState());
     assert.deepEqual((await sheet()).saved, { invocations: ["user-co-rustgaze", "user-co-rustlink"] }, "the autosave restores the picks");
     assert.deepEqual(await page.evaluate(() => { const json = JSON.parse(collectJsonExportText().text); const share = collectShareState();
@@ -14556,7 +14556,7 @@ async function verifyItemNumericBonuses(browser, url) {
     await page.locator("#dice-roller-close").click();
     const savedBonuses = [1, 2, 4, 0, 1, 2, "12"];
     assert.equal(await page.evaluate(() => saveAllFields()), true);
-    await page.reload();
+    await reloadAsOwner(page);
     await page.waitForFunction(() => window.WorkspaceCharacters?.getActive() && document.getElementById("mainHand")?.value === "月光匕首(自訂)");
     assert.deepEqual(await readBonuses(), savedBonuses);
     const [download] = await Promise.all([page.waitForEvent("download"), page.evaluate(() => WorkspaceBackup.download("character"))]);
@@ -15912,7 +15912,7 @@ async function verifyOptionLibraries(browser, url) {
     await page.evaluate(() => TabletopMode.setMode("sheet"));
     // 三條存檔路：autosave、JSON（帶整個內容庫）、分享（只帶角色用到的庫與勾的選項）。
     await page.evaluate(() => saveAllFields());
-    await page.reload();
+    await reloadAsOwner(page);
     await page.waitForFunction(() => document.getElementById("class")?.value === "warlock" && window.UserContent?.getState());
     const restored = await page.evaluate(() => {
       const json = JSON.parse(collectJsonExportText().text);
@@ -17271,7 +17271,7 @@ async function verifyUserSubclassResources(browser, url) {
     assert.deepEqual(await page.evaluate(key => { const spec = getCharacterResourceSpecs({ className: "fighter", level: "7", race: "human" }).find(item => item.key === key);
       return [spec?.label, spec?.maximum, spec?.recoveryNote]; }, resourceKey), ["鏽紋刻印", 2, "短休回 1 次，長休全回。"], "the subclass resource is listed like a class resource");
     await page.evaluate(async key => { TabletopMode.setBuiltInResourceSpent(key, 1, 2); await saveAllFields(); }, resourceKey);
-    await page.reload();
+    await reloadAsOwner(page);
     // 跑團狀態在角色欄位之後才套回來：等用掉的次數出現（一直沒出現就逾時失敗）。
     await page.waitForFunction(key => document.getElementById("class")?.value === "fighter" && window.UserContent?.getState()
       && TabletopMode.getBuiltInResourceSpent(key) === 1, resourceKey);
@@ -18877,7 +18877,7 @@ async function verifyUserLibraryTabs(browser, url) {
       return WorkspaceCharacters.getActive().id;
     }, keep);
     const other = await newTab();
-    await other.goto(page.url());
+    await other.goto(currentTestUrl(page));
     await other.waitForFunction(id => window.WorkspaceCharacters?.getActive()?.id === id
       && document.getElementById("class")?.value === "fighter" && document.getElementById("alignment")?.dataset.autosaveBound === "true", roleId);
     const saveOther = async feats => {
@@ -19071,6 +19071,7 @@ async function verifyUnreadableLibraryTabs(browser, url) {
     await page.goto(card.href);
     await alert.waitFor();
     await page.evaluate(() => { window.beforeReload = true; });
+    await prepareOwnerNavigation(page);
     await Promise.all([page.waitForEvent("load"), alert.getByRole("button", { name: "重新整理", exact: true }).click()]);
     assert.equal(await page.evaluate(() => window.beforeReload), undefined);
     await alert.waitFor();
@@ -21075,7 +21076,7 @@ async function verifyUserRace(browser, url) {
       ["鴉人", "黑暗視覺60呎\n毒素抗性\n銳眼\n鴉羽之擊\n限用3次\n滑翔"], "PDF prints the name and the generated trait lines");
     // autosave → 重新整理、JSON、分享。
     await page.evaluate(() => saveAllFields());
-    await page.reload();
+    await reloadAsOwner(page);
     await page.waitForFunction(() => window.UserContent?.getRaces().length === 1 && document.getElementById("race")?.value);
     assert.deepEqual(await read(), expected, "autosave restores the custom race and size");
     const json = await page.evaluate(() => collectJsonExportText().text);
@@ -21164,7 +21165,7 @@ async function verifyUserFeatLanguagePersistence(browser, url) {
     await page.evaluate(state => applyWorkspaceCharacterWithLibrary(state), auto);
     // autosave → 重新整理。
     await page.evaluate(() => saveAllFields());
-    await page.reload();
+    await reloadAsOwner(page);
     await page.waitForFunction(() => window.UserContent?.getState() && document.getElementById("derived-feat-fighter-level-4-user-pick-languages-1"));
     await page.waitForFunction(() => !document.getElementById("granted-language-list").hidden);
     assert.deepEqual(await read(), expected, "autosave restores the language pick");
@@ -21495,7 +21496,7 @@ async function verifyOfflineCache(browser) {
       const launch = await homeScreen.newPage();
       await launch.goto(origin + "/?analytics=owner");
       await launch.waitForFunction(() => typeof registerOfflineCache === "function" && sessionStorage.getItem("test-persisted") === "1");
-      await launch.reload();
+      await reloadAsOwner(launch);
       await launch.waitForFunction(() => typeof registerOfflineCache === "function");
       await launch.waitForTimeout(200);
       assert.deepEqual(await launch.evaluate(() => JSON.parse(sessionStorage.getItem("test-tracked"))), [["pwa_first_launch", { platform: "ios" }]], "the first Home Screen launch is counted once");
@@ -21698,6 +21699,7 @@ async function verifyOfflineCache(browser) {
     await page.waitForTimeout(1500);
     assert.equal(await page.locator('meta[name="pwa-test-release"]').count(), 0, "an open dialog defers the update");
     assert.equal(await page.evaluate(async () => Boolean((await navigator.serviceWorker.getRegistration()).waiting)), true);
+    await prepareOwnerNavigation(page);
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await page.waitForSelector('meta[name="pwa-test-release"]', { state: "attached", timeout: 15000 });
@@ -21901,7 +21903,7 @@ async function verifyTabLock(browser, url) {
     try {
       const first = await context.newPage();
       await gotoWorkspaceSheet(first, url);
-      const firstUrl = first.url();
+      const firstUrl = currentTestUrl(first);
       const firstId = await first.evaluate(() => WorkspaceCharacters.getActive().id);
       const second = await context.newPage();
       await second.goto(firstUrl);
@@ -21918,6 +21920,7 @@ async function verifyTabLock(browser, url) {
       assert.equal(await second.locator("#skill-extra").inputValue(), "第二分頁尚未提交");
       assert.equal(await first.evaluate(id => WorkspaceCharacters.get(id).then(role => role.state["skill-extra"]), firstId), "第一分頁已提交");
       await conflict.getByRole("button", { name: "載入最新存檔", exact: true }).click();
+      await prepareOwnerNavigation(second);
       await Promise.all([second.waitForEvent("load"), prompt.getByRole("button", { name: "載入最新存檔", exact: true }).click()]);
       await ready(second);
       assert.equal(await second.locator("#skill-extra").inputValue(), "第一分頁已提交");

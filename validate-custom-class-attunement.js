@@ -7,7 +7,7 @@ const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
-const { gotoWorkspaceSheet, clickMenuEntry } = require("./tools/regression-workspace");
+const { gotoWorkspaceSheet, clickMenuEntry, reloadAsOwner } = require("./tools/regression-workspace");
 
 const LEGACY = "dndchar_autosave_v1";
 const PROTECTED = "dndchar_autosave_protected_v1";
@@ -110,7 +110,7 @@ async function verifyAttuning(browser, url) {
     const exportedState = exported.character.state;
     assert.equal(exportedState.class, "fighter");
     assert.equal(exportedState.__inventory.items.filter(item => item.attuned).length, 6);
-    await page.reload();
+    await reloadAsOwner(page);
     await ready(page);
     assert.deepEqual(await inventory(), exportedState.__inventory);
     await page.evaluate(() => InventoryUI.openAttunementDialog(document.getElementById("attunement-open")));
@@ -163,7 +163,7 @@ async function verifyImportAndShare(browser, url, exported) {
     const expected = { capacity: { count: 6, max: 3, needed: true, over: true }, button: "同調 6/3", warning: true,
       uids: exported.character.state.__inventory.items.filter(item => item.attuned).map(item => item.uid) };
     assert.deepEqual(await snapshot(imported), expected);
-    await imported.reload();
+    await reloadAsOwner(imported);
     await ready(imported);
     assert.deepEqual(await snapshot(imported), expected);
 

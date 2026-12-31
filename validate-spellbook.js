@@ -9,7 +9,7 @@ const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
 const { importQuickBuild } = require("./tools/regression-quick-build");
 const { routeReferenceOnlySpells } = require("./tools/regression-reference-only-spells");
-const { gotoWorkspaceSheet, disableClassPrompts, removeUsedWork, clickMenuEntry } = require("./tools/regression-workspace");
+const { gotoWorkspaceSheet, disableClassPrompts, removeUsedWork, clickMenuEntry, reloadAsOwner } = require("./tools/regression-workspace");
 const { missingPrivateAssets, privateAssetsSkipped, MISSING_HELP } = require("./tools/copy-private-assets");
 const MEMORY_KEY = "dnd.spellManagementMemories.v1";
 const NOTICE_KEY = "dnd.spellManagementClassNoticeDisabled.v1";
@@ -175,7 +175,7 @@ async function verifyMigrationRules(browser, url) {
             cancelPendingAutosaveForClear();
             await WorkspaceCharacters.save(data);
           }, incoming);
-          await page.reload();
+          await reloadAsOwner(page);
         } else {
           await page.locator("#import-json-file").setInputFiles({ name: "legacy.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(incoming)) });
           await page.getByRole("button", { name: "合併並匯入", exact: true }).click();
@@ -189,7 +189,7 @@ async function verifyMigrationRules(browser, url) {
         assert.equal(await notice.count(), expectedManual ? 1 : 0, `${method} warns only for forced manual migration`);
         await closeMigration(page);
         await page.waitForFunction(() => WorkspaceCharacters.getActive()?.state.__spellManagement?.version === 2);
-        await page.reload();
+        await reloadAsOwner(page);
         await waitForLoadedSheet(page);
         assert.equal(await notice.count(), 0, `${method} migration notice does not repeat after reload`);
       }
@@ -296,7 +296,7 @@ async function verifyManualSourceIsolation(browser, url) {
     // 背景魔法學徒屬於自動那套專長；自行管理那套沒有來源列。
     await apply(page, modern({ ...base, "manual-feat-management": false }, [player("detect-magic", "wizard")]));
     const saved = await page.evaluate(async () => { await saveAllFields(); return collectStateObject(); });
-    await page.reload(); await waitForLoadedSheet(page); await closeMigration(page);
+    await reloadAsOwner(page); await waitForLoadedSheet(page); await closeMigration(page);
     assert.equal(await page.locator("#high-elf-cantrip").isDisabled(), true);
     await apply(page, saved);
     await page.evaluate(() => SpellManagement.setManual(false, { confirm: false }));
@@ -951,7 +951,7 @@ async function verifyWizardSpellChoices(page) {
     assert.deepEqual((await sources()).map(entry => entry[1]), ["magic-missile", "invisibility", "fireball", "haste"], `${label} restores the chosen spells`);
   }
   await page.evaluate(() => saveAllFields());
-  await page.reload();
+  await reloadAsOwner(page);
   await waitForLoadedSheet(page);
   assert.deepEqual((await sources()).map(entry => entry[1]), ["magic-missile", "invisibility", "fireball", "haste"], "autosave restores the chosen spells");
 }
@@ -989,7 +989,7 @@ async function verifyWarlockContactPatron(page) {
     assert.deepEqual([await rows(), await castMethods().then(methods => methods.includes("free"))], [granted, freeLeft], `${label} restores one source (JSON also the spent free cast)`);
   }
   await page.evaluate(() => saveAllFields());
-  await page.reload();
+  await reloadAsOwner(page);
   await waitForLoadedSheet(page);
   assert.deepEqual(await rows(), granted, "autosave restores exactly one Contact Patron source");
   const rest = await page.evaluate(() => TabletopMode.commitRest("longRest", {}, TabletopMode.getRestContext({ kind: "longRest", includeCraftedExpiration: true }).token));
@@ -2809,7 +2809,7 @@ async function verifyWizardSpellbookWrite(page) {
     await saveAllFields();
     return Spellbook.getState().spellIds.length === 6;
   }), true, "written recommendations survive JSON and sharing");
-  await page.reload();
+  await reloadAsOwner(page);
   await page.waitForFunction(() => window.Spellbook?.getState().spellIds.length === 6);
   assert.deepEqual(await page.evaluate(() => Spellbook.getState().spellIds), ids, "written recommendations survive autosave reload");
   await page.evaluate(() => {
@@ -3076,7 +3076,7 @@ async function verifyMissingCustomSpellChoices(browser, url) {
       await saveAllFields();
       return WorkspaceCharacters.getActive().state[field];
     }, FIELD), work.spellId, "autosave keeps the value");
-    await page.reload();
+    await reloadAsOwner(page);
     await waitForLoadedSheet(page);
     await page.waitForFunction(() => window.Spellbook && window.SpellManagement?.getEntries && !autosaveRestoreBlocked);
     await page.evaluate(() => { document.getElementById("legal-modal")?.style.setProperty("display", "none"); showTab("spells"); });
@@ -3164,7 +3164,7 @@ async function verifyCustomSpellPreparation(browser, url) {
       dndStorage.raw.setItem(key, JSON.stringify({ ...prefs, customSpells: spells }));
     },
       [PREFS, legacySpells]);
-    await page.reload();
+    await reloadAsOwner(page);
     await waitForLoadedSheet(page);
     assert.deepEqual(await page.evaluate(() => [UserContent.getSpells().length, SpellManagement.getPlayerEntries().length,
       SpellManagement.getLegacySpellIds().length, Spellbook.getState().wizardSpellIds.length]), [legacySpells.length, 2, 3, 1], "the move is idempotent");

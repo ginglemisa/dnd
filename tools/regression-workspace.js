@@ -13,6 +13,7 @@ async function gotoWorkspaceSheet(page, url, options) {
     const add = home.getByRole("button", { name: "新增角色", exact: true });
     await add.waitFor();
     const first = home.locator(".workspace-character").first();
+    await prepareOwnerNavigation(page);
     if (await first.count()) await first.click();
     else {
       await add.click();
@@ -33,13 +34,17 @@ function disableClassPrompts(target) {
   });
 }
 
-// 首頁儲存站主偏好後會移除查詢參數。重載時保留角色、分享片段與原本的 reload 行為。
-async function reloadAsOwner(page) {
+// 首頁儲存站主偏好後會移除查詢參數。導頁或重載前補回，保留角色與分享片段。
+async function prepareOwnerNavigation(page) {
   await page.evaluate(() => {
     const url = new URL(location.href);
     url.searchParams.set("analytics", "owner");
     history.replaceState(history.state, "", url);
   });
+}
+
+async function reloadAsOwner(page) {
+  await prepareOwnerNavigation(page);
   return page.reload();
 }
 
@@ -168,4 +173,4 @@ async function expandAction(option) {
 }
 
 module.exports = { openMenu, closeMenu, clickMenuEntry, openSettings, chooseSetting, openReference, closeReference,
-  expandAction, targetPicker, gotoWorkspaceSheet, disableClassPrompts, reloadAsOwner, swipeToastsAway, missedNotice, clickTabletopUndo, closeDiceRoller, removeUsedWork };
+  expandAction, targetPicker, gotoWorkspaceSheet, disableClassPrompts, prepareOwnerNavigation, reloadAsOwner, swipeToastsAway, missedNotice, clickTabletopUndo, closeDiceRoller, removeUsedWork };
