@@ -36,7 +36,7 @@
 
   function getSmite() {
     const slots = has(SMITE) && getPactSlots();
-    if (!slots?.available.length) return null;
+    if (!slots || !slots.available.length) return null;
     const sameActor = mode().captureCombatCheck();
     const [choice] = pactSlotChoices();
     if (!choice) return null;

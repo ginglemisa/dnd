@@ -212,6 +212,21 @@ async function verifyPactWeapon(browser, url, width) {
     await close();
     assert.deepEqual(await slots(), [3, 0, 2]);
 
+    // 沒選魔能斬擊也能結算契約武器。三叉戟分近戰與投擲兩顆按鈕。
+    await setup(1, { "pact-of-the-blade": true }, { ...PACT_BLADE, mainHand: "三叉戟" });
+    await page.evaluate(() => DiceRoller.setEnabled(false));
+    for (const name of ["近戰結算", "投擲結算"]) {
+      await page.locator('[data-weapon-resolution="main"]').getByText(name, { exact: true }).click();
+      await button("命中").click();
+      await dialog.getByText(/傷害｜黯蝕/u).waitFor();
+      await close();
+    }
+    // 只有啜飲生機時仍列出它的傷害。
+    await setup(9, { "pact-of-the-blade": true, lifedrinker: true }, PACT_BLADE);
+    await attack();
+    assert.deepEqual([await smite().count(), await drink().count()], [0, 1]);
+    await close();
+
     // 不是契約武器的攻擊不出現這兩項。
     await setup(9, picks, { ...PACT_BLADE, mainHandPactWeapon: false });
     assert.equal(await page.evaluate(() => TabletopWarlock.getPactWeaponBenefits(TabletopActions.getResolutionAttack({ hand: "main" })).length), 0);
