@@ -2447,6 +2447,7 @@ async function verifySeparateModeBooks(page) {
   assert.deepEqual((await book()).spellIds, ["detect-magic"], "restored wizard book remains independent");
   await apply(page, modern({ class: "wizard", level: "5",
     __wizardSpellbook: { version: 1, spellIds: ["detect-magic", "cure-wounds"] } }));
+  await page.getByRole("dialog", { name: "舊版法術資料已轉為手動管理", exact: true }).waitFor();
   await closeMigration(page);
   assert.deepEqual((await book()).wizardSpellIds, [], "legacy mixed book does not enter automatic wizard archive");
   assert.equal(await page.evaluate(() => SpellManagement.isManual()), true);
@@ -2590,6 +2591,7 @@ async function verifyLevelChangesAndMigration(page, url) {
   assert.equal(await page.evaluate(() => SpellManagement.isManual()), true);
   assert.equal(await page.inputValue("#class"), "druid"); assert.equal(await page.inputValue("#level"), "1");
   assert.equal(migrated.includes("detect-magic"), false, "unprepared book contents remain separate");
+  await page.getByRole("dialog", { name: "舊版法術資料已轉為手動管理", exact: true }).waitFor();
   await closeMigration(page);
   const saved = await page.evaluate(async () => { await saveAllFields(); return collectStateObject(); });
   assert.equal(saved.__spellManagement.version, 2);
