@@ -205,11 +205,18 @@ function buildPdfPrecheckMessages() {
 
   if (hasSpellcastingCapability()) {
     const spellcastingAbility = (document.getElementById("spellcasting-ability")?.value || "").trim();
-    if (!spellcastingAbility) reminders.push({
+    if (!spellcastingAbility && isPrimarySpellcastingRowNeeded()) reminders.push({
       message: "施法屬性未選擇",
       tab: "spells",
       selector: "#spellcasting-ability"
     });
+    for (const classId of getMissingSpellcastingAbilityClasses()) {
+      reminders.push({
+        message: `${getSpellClassLabel(classId)}的施法屬性未選擇`,
+        tab: "spells",
+        selector: `#spellcasting-ability-mc-${classId}`
+      });
+    }
 
     const pendingRace = document.querySelector('#race-casting-choices label:not([hidden]) select[aria-invalid="true"]');
     if (pendingRace) reminders.push({ message: "種族施法屬性未選擇", tab: "spells", selector: `#${pendingRace.id}` });

@@ -6,7 +6,7 @@ require("./regression-legal-notice");
 const { gotoWorkspaceSheet, disableClassPrompts } = require("./regression-workspace");
 const { serve } = require("./performance/server");
 
-test("直橫式 PDF 的戲法來源、魔法學徒施法屬性與單次傷害加值", async t => {
+async function openSheet(t) {
   const site = await serve();
   t.after(() => site.close());
   const browser = await chromium.launch();
@@ -14,6 +14,35 @@ test("直橫式 PDF 的戲法來源、魔法學徒施法屬性與單次傷害加
   const page = await browser.newPage({ serviceWorkers: "block" });
   await disableClassPrompts(page);
   await gotoWorkspaceSheet(page, site.url);
+  return page;
+}
+
+test("PDF 預檢只要求用得到的施法屬性，並指向漏選的職業", async t => {
+  const page = await openSheet(t);
+  const cases = await page.evaluate(() => {
+    const caster = (classId, ability) => ({ classId, level: 1, options: { values: { "mc-spellcasting-ability": ability } } });
+    function check(classes, data = {}) {
+      applyStateObject({ class: "fighter", level: "1", background: "soldier", race: "dwarf", "spellcasting-ability": "",
+        __multiclass: { enabled: true, classes }, __spellManagement: { version: 2, manual: false, entries: [] }, ...data });
+      const reminders = buildPdfPrecheckMessages().filter(item => item.tab === "spells");
+      return reminders.map(item => item.selector);
+    }
+    const cleric = caster("cleric", "wis");
+    return {
+      onlySecondary: check([cleric]),
+      missingSecondary: check([cleric, caster("wizard", "")]),
+      missingPrimary: check([caster("wizard", "int")], { class: "cleric" }),
+      otherSource: check([cleric], { race: "elf", "elf-lineage": "drow" })
+    };
+  });
+  assert.deepEqual(cases.onlySecondary, ["#spell-prepared-summary"], "戰士兼牧師只缺法術，不要求隱藏的主欄");
+  assert.deepEqual(cases.missingSecondary, ["#spellcasting-ability-mc-wizard", "#spell-prepared-summary"]);
+  assert.ok(cases.missingPrimary.includes("#spellcasting-ability"), "兼職已選仍須檢查會施法的主職");
+  assert.ok(cases.otherSource.includes("#spellcasting-ability"), "種族法術仍使用其他來源欄");
+});
+
+test("直橫式 PDF 的戲法來源、魔法學徒施法屬性與單次傷害加值", async t => {
+  const page = await openSheet(t);
   const cases = await page.evaluate(async () => {
     await loadScriptOnce("pdf-field-map.js");
     const base = { class: "wizard", level: "4", race: "human", background: "soldier", int: "18", wis: "16", cha: "12",
