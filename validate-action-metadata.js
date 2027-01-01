@@ -5379,8 +5379,34 @@ async function verifyProficiencyBonusDisplay(browser, url) {
       }), { height: 44, inside: true, apart: true }, `${width}px: the ability heading stays on one row`);
     }
     await page.setViewportSize({ width: 320, height: 844 });
-    assert.equal(await page.getByRole("group", { name: "熟練加值", exact: true }).innerText().then(text => text.replace(/\s/gu, "")), "熟練+3",
+    const trigger = page.locator("#proficiency-bonus");
+    assert.equal(await page.getByRole("button", { name: "熟練加值 +3，查看等級對照", exact: true }).innerText().then(text => text.replace(/\s/gu, "")), "熟練+3",
       "the short label keeps its full accessible name");
+    // 點擊開等級對照；手動數值時也能看，鍵盤可操作，等級空白時顯示「--」。
+    const popup = page.locator("#calculation-popup");
+    const popupText = () => popup.innerText().then(text => text.replace(/\s/gu, ""));
+    const table = "熟練加值計算角色總等級熟練加值Level1~4+2Level5~8+3Level9~12+4Level13~16+5Level17~20+6";
+    await trigger.click();
+    assert.match(await popupText(), new RegExp(`^${table.replaceAll("+", "\\+")}.*艾恩石.*\\+1結果（4級）\\+3$`, "u"), "the popup lists every tier, the stone and the result");
+    assert.equal(await popup.evaluate(element => { const box = element.getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight; }), true,
+      "the popup stays inside a 320px screen");
+    await page.keyboard.press("Escape");
+    assert.equal(await popup.isVisible(), false, "Escape closes the popup");
+    await load({ class: "fighter", level: "20" });
+    await page.evaluate(() => { document.getElementById("auto-calculate-key-stats-toggle").checked = false; syncAutomaticKeyStatsMode(); });
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    assert.equal(await popupText(), `${table}結果（20級）+6`, "Enter opens the popup with automatic calculation off");
+    await page.keyboard.press("Escape");
+    for (const className of ["fighter", ""]) {
+      await load({ class: className, level: "1" });
+      assert.equal(await shown(), "+2", "level 1 shows +2");
+      await page.selectOption("#level", "");
+      assert.equal(await shown(), "--", "a blank level shows --");
+      await trigger.click();
+      assert.equal(await popupText(), `${table}結果--`, "a blank level has no result");
+      await page.keyboard.press("Escape");
+    }
   } finally { await page.close(); }
 }
 

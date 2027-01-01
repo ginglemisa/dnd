@@ -775,7 +775,7 @@ html[data-menu-preview] #scroll-buttons:not(.is-in-modal) button {
   margin: 0;
 }
 
-/* 熟練加值只供查看：細框、透明底，像下方的調整值，不像按鈕。 */
+/* 熟練加值：細框、透明底，像下方的調整值；點了開等級對照（rule-tips.js 的計算浮層）。 */
 .proficiency-bonus {
   display: inline-flex;
   align-items: center;
@@ -784,6 +784,13 @@ html[data-menu-preview] #scroll-buttons:not(.is-in-modal) button {
   padding: 0 0.7rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+/* 點擊也要有外框，和旁邊點開計算說明的數字欄一致。 */
+.proficiency-bonus:focus {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .proficiency-bonus__label {

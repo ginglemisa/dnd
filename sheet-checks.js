@@ -16,10 +16,17 @@ function getRaceCheckboxResources() {
   return Object.values(getAllRaceRules()).flatMap(rules => rules.traits.flatMap(trait => trait.resource?.kind === "checkboxes" ? [trait.resource] : []));
 }
 
+// 數值頁標題列的熟練加值文字：還沒選等級（總等級 0）時是「--」，和等級選單一致。其他計算照舊把空白當 1 級。
+function getProficiencyBonusText() {
+  return getCharacterTotalLevel(null, { withoutClass: true, blank: 0 }) ? formatSignedValue(getProficiencyBonus()) : "--";
+}
+
 // 熟練加值改變時同步：數值頁標題列的數字（只供顯示，不存檔），以及次數等於熟練加值的種族資源。
 function syncProficiencyUseChecks() {
   const count = getProficiencyBonus();
-  document.getElementById("proficiency-bonus-value").textContent = formatSignedValue(count);
+  const text = getProficiencyBonusText();
+  document.getElementById("proficiency-bonus-value").textContent = text;
+  document.getElementById("proficiency-bonus").setAttribute("aria-label", `熟練加值 ${text === "--" ? "未定" : text}，查看等級對照`);
   getRaceCheckboxResources().forEach(({ container: containerId }) => {
     document.querySelectorAll(`#${containerId} input[type='checkbox']`).forEach((checkbox, index) => {
       const isAvailable = index < count;
@@ -558,6 +565,8 @@ function getDerivedCheckTotal(id, effects = getActiveMagicEffects(), sources, ab
 // 不是輸入框的顯示（裝備頁「目前 AC」）用 data-calculation-field 指向真正的數字欄，空白與否看那一欄。
 function getCalculationTip(trigger) {
   const type = trigger?.dataset?.calculation;
+  // 熟練加值一直是自動算的，也不是輸入框：自動計算關閉、還沒選等級時都可以看對照表。
+  if (type === "proficiency-bonus") return getProficiencyBonusTip();
   const field = trigger?.dataset?.calculationField ? document.getElementById(trigger.dataset.calculationField) : trigger;
   if (!type || !String(field?.value ?? "").trim()) return null;
   // 兼職的總等級（C2）：不是自動計算的數字，自動計算關閉時也可以看。
@@ -605,6 +614,23 @@ function syncEquipmentAcCalculationTrigger() {
   } else {
     ["tabindex", "role", "aria-haspopup", "aria-label"].forEach(name => trigger.removeAttribute(name));
   }
+}
+
+// 熟練加值的浮層：總等級與熟練加值的對照，魔法物品（艾恩石精進）另列一行，最後是目前的結果。
+function getProficiencyBonusTip() {
+  const level = getCharacterTotalLevel(null, { withoutClass: true, blank: 0 });
+  const effects = getActiveMagicEffects();
+  const items = level ? getMagicBonusRows(effects, source => source.proficiencyBonus, effects.proficiencyBonus) : [];
+  return {
+    kind: "popup",
+    title: "熟練加值計算",
+    rows: [
+      { label: "角色總等級", value: "熟練加值" },
+      ...[1, 5, 9, 13, 17].map(from => ({ label: `Level ${from}~${from + 3}`, value: formatSigned(calculateProficiencyBonus(from)) })),
+      ...items.map(row => ({ label: row.label, value: formatSigned(row.value) }))
+    ],
+    total: { label: level ? `結果（${level} 級）` : "結果", value: getProficiencyBonusText() }
+  };
 }
 
 function buildCalculationPopupTip(title, breakdown, formatTotal = formatSignedValue) {
