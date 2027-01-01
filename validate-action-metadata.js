@@ -5385,7 +5385,7 @@ async function verifyProficiencyBonusDisplay(browser, url) {
     // 點擊開等級對照；手動數值時也能看，鍵盤可操作，等級空白時顯示「--」。
     const popup = page.locator("#calculation-popup");
     const popupText = () => popup.innerText().then(text => text.replace(/\s/gu, ""));
-    const table = "熟練加值計算角色總等級熟練加值Level1~4+2Level5~8+3Level9~12+4Level13~16+5Level17~20+6";
+    const table = "熟練加值計算做你熟練的事情時，可以加上的數值，隨總等級提升。角色總等級熟練加值Level1~4+2Level5~8+3Level9~12+4Level13~16+5Level17~20+6";
     await trigger.click();
     assert.match(await popupText(), new RegExp(`^${table.replaceAll("+", "\\+")}.*艾恩石.*\\+1結果（4級）\\+3$`, "u"), "the popup lists every tier, the stone and the result");
     assert.equal(await popup.evaluate(element => { const box = element.getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight; }), true,

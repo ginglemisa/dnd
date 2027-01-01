@@ -2414,6 +2414,13 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] .equipment-summary-row .eq
   font-weight: 900;
 }
 
+.calculation-popup-summary {
+  margin: 0 0 0.6rem;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+
 .calculation-popup-rows {
   display: grid;
   gap: 0.4rem;

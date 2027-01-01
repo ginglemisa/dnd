@@ -308,7 +308,8 @@ if (typeof document !== "undefined") (function setupCalculationPopup() {
 })();
 
 function renderCalculationPopupHtml(tip) {
-  return `<div class="calculation-popup-title">${escapeHtml(tip.title)}</div>
+  return `<div class="calculation-popup-title">${escapeHtml(tip.title)}</div>${tip.summary ? `
+    <p class="calculation-popup-summary">${escapeHtml(tip.summary)}</p>` : ""}
     <div class="calculation-popup-rows">${tip.rows.map(row => `<div><span>${escapeHtml(row.label)}</span><strong>${escapeHtml(String(row.value))}</strong></div>`).join("")}</div>
     <div class="calculation-popup-total"><span>${escapeHtml(tip.total.label)}</span><strong>${escapeHtml(String(tip.total.value))}</strong></div>`;
 }

@@ -624,6 +624,7 @@ function getProficiencyBonusTip() {
   return {
     kind: "popup",
     title: "熟練加值計算",
+    summary: "做你熟練的事情時，可以加上的數值，隨總等級提升。",
     rows: [
       { label: "角色總等級", value: "熟練加值" },
       ...[1, 5, 9, 13, 17].map(from => ({ label: `Level ${from}~${from + 3}`, value: formatSigned(calculateProficiencyBonus(from)) })),
