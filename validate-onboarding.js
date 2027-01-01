@@ -175,23 +175,37 @@ async function verifySubclassMenuGuide(page, trigger, info, width) {
     await trigger[activate]();
     const add = info.getByRole("button", { name: "新增子職", exact: true });
     assert(await add.evaluate(el => el.classList.contains("app-dialog__button--primary")));
-    // 經典主題會在懸停時移動按鈕，取點擊當下的實際位置。
+    // 視窗開啟動畫會縮放按鈕，播完再量。
+    await page.waitForFunction(() => !document.querySelector(".app-dialog[data-entering]"));
+    // 經典主題會在懸停時移動按鈕，取點擊當下的實際位置。亮框只在原位停 280 毫秒，
+    // 從點擊起在頁面內逐格比對，不受測試與瀏覽器來回的時間影響。
     const start = await add.evaluateHandle(el => {
-      const box = {};
-      el.addEventListener("click", () => Object.assign(box, el.getBoundingClientRect().toJSON()), { capture: true, once: true });
-      return box;
+      const result = {};
+      result.matched = new Promise(resolve => el.addEventListener("click", () => {
+        const start = el.getBoundingClientRect().toJSON();
+        const deadline = performance.now() + 5000;
+        let seen = false;
+        const check = () => {
+          const preview = document.querySelector("#tour-overlay .app-dialog__button--primary");
+          if (preview) {
+            seen = true;
+            const rect = preview.getBoundingClientRect();
+            const ring = document.getElementById("tour-focus-ring").getBoundingClientRect();
+            if (preview.textContent === "新增子職" && preview.inert
+              && Math.abs(rect.x - start.x) < 1 && Math.abs(rect.y - start.y) < 1
+              && Math.abs(ring.left - (start.x - 4)) < 1 && Math.abs(ring.top - (start.y - 4)) < 1
+              && Math.abs(ring.width - start.width - 8) < 1 && Math.abs(ring.height - start.height - 8) < 1) return resolve(true);
+          }
+          if ((seen && !preview) || performance.now() > deadline) return resolve(false);
+          requestAnimationFrame(check);
+        };
+        requestAnimationFrame(check);
+      }, { capture: true, once: true }));
+      return result;
     });
     await add[activate]();
     if (width !== 320) {
-      assert(await page.evaluate(start => {
-        const preview = document.querySelector("#tour-overlay .app-dialog__button--primary");
-        const rect = preview?.getBoundingClientRect();
-        const ring = document.getElementById("tour-focus-ring").getBoundingClientRect();
-        return preview?.textContent === "新增子職" && preview.inert
-          && Math.abs(rect.x - start.x) < 1 && Math.abs(rect.y - start.y) < 1
-          && Math.abs(ring.left - (start.x - 4)) < 1 && Math.abs(ring.top - (start.y - 4)) < 1
-          && Math.abs(ring.width - start.width - 8) < 1 && Math.abs(ring.height - start.height - 8) < 1;
-      }, start), "the guide starts on the visible add button at its original position");
+      assert(await page.evaluate(start => start.matched, start), "the guide starts on the visible add button at its original position");
     }
     await start.dispose();
     await page.locator("#tour-overlay").waitFor();
