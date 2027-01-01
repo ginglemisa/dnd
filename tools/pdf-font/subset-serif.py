@@ -14,6 +14,8 @@ import sys
 from fontTools import subset
 from fontTools.ttLib import TTFont
 
+from pdf_glyphs import add_pdf_glyphs
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUTPUT = os.path.join(ROOT, "fonts", "twD20SerifTC-Bold.otf")
 
@@ -128,7 +130,7 @@ def main():
     if source["name"].getDebugName(6) != SOURCE_POSTSCRIPT:
         sys.exit(f"來源字型應是 {SOURCE_POSTSCRIPT}，實際是 {source['name'].getDebugName(6)}")
 
-    codepoints = big5_codepoints() | content_codepoints()
+    codepoints = big5_codepoints() | content_codepoints() | {ord("鈎")}
     for start, end in EXTRA_RANGES:
         codepoints.update(range(start, end + 1))
     available = set(source.getBestCmap())
@@ -146,6 +148,7 @@ def main():
     subsetter.subset(source)
 
     rename(source)
+    add_pdf_glyphs(source)
     source.save(OUTPUT)
     size = os.path.getsize(OUTPUT)
     print(f"{os.path.relpath(OUTPUT, ROOT)}：{len(source.getBestCmap())} 個字元、"

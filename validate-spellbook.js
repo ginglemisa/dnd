@@ -2929,7 +2929,7 @@ async function verifyPdfSpellbookOptions(page) {
       assert.equal(await modal.locator('.pdf-export-name-field__optional').count(), 2, "both names are marked optional");
       await modal.locator('#pdf-export-english-name').fill("Enix Zakarum");
       await modal.getByRole('button', { name: '下一步', exact: true }).click();
-      assert.equal(await modal.locator('#pdf-export-title').innerText(), "是否將法術書寫入法術 notes？");
+      assert.equal(await modal.locator('#pdf-export-title').innerText(), "是否附上法術書？");
       await modal.locator('.pdf-export-choice-option').nth(include ? 0 : 1).click();
       await modal.locator('.pdf-export-format-option').filter({ has: page.getByText(title, { exact: true }) }).click();
       await page.evaluate(() => __pdfTestDone);
@@ -3016,7 +3016,7 @@ async function verifyPdfSpellbookOptions(page) {
     await modal.getByRole('button', { name: '繼續', exact: true }).click();
     await modal.locator('.pdf-export-choice-option').filter({ hasText: '赤赤AkaA 橫式角色卡' }).click();
     await modal.getByRole('button', { name: '下一步', exact: true }).click();
-    assert.equal(await modal.locator('#pdf-export-title').innerText(), "是否將法術書寫入法術 notes？", `${classId} manual mode with an existing book keeps the book export choice`);
+    assert.equal(await modal.locator('#pdf-export-title').innerText(), "是否附上法術書？", `${classId} manual mode with an existing book keeps the book export choice`);
     await modal.locator('.pdf-export-choice-option').first().click();
     assert.equal(await modal.locator('#pdf-export-title').innerText(), "選擇 PDF 格式");
     await modal.getByRole('button', { name: '關閉 PDF 匯出', exact: true }).click(); await page.evaluate(() => __pdfTestDone);

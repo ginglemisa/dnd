@@ -212,7 +212,7 @@ const UserLibraryFormat = (() => {
   const {
     getClassOptionPicksState, setClassOptionPicksState, isValidClassOptionPicks, getClassOptionCount,
     setClassOptionChecked, renderClassOptionCards, appendClassOptionSummary, getClassOptionIssues,
-    getActiveClassOptionEffectSources, getActiveClassOptionSpells, getActiveClassOptionNames,
+    getActiveClassOptionEffectSources, getActiveClassOptionSpells, getActiveClassOptionNames, getActiveClassOptionDetails,
     getActiveMetamagicOptions, getClassOptionTabletopText, renderClassOptionTabletopText, getClassOptionActionEntries, getClassOptionPicksFor,
     setClassOptionPicksFor, addLibraryPick, removeLibraryPick, removeLibraryOption, setLibraryPickValue,
     getOptionLibraryResourceSpecs, renderOptionLibraryBlock, getCharacterOptionLibraryTabs,
@@ -878,6 +878,7 @@ const UserLibraryFormat = (() => {
     getActiveClassOptionEffectSources,
     getActiveClassOptionSpells,
     getActiveClassOptionNames,
+    getActiveClassOptionDetails,
     getActiveMetamagicOptions,
     getClassOptionTabletopText,
     renderClassOptionTabletopText,

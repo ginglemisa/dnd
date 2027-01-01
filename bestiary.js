@@ -581,6 +581,8 @@
         ...(entry.save ? { save: { ability: ABILITY[entry.save.ability], dc: entry.save.dc } } : {})
       };
     };
+    // 單一動作的內文也可能換行。保留和 actions 逐筆對應的完整文字供野獸卡排版。
+    const attackDescriptions = sections.map(({ entry }) => `${entry.name}${plain(suffixText(ctx, entry))}：${plain(entryBody(ctx, entry))}`);
     const statLines = [
       ...(creature.traits || []).map(entry => `${entry.name}${plain(suffixText(ctx, entry))}：${plain(entryBody(ctx, entry))}`),
       ...[["抗性", defenseText(ctx, creature.damageResistances, creature.defenseNotes?.resistances, "damage")],
@@ -603,7 +605,8 @@
       savingThrows: Object.entries(creature.saves || {}).map(([key, value]) => `${ABILITY[key]}${signed(value).replace("−", "-")}`).join("、") || "—",
       senses: plain(sensesText(ctx)).replace(/[，；]/g, "、"),
       traits: statLines.join("\n") || "—",
-      attacks: sections.map(({ entry }) => `${entry.name}${plain(suffixText(ctx, entry))}：${plain(entryBody(ctx, entry))}`).join("\n"),
+      attackDescriptions,
+      attacks: attackDescriptions.join("\n"),
       cr: creature.cr,
       abilities: { ...creature.abilities },
       ...(creature.saves ? { saves: { ...creature.saves } } : {}),

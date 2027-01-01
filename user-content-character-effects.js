@@ -361,17 +361,26 @@ const createUserCharacterEffects = ({
     const type = globalScope.getFeatTypeLabel?.(feat.type);
     const format = globalScope.formatContentSourceName || ((name, source, tags) => tags.length ? `${name}(${tags.join("・")})` : name);
     // 角色卡顯示的純文字（describe）先代入固定的值、玩家選的寫「［豁免］」；跑團按鈕的說明保留，顯示時才代入選的值（action-panel.js）。
-    const effectsPlain = (options = {}) => feat.effects.map(effect => `${effect.name}：${effectPlain(options.describe
-      ? { text: fillFeatGrants(feat, effect.text) } : effect, options)}`).join("\n\n");
+    const effectsPlain = (options = {}, picksList = []) => feat.effects.map(effect => `${effect.name}：${effectPlain(options.describe
+      ? { text: fillFeatGrants(feat, effect.text, picksList) } : effect, options)}`).join("\n\n");
+    const description = (picksList = []) => {
+      const grants = grantsText(feat.grants, picksList, { abilityMax: abilityMaxForType(feat.type), compact: true });
+      return [grants && `效果：${grants}`, effectsPlain({ describe: true }, picksList)].filter(Boolean).join("\n");
+    };
     return {
       name: feat.name,
       // 選單文字「名稱(類別)」（選單收進最後一組「自創專長」；分享頁是「名稱(類別・自創)」，規劃 21.24）。
       label: format(feat.name, "user", [type?.short].filter(Boolean)),
       html: renderFeatHtml(feat),
-      plain: [feat.name, featSubtitle(feat), "", ...[["效果", grantsText(feat.grants, [], { abilityMax: abilityMaxForType(feat.type), compact: true })]]
-        .filter(([, text]) => text).map(([label, text]) => `${label}：${text}`), effectsPlain({ describe: true })].join("\n"),
+      plain: [feat.name, featSubtitle(feat), "", description()].join("\n"),
       // PDF 專長欄只印名稱（規劃 21.24 推翻舊決定「名稱（自訂）」）。
       pdf: [feat.name],
+      // 同一專長可重複取得。詳頁只代入這一格的選擇，不合併其他來源的數值。
+      pdfDetail(picks) {
+        const option = selectedFeatOption(feat, picks);
+        const extra = option?.text && effectPlain({ text: fillGrantNames(option.text, option.grants) }, { describe: true });
+        return [description([picks]), extra].filter(Boolean).join("\n");
+      },
       // 跑團按鈕的說明：同名效果的內容；沒有同名效果時是全部效果。保留 {名稱}，跑團顯示時才代入（renderUserActionDescription）。
       actions: Object.fromEntries((feat.actions || []).map(action => {
         const effect = feat.effects.find(item => item.name === action.label);

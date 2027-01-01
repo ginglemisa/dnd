@@ -29,7 +29,8 @@ const createUserCharacterCatalogs = ({
   characterClasses: {
     classById, attachClasses, detachClasses, appendClassText, appendSubclassFeatureBody,
     detachSubclasses, attachSubclasses, renderUserFeatureTabletopText, subclassPickGroups, masteryWeaponOptions,
-    getTransformationTargets, renderUserFeatureSection, modeRule, effectiveFeature, optionEffectSources, featureOptionIssue
+    getTransformationTargets, renderUserFeatureSection, modeRule, effectiveFeature, optionEffectSources, featureOptionIssue,
+    subclassOptionState, effectiveSubclassOptions
   },
   getItemEditor
 }) => {
@@ -192,13 +193,15 @@ const createUserCharacterCatalogs = ({
     return root.innerHTML;
   }
 
+  const raceResistances = row => fixedPart(row.grants?.resistances).map(type => `${damageLabel(type)}抗性`);
+
   // PDF 種族特質欄（12.5、21.24）：黑暗視覺 → 固定的傷害抗性 → 每項特質一行名稱（有次數的下一行「限用N次」）；3、5 級的照角色等級出現。
   function racePdfLines(race) {
     const gated = (trait, lines) => trait.level > 1 || trait.modeCondition
       ? [{ minLevel: trait.level, ...modeRule(race, trait), lines }] : lines;
     const lines = race.darkvision ? [`黑暗視覺${race.darkvision}呎`] : [];
     race.traits.forEach(trait => {
-      const resistances = fixedPart(trait.grants?.resistances).map(type => `${damageLabel(type)}抗性`);
+      const resistances = raceResistances(trait);
       if (resistances.length) lines.push(...gated(trait, resistances));
     });
     race.traits.forEach(trait => {
@@ -207,7 +210,7 @@ const createUserCharacterCatalogs = ({
         : [`次數：${ABILITY_LABELS[rule.ability]}調整值＋${rule.kind === "abilityFixed" ? rule.bonus : "等級成長表數字"}${rule.minimum ? `（至少 ${rule.minimum}）` : ""}`];
       lines.push(...gated(trait, [trait.name, ...uses]));
       for (const option of trait.optionSet?.items || []) {
-        const details = fixedPart(option.grants?.resistances).map(type => `${damageLabel(type)}抗性`);
+        const details = raceResistances(option);
         if (trait.optionSet.changeOn === "never") details.unshift(option.name);
         if (details.length) lines.push(...gated(trait, [{ minLevel: trait.level, modeSource: raceTraitId(race, trait),
           modeOptions: [option.n], lines: details }]));
@@ -216,18 +219,39 @@ const createUserCharacterCatalogs = ({
     return lines;
   }
 
+  const raceTraitText = (trait, picks = []) => textBlocks(describeUserText(fillGrantNames(trait.text, trait.grants, picks)))
+    .filter(block => block.kind !== "spacer").map(block => plainInline(block.text)).join("\n");
+
+  // 首頁的名稱和抗性可能被截短。詳頁依匯出時的選項重建，沿用角色卡對失效或超額選項的判斷。
+  function racePdfDetail(race, id, level, picks = {}) {
+    const trait = race.traits.find(item => raceTraitId(race, item) === id);
+    if (!trait) return "";
+    const state = subclassOptionState(race, trait, id, level, picks.options || []);
+    const lines = [raceTraitText(trait, [picks]), ...raceResistances(trait)];
+    const grants = cleanPicks(trait.grants, picks);
+    for (const group of subclassPickGroups(trait)) {
+      const labels = grants[group.key].map(value => group.options.find(option => option.value === value)?.label).filter(Boolean);
+      if (labels.length) lines.push(`已選${group.label}：${labels.join("、")}`);
+    }
+    for (const { item } of effectiveSubclassOptions(state)) {
+      lines.push(`已選：${item.name}`, raceTraitText(item), ...raceResistances(item));
+    }
+    return lines.filter(Boolean).join("\n");
+  }
+
   // raceText 的形狀：種族頁 html、特質的純文字、按鈕說明（getter：跑團顯示時才代入選的值）、PDF 行。
   function toRaceText(race) {
     const traits = {};
     const actions = {};
     race.traits.forEach(trait => {
       const id = raceTraitId(race, trait);
-      traits[id] = textBlocks(describeUserText(fillGrantNames(trait.text, trait.grants, []))).filter(block => block.kind !== "spacer").map(block => plainInline(block.text)).join("\n");
+      traits[id] = raceTraitText(trait);
       (trait.actions || []).forEach(action => {
         Object.defineProperty(actions, `${id}-a${action.n}`, { enumerable: true, get: () => ({ text: renderUserFeatureTabletopText(id, trait.text) }) });
       });
     });
-    return { html: raceHtml(race), traits, actions, pdf: { lines: racePdfLines(race) } };
+    return { html: raceHtml(race), traits, actions, pdf: { lines: racePdfLines(race),
+      traitDetail: (id, level, picks) => racePdfDetail(race, id, level, picks) } };
   }
 
   function detachRaces() {

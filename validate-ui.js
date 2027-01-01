@@ -1632,9 +1632,17 @@ async function verifyAdventurersLeagueRules(browser, url, viewport) {
 
 // The readable-sheet serif font is a Big5 subset (tools/pdf-font). Text the site itself
 // supplies must stay inside it; emoji, variation selectors and UI-only symbols are exempt.
-function verifyPdfSerifFontCoverage() {
+function verifyPdfFontCoverage() {
   const fontkit = require("./fontkit.custom.min.js");
-  const font = fontkit.create(fs.readFileSync(path.join(__dirname, "fonts", "twD20SerifTC-Bold.otf")));
+  const load = name => fontkit.create(fs.readFileSync(path.join(__dirname, "fonts", name)));
+  const font = load("twD20SerifTC-Bold.otf");
+  const faces = [font, load("NotoSansTC-Regular-IdentityCID.otf")];
+  if (!privateAssetsSkipped()) faces.push(load("AdobeFanHeitiStd-Bold.otf"));
+  for (const face of faces) {
+    for (const char of "¼½¾鈎☑⚔🛡") {
+      assert.ok(face.glyphForCodePoint(char.codePointAt(0)).id, face.postscriptName + " 缺少 PDF 字形 " + char);
+    }
+  }
   const window = {};
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "pdf-export.js"), "utf8"), { window });
   assert.equal(window.normalizePdfOutputText("⅓、1⅓、１２⅓"), "1/3、1 1/3、１２ 1/3", "PDF 必須保留帶分數的整數與分數分隔");
@@ -1660,9 +1668,64 @@ function verifyPdfSerifFontCoverage() {
     "fonts/twD20SerifTC-Bold.otf lacks characters the site uses; regenerate it (tools/pdf-font/README.md)");
 }
 
+async function verifyPdfClassDetails(page) {
+  // 在公開資料上模擬施法子職。兩種說明格式都必須以兼職等級重建已取得的法術。
+  const details = await page.evaluate(() => {
+    const saved = classRules.fighter;
+    const blocks = classTabletopText.fighter.tabletop;
+    const subclass = { id: "pdf-sample", name: "測試子職", shortName: "測試", spellcasting: "third",
+      spellcastingRules: { cantrips: { 3: 2 }, prepared: { 3: 3 } },
+      features: [{ id: "fighter-spellcasting", name: "測試施法", level: 3 },
+        { id: "pdf-granted", name: "測試法術", level: 3, spells: [{ id: "light" }, { id: "shield", level: 5 }] }] };
+    classRules.fighter = { ...saved, subclasses: [...saved.subclasses, subclass] };
+    const getItems = level => {
+      const landscapeDetails = {};
+      buildPdfFieldPayload({ class: "wizard", level: "8",
+        __multiclass: { enabled: true, classes: [{ classId: "fighter", level, subclassId: subclass.id }] } }, { landscapeDetails });
+      const items = landscapeDetails.sections.filter(s => s.kind === "class")[1].items;
+      return items.filter(item => item.title.includes("測試施法") || item.title.includes("測試法術")).map(item => item.text);
+    };
+    try {
+      blocks["pdf-granted"] = '<ul class="class-rule-list"><li><strong>3 級</strong>　舊名</li><li>5 級　舊名</li></ul>';
+      const early = getItems(3);
+      blocks["pdf-granted"] = "<p><strong>測試法術</strong></p><p>附帶說明</p>";
+      return [early, getItems(5)];
+    } finally {
+      delete blocks["pdf-granted"];
+      classRules.fighter = saved;
+    }
+  });
+  assert.match(details[0][0], /^戲法 2 個｜準備法術 3 個/u, "施法額度包含子職規則");
+  assert.equal(details[0][1], "3 級：光亮術。");
+  assert.equal(details[1][1], "3 級：光亮術。\n5 級：護盾術。\n附帶說明");
+
+  const options = await page.evaluate(async () => {
+    const initial = collectStateObject();
+    try {
+      await window.seedWorkspaceTestLibrary({ version: 3, classOptions: [
+        { id: "user-co-pdfcast1", kind: "invocation", name: "聆聽", text: "聆聽風聲。", grants: { darkvision: 60 } },
+        { id: "user-co-pdfcast2", kind: "invocation", name: "未生效", text: "等級未達。", prereq: { level: 9 } },
+        { id: "user-co-pdfcast3", kind: "metamagic", name: "回聲", text: "回響一次。", cost: 2, dice: "1d4" }
+      ] });
+      applyStateObject({ class: "sorcerer", level: "3",
+        __multiclass: { enabled: true, classes: [{ classId: "warlock", level: 5 }] },
+        __userClassOptions: { invocations: ["user-co-pdfcast1", "user-co-pdfcast2"], metamagic: ["user-co-pdfcast3"] } });
+      const landscapeDetails = {};
+      buildPdfFieldPayload(collectStateObject(), { landscapeDetails });
+      return landscapeDetails.sections.flatMap(s => s.items).filter(item => /^(超魔法|魔能祈喚)｜/u.test(item.title));
+    } finally {
+      await window.seedWorkspaceTestLibrary();
+      applyStateObject(initial);
+    }
+  });
+  assert.deepEqual(options, [{ title: "超魔法｜回聲", text: "消耗：2 術法點\n回響一次。\n骰式：1d4" },
+    { title: "魔能祈喚｜聆聽", text: "聆聽風聲。" }], "生效的自創選項列出作品說明，不加上自動效果摘要");
+}
+
 async function verifyPdf(page, fieldsOnly) {
-  verifyPdfSerifFontCoverage();
+  verifyPdfFontCoverage();
   await page.addScriptTag({ url: "/pdf-field-map.js" });
+  await verifyPdfClassDetails(page);
   assert.deepEqual(await page.evaluate(() => {
     const entry = { spellSource: "race", spellId: "fire-bolt", level: 0 };
     const state = { class: "fighter", level: "3", race: "tiefling", "tiefling-legacy": "infernal",
@@ -1671,7 +1734,7 @@ async function verifyPdf(page, fieldsOnly) {
     entry.castAbility = "cha";
     const chosen = buildPdfFieldPayload(state, { spellCastingRows: [{ racial: true, ability: "cha", attack: "+3", saveDc: "11", modifier: "+1" }] });
     return [pending["sp-name-1"], pending.toHit1 || "", chosen.spell_cast_attri1, chosen.toHit1];
-  }), ["火焰箭", "", "體質／魅力", "+3"], "未選血統屬性不套用體質命中，選定後使用血統的命中");
+  }), ["火焰箭", "", "", "+3"], "非施法主職留白，未選血統屬性不套用體質命中，選定後使用血統的命中");
   assert.deepEqual(await page.evaluate(() => {
     const state = { class: "cleric", level: "7", wis: "16", "cleric-blessed-strikes-potent-spellcasting": true,
       "spell-save-dc": "16", __multiclass: { enabled: true, classes: [{ classId: "bard", level: 6, subclassId: "lore" }] } };
@@ -2072,6 +2135,43 @@ async function verifyPdf(page, fieldsOnly) {
     }
     // The official sheet reuses the shared payload under its own field names,
     // with 30 spell rows, 6 attack rows, every tool and notes after equipment.
+    // 主職不施法時，原欄位依職業順序顯示首個可用的兼職。八組即使共用屬性也要能逐職查閱。
+    const ids = ["bard", "cleric", "druid", "fighter", "monk", "paladin", "ranger", "rogue", "sorcerer", "warlock", "wizard"];
+    const state12 = { class: "barbarian", level: "1", __multiclass: { enabled: true,
+      classes: ids.map(classId => ({ classId, level: 1, subclassId: "" })) } };
+    const spellCastingRows = getCharacterCasterEntries(state12).map(entry => ({
+      classId: entry.classId, ability: getClassUsualSpellcastingAbility(entry), modifier: "+2", saveDc: "14", attack: "+6"
+    }));
+    for (const sheetTemplate of ["third-party", "official"]) {
+      const details = {};
+      const rows = [{ racial: true, ability: "int", modifier: "+5", saveDc: "17", attack: "+9" },
+        ...spellCastingRows.slice(1), { ...spellCastingRows[0], modifier: "+1", saveDc: "13", attack: "+5" }];
+      const fields = buildPdfFieldPayload(state12, { sheetTemplate, landscapeDetails: details, spellCastingRows: rows.slice(1) });
+      const primary = sheetTemplate === "official" ? ["cast_atri", "cast_m", "cast_dc", "cast_hit"]
+        : ["spell_cast_attri1", "spell_cast_Mod1", "spell_cast_DC1", "spell_cast_toHit1"];
+      if (fields[sheetTemplate === "official" ? "class" : "Subclass1"] !== "蠻1/詩1/牧1/...") throw new Error("首頁應列出前三職並標記續頁");
+      if (primary.map(key => fields[key]).join("/") !== "魅力/+1/13/+5" || details.classes.length !== 12 || details.casters.length !== 8
+        || details.casters.some((row, i) => row.classId !== spellCastingRows[i].classId || row.saveDc !== (i ? "14" : "13"))
+        || details.pact?.count !== 1 || details.pact.level !== 1 || !details.hasOverview) {
+        throw new Error("主欄應顯示詩人，12 職業、8 組施法與獨立契約法術位應能同時輸出");
+      }
+      const pending = buildPdfFieldPayload(state12, { sheetTemplate, spellCastingRows: rows.slice(0, -1) });
+      if (primary.map(key => pending[key]).join("/") !== "感知/+2/14/+6") {
+        throw new Error("首個施法兼職尚未選屬性時，改用牧師數值並略過血統");
+      }
+    }
+    // 兼職德魯伊等級 2，僅能使用已知且符合等級、飛行限制的形態。缺包引用不可改寫。
+    const knownForms = ["wolf", "owl", "giant_spider", "lost_beast_5d"];
+    const wildState = { class: "fighter", level: "10", druid: { knownForms },
+      __multiclass: { enabled: true, classes: [{ classId: "druid", level: 2, subclassId: "" }] } };
+    for (const sheetTemplate of ["third-party", "official"]) {
+      const details = {};
+      buildPdfFieldPayload(wildState, { sheetTemplate, landscapeDetails: details });
+      if (details.wildShapes.map(form => form.key).join() !== "wolf"
+        || knownForms.join() !== "wolf,owl,giant_spider,lost_beast_5d") throw new Error("德魯伊兼職形態篩選有誤");
+      buildPdfFieldPayload({ ...wildState, __multiclass: undefined }, { sheetTemplate, landscapeDetails: details });
+      if (details.wildShapes.length) throw new Error("沒有荒野形態時不可印出舊有野獸");
+    }
     const officialState = window.__officialPdfState = {
       class: "wizard", level: "5", race: "elf", str: "8", int: "18", "save-int": "+7", "prof-int": true,
       "prof-奧祕": true, "skill-奧祕": "+7", "character-size": "中型", "hp-display": "32",
@@ -2228,9 +2328,14 @@ async function verifyPdf(page, fieldsOnly) {
     const checkTabOrder = doc => {
       const fields = doc.getForm().getFields();
       const names = new Map(fields.map(field => [field.ref.toString(), field.getName()]));
+      if (new Set(names.values()).size !== fields.length) throw new Error("Landscape PDF field names must be unique");
       const pages = doc.getPages().map(page => {
         if (page.node.get(PDFLib.PDFName.of("Tabs"))?.toString() !== "/A") throw new Error("Landscape PDF must use annotation order for Tab");
-        return page.node.Annots().asArray().map(ref => names.get(ref.toString()));
+        // 範本的欄位與註解是同一物件，pdf-lib 新建的註解則以 Parent 指回欄位。
+        return page.node.Annots().asArray().map(ref => {
+          const parent = doc.context.lookup(ref, PDFLib.PDFDict).get(PDFLib.PDFName.of("Parent"));
+          return names.get((parent || ref).toString());
+        });
       });
       const order = pages.flat();
       if (order.length !== fields.length || order.some((name, i) => name !== fields[i].getName())) throw new Error("Landscape PDF tab and form orders differ");
@@ -2324,6 +2429,30 @@ async function verifyPdf(page, fieldsOnly) {
       // Compact removes the form, so inspect the generated appearances just
       // before flattening, then verify the saved document has no AcroForm.
       const flatten = PDFLib.PDFForm.prototype.flatten;
+      // 美觀版續頁直接繪字。記錄每頁畫的內容，再用存檔中的頁面引用對回去。
+      const inspectCompactPages = async download => {
+        const drawn = new Map();
+        const drawText = PDFLib.PDFPage.prototype.drawText;
+        PDFLib.PDFPage.prototype.drawText = function (value, settings) {
+          const key = this.ref.toString();
+          drawn.set(key, (drawn.get(key) || "") + value);
+          return drawText.call(this, value, settings);
+        };
+        try {
+          await download();
+        } finally { PDFLib.PDFPage.prototype.drawText = drawText; }
+        const doc = await PDFLib.PDFDocument.load(await blob.arrayBuffer());
+        if (doc.catalog.has(PDFLib.PDFName.of("AcroForm"))) throw new Error("Compact PDF retains its AcroForm");
+        return doc.getPages().map((page, index) => {
+          if (page.node.Annots()?.size()) throw new Error(`Compact PDF page ${index + 1} retains annotations`);
+          const text = (drawn.get(page.ref.toString()) || "").replace(/\s/g, "");
+          if (index >= 2 && (!text || !page.node.Contents())) throw new Error(`Empty compact continuation page ${index + 1}`);
+          return text;
+        });
+      };
+      const exportLandscapeCompact = (state, options = {}) => inspectCompactPages(() =>
+        exportCharacterPdfFromState(state, { ...options, outputMode: "compact", sheetTemplate: "third-party" }));
+      if ((await exportLandscapeCompact({})).length !== 2) throw new Error("Empty compact sheet must stay at two pages");
       let checkedCompact = false;
       PDFLib.PDFForm.prototype.flatten = function (options) {
         checkNames(this, 'compact');
@@ -2336,29 +2465,167 @@ async function verifyPdf(page, fieldsOnly) {
         return flatten.call(this, options);
       };
       try {
-        await exportCharacterPdfFromState({ class: 'fighter', level: '1', ...landscapeState }, { outputMode: 'compact', characterName: '艾尼克斯', englishName: 'Enix Zakarum' });
-        const compact = await PDFLib.PDFDocument.load(await blob.arrayBuffer());
-        if (!checkedCompact || compact.catalog.has(PDFLib.PDFName.of('AcroForm'))) throw new Error('Compact flattening');
+        const compact = await exportLandscapeCompact({ class: 'fighter', level: '1', ...landscapeState }, { characterName: '艾尼克斯', englishName: 'Enix Zakarum' });
+        if (!checkedCompact || compact.length !== 4 || !compact[0].includes("特性4") || !compact[1].includes("法術續表見第3頁")
+          || !compact[2].includes("法術續表") || !compact[3].includes("特性與能力")) throw new Error("Compact page references or flattening");
         const measurement = await validateCompactEnglishName('Enix Zakarum');
         if (Math.abs(measurement.maxWidth - (140.47 - 3)) > 0.001) throw new Error('English name validation width');
         const editableMeasurement = await validatePdfEnglishName('Enix Zakarum', 'editable');
         if (!editableMeasurement.fits || Math.abs(editableMeasurement.maxWidth - (245.080856 - 112.61348 - 4)) > 0.001) throw new Error('Editable English name validation width');
       } finally { PDFLib.PDFForm.prototype.flatten = flatten; }
 
-      // A field's DA font must never resolve to an embedded font in DR: a
-      // reader redrawing or editing with pdf-lib's Identity-H font shows
-      // nothing, both for the filled value and for typed input. Third-party
-      // leaves the alias unresolved so the reader picks its own font.
-      const checkEditingFont = (form, label, expectedAlias) => {
+      // 直式沿用範本字型。橫式只在首繪用內嵌 Noto，編輯交給閱讀器選字型。
+      const streamText = stream => new TextDecoder().decode(PDFLib.decodePDFRawStream(stream).decode());
+      const checkEditingFont = (form, label, expectedAlias = "NotoMono") => {
         const { PDFDict, PDFName, PDFTextField } = PDFLib;
         const fonts = form.acroForm.dict.lookupMaybe(PDFName.of("DR"), PDFDict)?.lookupMaybe(PDFName.of("Font"), PDFDict);
         const aliases = new Set(form.getFields().filter(field => field instanceof PDFTextField)
           .map(field => /\/([^\s/]+)\s+[\d.]+\s+Tf/.exec(field.acroField.getDefaultAppearance() || "")?.[1]));
-        if (aliases.size !== 1 || (expectedAlias && !aliases.has(expectedAlias))) throw new Error(`Editable field font alias: ${label} ${[...aliases].join(",")}`);
-        const font = fonts?.lookupMaybe(PDFName.of([...aliases][0]), PDFDict);
-        const descriptor = font?.lookup(PDFName.of("DescendantFonts"))?.lookup(0, PDFDict)?.lookup(PDFName.of("FontDescriptor"), PDFDict);
-        if (descriptor && ["FontFile", "FontFile2", "FontFile3"].some(key => descriptor.has(PDFName.of(key)))) throw new Error(`Editable field font is not embedded: ${label}`);
+        if (aliases.size !== 1 || !aliases.has(expectedAlias)) throw new Error(`Editable field font alias: ${label} ${[...aliases].join(",")}`);
+        if (expectedAlias !== "NotoMono") {
+          const font = fonts?.lookupMaybe(PDFName.of(expectedAlias), PDFDict);
+          const descriptor = font?.lookup(PDFName.of("DescendantFonts"))?.lookup(0, PDFDict)?.lookup(PDFName.of("FontDescriptor"), PDFDict);
+          if (descriptor && ["FontFile", "FontFile2", "FontFile3"].some(key => descriptor.has(PDFName.of(key)))) throw new Error(`Official DA must use the template font: ${label}`);
+          return;
+        }
+        const da = form.acroForm.dict.lookup(PDFName.of("DA"))?.decodeText();
+        if (!/\/NotoMono\s+[\d.]+\s+Tf/.test(da) || fonts?.has(PDFName.of("NotoMono")) || fonts?.has(PDFName.of("NotoTCEdit"))) {
+          throw new Error(`Landscape DA must allow reader font substitution: ${label}`);
+        }
+        const ap = form.getTextField("Name1").acroField.getWidgets()[0].getAppearances().normal;
+        const drawn = ap.dict.lookup(PDFName.of("Resources")).lookup(PDFName.of("Font")).lookup(PDFName.of("NotoSansTC-Regular"));
+        const descriptor = drawn?.lookup(PDFName.of("DescendantFonts"))?.lookup(0, PDFDict)?.lookup(PDFName.of("FontDescriptor"), PDFDict);
+        if (!descriptor?.has(PDFName.of("FontFile3")) || drawn.get(PDFName.of("Encoding")) !== PDFName.of("Identity-H")) {
+          throw new Error(`Missing embedded landscape appearance font: ${label}`);
+        }
+        const display = streamText(drawn.lookup(PDFName.of("ToUnicode")));
+        for (const [, count] of display.matchAll(/^(\d+) beginbfchar/gm)) {
+          if (Number(count) > 100) throw new Error("Oversize PDF CMap block");
+        }
+        const chars = new Set(Array.from(display.matchAll(/^<[\da-f]{4}> <([\dA-F]+)>$/gm), m => m[1]));
+        if (chars.size < 18000 || !chars.has("D840DC21")) throw new Error("Incomplete CJK display mapping");
+        for (const char of " 專長標題修改測試二十女山日月血魚鳥龍力～+5") {
+          const code = char.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0");
+          if (!chars.has(code)) throw new Error(`Missing CJK display mapping for ${char}`);
+        }
       };
+
+      // 匯出實際檔案再讀表單。剛好一頁、溢出一列、再跨一頁，並保留同名法術各自的來源與免費次數。
+      const spells = SpellCatalog.getAllSpells().map(({ spellId, level }) => ({ spellId, level }));
+      const rows = [
+        ...spells.filter(s => s.level === 1 && s.spellId !== "detect-magic").slice(0, 20),
+        { spellId: "detect-magic", spellSource: "class", spellClass: "wizard", sourceLabel: "法師", sourceKey: "wizard-detect", freeUses: 1, freeUsesRecover: "short" },
+        { spellId: "detect-magic", spellSource: "class", spellClass: "druid", sourceLabel: "德魯伊", sourceKey: "druid-detect" },
+        ...spells.filter(s => s.level > 1).sort((a, b) => a.level - b.level).slice(0, 60)
+      ];
+      const feats = ["強韌體魄", "熟習", "醫療兵", "臨陣施法", "封鎖者", "尋物好手", "異獸之友", "生死之交", "擒抱者", "迅捷步法", "道聽塗說", "警覺"];
+      const character = { class: "druid", level: "10", subclass: "land", race: "dwarf", int: "18", wis: "18",
+        druid: { knownForms: ["wolf", "giant_spider"] },
+        __multiclass: { enabled: true, classes: [{ classId: "wizard", level: 10, subclassId: "evoker" }] } };
+      const notes = Array.from({ length: 120 }, (_, i) => `旅程第${i + 1}天`).join("\n");
+      applyStateObject(character);
+      try {
+        for (const count of [20, 21, rows.length]) {
+          const entries = rows.slice(0, count);
+          if (count === 20) entries[19] = { spellId: "plant-growth", level: 3 };
+          const state = { ...character, __spellManagement: { version: 2, manual: true, entries } };
+          if (count === 20) state.druid = { knownForms: ["wolf", "giant_spider", "giant_frog"] };
+          if (count === rows.length) {
+            feats.forEach((feat, i) => { state[`feat-${i}`] = feat; });
+            state["spell-notes"] = notes;
+            state.__wizardSpellbook = { version: 2, manualSpellIds: [...new Set(entries.map(row => row.spellId))] };
+          }
+          const result = await exportCharacterPdfFromState(state, { outputMode: "editable", sheetTemplate: "third-party" });
+          const doc = await PDFLib.PDFDocument.load(await blob.arrayBuffer());
+          checkTabOrder(doc);
+          const form = doc.getForm();
+          checkEditingFont(form, "landscape continuation");
+          const text = name => form.getTextField(name).getText() || "";
+          const beasts = form.getFields().filter(field => field.getName().startsWith("wild-"));
+          const beastText = (name, key) => {
+            const field = beasts.find(item => item.getName().endsWith("-name") && item.getText() === name);
+            return field ? text(field.getName().replace(/name$/, key)).replace(/\s/g, "") : "";
+          };
+          if (!beastText("狼", "actions").includes("咬擊") || !beastText("巨蜘蛛", "actions").includes("蛛網")
+            || !beastText("巨蜘蛛", "stats").includes("攀爬") || !beastText("狼", "traits").includes("群攻")
+            || beasts.some(field => field.isReadOnly() || !field.acroField.getWidgets()[0].getAppearances()?.normal)) {
+            throw new Error("可編輯版荒野形態必須保留每種已知野獸的數值、動作與特性");
+          }
+          const order = form.getFields().map(field => field.getName());
+          if (order.indexOf("wild-1-name") < order.indexOf("detail-1-title")
+            || (count > 20 && order.indexOf("sp-name-21") > order.indexOf("job-1-1"))) throw new Error("續頁表單順序錯誤");
+          if (result.missingFields.length || entries.some(({ spellId }, i) => text(`sp-name-${i + 1}`) !== SpellCatalog.getSpell(spellId).nameZh)) {
+            throw new Error(`Landscape spell rows missing or out of order: ${count}`);
+          }
+          if (count === 20) {
+            // 巨蛙「吞下」的效果有兩段，內文的換行應保留在同一個動作。
+            const frog = BestiaryCatalog.getTabletopViewForPlay("giant_frog");
+            if (beastText("巨蛙", "actions") !== frog.attacks.replace(/\s/g, "")) throw new Error("巨蛙多段動作應完整輸出");
+            if (form.getFieldMaybe("sp-name-21")) throw new Error("Exactly 20 spells need no continuation");
+            if (text("sp-cast-time-20") !== "見備註" || !text("note20").includes("動作或8小時")) throw new Error("Missing alternative casting time");
+            continue;
+          }
+          if (!form.getCheckBox("sp-c-21").isChecked() || !form.getCheckBox("sp-r-21").isChecked() || form.getCheckBox("sp-m-21").isChecked()
+            || !text("note21").includes("免費1/短休") || text("extra1").includes("其他準備法術")) throw new Error("Spell continuation lost flags or notes");
+          if (count === 21) {
+            if (text("sp-name-22") || form.getField("sp-name-22").isReadOnly()) throw new Error("Spare continuation rows must remain editable");
+            continue;
+          }
+          if (!text("sp-source-21") || !text("sp-source-22") || text("sp-source-21") === text("sp-source-22") || text("note22").includes("免費")) {
+            throw new Error("Distinct sources of the same spell must remain independent");
+          }
+          const details = form.getFields().filter(field => field.getName().startsWith("detail-"));
+          if (details.some(field => field.isReadOnly() || !field.acroField.getWidgets()[0].getAppearances()?.normal)) throw new Error("Missing editable detail appearance");
+          const featTitle = details.find(field => field.getText() === "臨陣施法");
+          const feat = form.getTextField(featTitle.getName().replace(/-title$/, "-text"));
+          const widget = feat.acroField.getWidgets()[0];
+          const lines = feat.getText().split("\n");
+          const rendered = streamText(widget.getAppearances().normal);
+          const baselines = Array.from(rendered.matchAll(/1 0 0 1 1 ([\d.]+) Tm/g), m => Number(m[1]));
+          if (widget.dict !== feat.acroField.dict || lines.length !== 7 || !lines.join("").includes("你可改用")
+            || !lines.at(-1).endsWith("武器或盾牌。") || lines.some(line => Array.from(line).length > 28)
+            || baselines.length !== lines.length || Math.abs(baselines[0] - baselines[1] - 12.6) > 0.01
+            || widget.getRectangle().height < (baselines.length + 3) * 13.5) throw new Error("Feat must store visible line breaks and leave editing room");
+          const prose = details.map(field => field.getText()).join("").replace(/\s/g, "");
+          // 大地之援依德魯伊 10 級（3d6）而非總等級 20 級（4d6）。警覺在首頁已放不下。
+          const phrases = ["荒野形態", "已知形態：狼、巨蜘蛛", "3d6黯蝕傷害", "震顫感知", "自願盟友", "塑能學派"];
+          for (const phrase of phrases) {
+            if (!prose.includes(phrase)) throw new Error(`Missing multiclass, race or feat detail: ${phrase}`);
+          }
+          if (!text("extra1").includes("法術書見第") || !prose.includes("1環｜21道") || !prose.includes("偵測魔法*")) {
+            throw new Error("Large spellbook lost its page reference, grouping or ritual marker");
+          }
+          if (prose.match(/旅程第\d+天/gu)?.join("\n") !== notes) throw new Error("Long notes must be preserved exactly once, in order");
+          form.getTextField("sp-name-21").setText("修改後");
+          form.getCheckBox("sp-c-21").uncheck();
+          const edited = (await PDFLib.PDFDocument.load(await doc.save({ updateFieldAppearances: false }))).getForm();
+          if (edited.getTextField("sp-name-21").getText() !== "修改後" || edited.getTextField("sp-name-22").getText() !== "偵測魔法"
+            || edited.getCheckBox("sp-c-21").isChecked() || !edited.getCheckBox("sp-c-22").isChecked()) throw new Error("Editing a continuation affected another row");
+
+          const compact = await exportLandscapeCompact(state);
+          const firstSpellPage = compact.findIndex((text, index) => index >= 2 && text.includes("法術續表"));
+          if (firstSpellPage !== 2 || !compact[1].includes("法術續表見第3頁")
+            || compact.slice(2, 5).some(text => !text.includes("法術續表"))
+            || !compact[5].includes("職業與施法") || !compact[6].includes("特性與能力")
+            || !compact[0].includes("職業6") || !compact[0].includes("特性7")) {
+            throw new Error("橫式法術續表需從第 3 頁連續三頁，再接職業總覽和特性詳頁");
+          }
+          const wildPage = compact.at(-1);
+          if (["荒野形態", "狼", "咬擊", "群攻", "巨蜘蛛", "蛛網", "攀爬", "AC14"].some(word => !wildPage.includes(word))) {
+            throw new Error("列印版末頁缺少荒野形態野獸卡");
+          }
+          const printed = compact.slice(6, -1).join("");
+          if (phrases.some(phrase => !printed.includes(phrase)) || !printed.includes("偵測魔法*") || printed.match(/旅程第\d+天/gu)?.join("\n") !== notes) {
+            throw new Error("Compact detail pages lost character information, spellbook entries or notes");
+          }
+          if (!compact[firstSpellPage].includes("免費1/短休") || entries.slice(20).some(({ spellId }, i) =>
+            !compact[firstSpellPage + Math.floor(i / 25)].includes(SpellCatalog.getSpell(spellId).nameZh))) {
+            throw new Error("Compact spell table lost a row or its free-use note");
+          }
+        }
+      } finally {
+        applyStateObject({});
+      }
 
       // equipment1/extra1 appearances use measured lines that pdf-lib keeps
       // as drawn; the editable value keeps only the player's line breaks.
@@ -2498,6 +2765,24 @@ async function verifyPdf(page, fieldsOnly) {
         await exportCharacterPdfFromState(officialState, { outputMode: "editable", sheetTemplate: "official", characterName: "艾尼克斯・薩卡蘭姆", englishName: "Enix" });
         officialForm = (await PDFLib.PDFDocument.load(await blob.arrayBuffer())).getForm();
         checkEditingFont(officialForm, "official", "AdobeFanHeitiStd-Bold");
+        if (!officialForm.getTextField("sp-name-31").getText() || !officialForm.getTextField("sp-source-31").getText()
+          || !officialForm.getTextField("detail-1-title").getText() || officialForm.getTextField("Equip").getText().includes("其他準備法術")) {
+          throw new Error("直式續頁必須保留第 31 列與來源，法術清單不再占用裝備欄");
+        }
+        if (officialForm.getFieldMaybe("wild-1-name")) throw new Error("非德魯伊不應增加荒野形態頁");
+        const druid = { class: "druid", level: "8", subclass: "land",
+          druid: { knownForms: ["owl", "wolf", "panther", "constrictor_snake", "crocodile", "giant_spider", "giant_toad", "giant_octopus"] } };
+        await exportCharacterPdfFromState(druid, { outputMode: "editable", sheetTemplate: "official" });
+        const wildDoc = await PDFLib.PDFDocument.load(await blob.arrayBuffer());
+        const wildForm = wildDoc.getForm();
+        const lastTwo = wildDoc.getPages().slice(-2);
+        for (const [number, page] of [[1, lastTwo[0]], [4, lastTwo[0]], [5, lastTwo[1]], [8, lastTwo[1]]]) {
+          const field = wildForm.getTextField("wild-" + number + "-name");
+          if (!field.getText() || !page.node.Annots().asArray().includes(field.ref)) throw new Error("直式荒野形態應每頁四種並連續編號");
+        }
+        if (wildForm.getFieldMaybe("wild-9-name") || !wildForm.getTextField("wild-8-actions").getText().includes("吞下")) {
+          throw new Error("直式荒野形態末頁應完整列出巨蟾蜍的動作");
+        }
         if (officialForm.getTextField("name").getText() !== "艾尼克斯‧薩卡蘭姆") throw new Error("Official name uses a glyph the font has");
         if (!officialForm.getCheckBox("hero insp").isChecked() || officialForm.getCheckBox("light").isChecked()) throw new Error("Official checkbox values");
         for (const name of ["hero insp", "light", "ds1s", "chk-c1"]) {
@@ -2541,7 +2826,17 @@ async function verifyPdf(page, fieldsOnly) {
         if (!avatarResult.avatarPlaced || !avatarImageDrawn(avatarForm)) throw new Error("Official editable avatar");
         const compactAvatar = await exportCharacterPdfFromState(officialState, { outputMode: "compact", sheetTemplate: "official", characterName: "艾尼克斯", avatarDataUrl });
         const officialCompact = await PDFLib.PDFDocument.load(await blob.arrayBuffer());
-        if (!compactAvatar.avatarPlaced || officialCompact.catalog.has(PDFLib.PDFName.of("AcroForm")) || officialCompact.getPageCount() !== 2) throw new Error("Official compact flattening with avatar");
+        if (!compactAvatar.avatarPlaced || officialCompact.catalog.has(PDFLib.PDFName.of("AcroForm")) || officialCompact.getPageCount() <= 2) throw new Error("Official compact flattening with avatar and details");
+        applyStateObject({ class: "fighter", race: "dwarf", level: "1", background: "soldier" });
+        const quick = await inspectCompactPages(async () => {
+          const download = downloadQuickBuildCompactPdf();
+          const input = document.getElementById("quick-build-pdf-character-name");
+          input.value = "新手";
+          input.closest(".app-dialog__surface").querySelector(".app-dialog__button--primary").click();
+          await download;
+        });
+        const details = quick.slice(2).join("");
+        if (!details.includes("回氣") || !details.includes("矮人體魄")) throw new Error("快速創角的 1 級戰士應附上職業與種族特性");
         if (!(await validatePdfEnglishName("Enix".repeat(40), "editable", "official")).fits) throw new Error("Official sheet ignores the English name");
         const officialName = await validatePdfCharacterName("艾尼克斯", "compact", "official");
         if (!officialName.fits || Math.abs(officialName.maxWidth - (253.7608 - 26.9363 - 4)) > 0.001) throw new Error("Official name validation width");
@@ -2550,7 +2845,7 @@ async function verifyPdf(page, fieldsOnly) {
   }, skipOfficial);
   console.log(skipOfficial
     ? "PDF export: third-party sheet PDFs checked. SKIPPED (no private assets): official sheet exports, its template fields, font and avatar box."
-    : "PDF export: 8 actual PDFs checked, including automatic feat sources, shared name centering, measured equipment/notes wrapping in both modes and both official sheet versions.");
+    : "PDF export: actual PDFs checked, including automatic feat sources, shared name centering, measured equipment/notes wrapping in both modes and both official sheet versions.");
 }
 
 async function prepareToastFixture(page) {
@@ -11020,8 +11315,8 @@ async function verifyMulticlassSaveFormat(browser, url) {
   } finally { await page.close(); }
 }
 
-// PDF 職業、子職欄（使用者 12-02）：最低 8 pt，再放不下截斷加半形「...」；兩個以上職業用一字簡寫。只用公開的橫式範本
-// （verifyPdf 之後、頁面已載入 pdf-lib 與 pdf-export.js）：單職業維持全名、四職業截斷後兩種版面都停在 8 pt。
+// 職業欄用一字簡寫列出前三職，第四職起加 /...。子職過長時仍在 8 pt 截斷。
+// 用公開的橫式範本驗證兩種輸出（verifyPdf 之後，頁面已載入 pdf-lib 與 pdf-export.js）。
 async function verifyPdfClassNameFit(page) {
   const result = await page.evaluate(async () => {
     const create = URL.createObjectURL.bind(URL);
@@ -11061,6 +11356,10 @@ async function verifyPdfClassNameFit(page) {
         monk: { ...base, class: "monk", level: "20", subclass: "open-hand" },
         monkBard: { ...base, class: "monk", level: "17", subclass: "open-hand",
           __multiclass: { enabled: true, classes: [{ classId: "bard", level: 3, subclassId: "lore" }] } },
+        three: { ...base, class: "fighter", level: "10", __multiclass: { enabled: true, classes: [
+          { classId: "wizard", level: 1 }, { classId: "cleric", level: 1 }] } },
+        five: { ...base, class: "fighter", level: "10", __multiclass: { enabled: true, classes: [
+          { classId: "wizard", level: 1 }, { classId: "cleric", level: 1 }, { classId: "rogue", level: 1 }, { classId: "bard", level: 1 }] } },
         four: { ...base, class: "fighter", level: "5", __multiclass: { enabled: true, classes: [{ classId: "wizard", level: 3, subclassId: "" },
           { classId: "cleric", level: 3, subclassId: "" }, { classId: "rogue", level: 3, subclassId: "" }] } }
       })) {
@@ -11068,7 +11367,16 @@ async function verifyPdfClassNameFit(page) {
         const collected = collectStateObject({ includeDerivedSpellRows: true });
         await exportCharacterPdfFromState(collected, { outputMode: "compact", characterName: "測試", englishName: "" });
         const editableBlob = await exportCharacterPdfFromState(collected, { outputMode: "editable", characterName: "測試", englishName: "" }).then(() => blob);
-        out[key] = { compact, editable: read((await PDFLib.PDFDocument.load(await editableBlob.arrayBuffer())).getForm()) };
+        const editable = (await PDFLib.PDFDocument.load(await editableBlob.arrayBuffer())).getForm();
+        if (key === "five" && editable.getTextField("job-5-1").getText() !== "吟遊詩人") {
+          throw new Error("第五職應完整列在職業總覽");
+        }
+        if (key === "four") {
+          const names = [1, 2, 3, 4].map(i => editable.getTextField("job-" + i + "-1").getText());
+          if (names.join() !== "戰士,法師,牧師,盜賊" || editable.getTextField("caster-1-1").getText() !== "法師"
+              || editable.getTextField("caster-2-1").getText() !== "牧師") throw new Error("橫式詳頁職業或施法次序不符");
+        }
+        out[key] = { compact, editable: read(editable) };
       }
     } finally {
       PDFLib.PDFForm.prototype.flatten = flatten;
@@ -11083,13 +11391,12 @@ async function verifyPdfClassNameFit(page) {
     assert.equal(result.monkBard[mode].names[1].split("|")[0], "散手/逸聞");
     assert.match(result.monk[mode].features, /等級 6：運功療傷（散手）.*等級 13：卸化萬象.*等級 20：身心合一$/su);
     assert.match(result.monkBard[mode].features, /等級 17：震顫掌（散手）.*等級 3：唇槍舌劍（逸聞）$/su);
-    result.four[mode].forEach((value, index) => {
-      const [text, size] = value.split("|");
-      assert.ok(text.endsWith("...") && size === "8", `four classes are cut with ... at 8 pt (${mode} ${index}): ${value}`);
-    });
-    assert.ok(result.four[mode][0].startsWith("戰5/法3/"), `one-character class names (${mode}): ${result.four[mode][0]}`);
+    assert.equal(result.three[mode][0].split("|")[0], "戰10/法1/牧1", mode);
+    assert.equal(result.four[mode][0].split("|")[0], "戰5/法3/牧3/...", mode);
+    assert.equal(result.five[mode][0].split("|")[0], "戰10/法1/牧1/...", mode);
+    assert.match(result.four[mode][1].split("|")[0], /\.\.\.$/u, mode);
   }
-  console.log("PDF class and subclass fields: full names for one class, one-character names and ... at 8 pt for four classes (third-party compact and editable) passed.");
+  console.log("PDF class and subclass fields: full names for one class, first three abbreviations and /... from the fourth class (third-party compact and editable) passed.");
 }
 
 // 兼職 C7：讀檔與分享看所有職業（兼職德魯伊的已知形態、兼職契術師的契約武器不補進物品欄、兼職武僧的「武藝」），PDF 寫所有職業。
@@ -11132,12 +11439,14 @@ async function verifyMulticlassC7Data(browser, url) {
       applyStateObject({ ...base, class: "wizard", level: "3", __multiclass: { enabled: true, classes: [{ classId: "rogue", level: 2, subclassId: "" }] } });
       const rogue = buildPdfFieldPayload(collectStateObject({ includeDerivedSpellRows: true }), {});
       const proficiencies = [fighter.weaponsProficiency1, fighter.chk_light1, fighter.chk_medium1, fighter.chk_heavy1, fighter.chk_shld1, rogue.toolsProficiency1.includes("盜賊工具")];
-      // 法術（接 C6）：術士 3＋契術師 3，契約法術位寫在備註；兼職那一列施法能力照順序用「／」接。
+      // 法術（接 C6）：術士 3＋契術師 3，契約法術位寫在備註；主欄只填主職，兼職施法能力保留在總覽。
       applyStateObject({ ...base, class: "sorcerer", level: "3", "spellcasting-ability": "cha",
         __multiclass: { enabled: true, classes: [{ classId: "warlock", level: 3, subclassId: "", options: { values: { "mc-spellcasting-ability": "cha" } } }] } });
-      const caster = buildPdfFieldPayload(collectStateObject({ includeDerivedSpellRows: true }),
-        { spellCastingRows: [{ classId: "warlock", ability: "cha", modifier: "+0", saveDc: "10", attack: "+2" }] });
-      const spells = [caster.spell_cast_attri1, caster.spell_cast_DC1.split("／").at(-1), String(caster.extra1).includes("契約法術位：2 環 2 個（短休或長休後恢復）。")];
+      const casterState = collectStateObject({ includeDerivedSpellRows: true });
+      const details = {};
+      const caster = buildPdfFieldPayload(casterState,
+        { landscapeDetails: details, spellCastingRows: [{ classId: "warlock", ability: "cha", modifier: "+0", saveDc: "10", attack: "+2" }] });
+      const spells = [caster.spell_cast_attri1, caster.spell_cast_DC1 === casterState["spell-save-dc"], details.casters.map(row => row.name), details.casters[1].saveDc, String(caster.extra1).includes("契約法術位：2 環 2 個（短休或長休後恢復）。")];
       applyStateObject({ ...base, class: "barbarian", level: "5" });
       const single = buildPdfFieldPayload(collectStateObject({ includeDerivedSpellRows: true }), {});
       return {
@@ -11155,7 +11464,7 @@ async function verifyMulticlassC7Data(browser, url) {
       blocks: ["【野蠻人 5 級】", "【武僧 3 級】", "【牧師 2 級】"],
       single: ["野蠻人", "5", "12", false],
       proficiencies: ["簡易武器和軍用武器", true, true, false, true, true],
-      spells: ["魅力／魅力", "10", true]
+      spells: ["魅力", true, ["術士", "契術師"], "10", true]
     }, "the PDF writes every class; a single class stays as before");
     assert.deepEqual(await page.evaluate(base => {
       const sourceKey = "class-paladin-blessed-warrior-cantrip-1";

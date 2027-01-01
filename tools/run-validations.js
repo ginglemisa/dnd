@@ -14,6 +14,10 @@ const SCRIPTS = [
   "validate-action-metadata.js",
   "validate-tabletop-druid.js",
   "validate-spellbook.js",
+  "tools/pdf-choices.test.js",
+  "tools/pdf-landscape-overflow.test.js",
+  "tools/pdf-portrait-overflow.test.js",
+  "tools/pdf-spell-sources.test.js",
   "validate-spell-search.js",
   "validate-ability-roll.js",
   "validate-onboarding.js",
@@ -115,5 +119,5 @@ try {
 }
 console.log("\n結果：");
 results.forEach(({ script, ok, seconds }) => console.log(`  ${ok ? "✔" : "✘"} ${script}（${seconds} 秒）`));
-if (env[privateAssets.SKIP_ENV]) console.log("\n略過（沒有私人 repo 的檔案）：validate-ui.js 的直式角色卡 PDF 匯出；validate-spellbook.js 的直式角色卡選項改用模擬的檔案存在回應。");
+if (env[privateAssets.SKIP_ENV]) console.log("\n略過（沒有私人 repo 的檔案）：validate-ui.js 的直式角色卡 PDF 匯出及私人字型檢查、tools/pdf-portrait-overflow.test.js 的兩項直式溢位檢查。validate-spellbook.js 的直式角色卡選項改用模擬的檔案存在回應。");
 process.exitCode = results.every(result => result.ok) ? 0 : 1;
