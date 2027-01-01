@@ -1327,32 +1327,11 @@
       frequency: "each-roll"
     });
 
-    const elementalType = document.getElementById("sorcerer-elemental-affinity-damage-type")?.value || "";
-    // 自創法術由共用結算逐步比對實際傷害種類。
-    if (hasSubclassFeature(classIdIfPresent("sorcerer"), "sorcerer-elemental-affinity", getClassLevel("sorcerer"), "sorcerer", 6)
-      && elementalType && (entry.customSpell || castDamageTypes.includes(elementalType))) {
-      modifiers.push({
-        id: "sorcerer-elemental-affinity",
-        label: "元素親和",
-        value: getAbilityModifier("cha"),
-        frequency: "once",
-        requiresRoll: true,
-        damageType: elementalType
-      });
-    }
-
-    // 塑能師 10 級「強效塑能」：施放塑能學派的法師法術時，一次傷害擲骰加智力調整值。
-    if (
-      hasSubclassFeature(classIdIfPresent("wizard"), "wizard-empowered-evocation", getClassLevel("wizard"), "wizard", 10)
-      && entry.spellClass === "wizard"
-      && globalScope.SpellCatalog.getSchool?.(entry.spellId) === "evocation"
-    ) modifiers.push({
-      id: "wizard-empowered-evocation",
-      label: "強效塑能",
-      value: getAbilityModifier("int"),
-      frequency: "once",
-      requiresRoll: true
-    });
+    modifiers.push(...getOnceDamageModifiers(entry, castDamageTypes, {
+      elementalType: document.getElementById("sorcerer-elemental-affinity-damage-type")?.value || "",
+      hasFeature: (id, feature, level) => hasSubclassFeature(classIdIfPresent(id), feature, getClassLevel(id), id, level),
+      modifier: getAbilityModifier
+    }));
 
     const agonizingCantrips = globalScope.getAgonizingBlastSelections?.() || [];
     if (
@@ -1370,6 +1349,38 @@
     // 可分配的治療總量不變，分配給各生物後再個別加上生命門徒。
     const lifeDisciple = getLifeDiscipleModifier(castResult);
     if (lifeDisciple && !globalScope.SpellCatalog.hasCastOutcomeTag(entry.spellId, "divided-healing")) modifiers.push(lifeDisciple);
+
+    return modifiers;
+  }
+
+  // 跑團帶入這次施法的傷害類型；PDF 帶入戲法可選的類型，標明加值適用的那一次傷害。
+  function getOnceDamageModifiers(entry, castDamageTypes, { elementalType, hasFeature, modifier }) {
+    const modifiers = [];
+    // 自創法術由共用結算逐步比對實際傷害種類。
+    if (hasFeature("sorcerer", "sorcerer-elemental-affinity", 6)
+      && elementalType && (entry.customSpell || castDamageTypes.includes(elementalType))) {
+      modifiers.push({
+        id: "sorcerer-elemental-affinity",
+        label: "元素親和",
+        value: modifier("cha"),
+        frequency: "once",
+        requiresRoll: true,
+        damageType: elementalType
+      });
+    }
+
+    // 塑能師 10 級「強效塑能」：施放塑能學派的法師法術時，一次傷害擲骰加智力調整值。
+    if (
+      hasFeature("wizard", "wizard-empowered-evocation", 10)
+      && entry.spellClass === "wizard"
+      && globalScope.SpellCatalog.getSchool?.(entry.spellId) === "evocation"
+    ) modifiers.push({
+      id: "wizard-empowered-evocation",
+      label: "強效塑能",
+      value: modifier("int"),
+      frequency: "once",
+      requiresRoll: true
+    });
 
     return modifiers;
   }
@@ -4610,6 +4621,8 @@
     createSpellDescriptionView,
     refresh: scheduleRender,
     logic: Object.freeze({
+      isClassSpell,
+      getOnceDamageModifiers,
       buildRollEntries,
       buildResolutionSteps,
       getItemSpellState,

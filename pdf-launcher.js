@@ -49,8 +49,8 @@ async function ensurePdfExportReady() {
     pdfExportLoaderPromise = (async () => {
       await loadScriptOnce("pdf-lib.custom.min.js");
       await loadScriptOnce("fontkit.custom.min.js");
-      await loadScriptOnce("pdf-field-map.js?v=20261231-compact-pages");
-      await loadScriptOnce("pdf-export.js?v=20270101-editable-fallback");
+      await loadScriptOnce("pdf-field-map.js?v=20270103-pdf");
+      await loadScriptOnce("pdf-export.js?v=20270103-pdf");
     })().catch((error) => {
       pdfExportLoaderPromise = null;
       throw error;
@@ -334,7 +334,7 @@ function showPdfExportModal(state, reminders, exportPdfBtn) {
           ? ['角色名稱','名稱會寫入角色卡；可以留空。']
           : ['角色名稱','中文與英文名稱會寫入角色卡；兩個欄位都可以留空。'],
         race:[raceChoice?.title || '選擇種族特性','這項選擇會影響角色能力與 PDF 內容。'],
-        spellbook:['是否將法術書寫入法術 notes？','選擇是否附上書內法術清單。原有法術筆記會照常輸出。'],
+        spellbook:['是否附上法術書？','選擇是否附上書內法術清單。原有法術筆記會照常輸出。'],
         format:['選擇 PDF 格式','最後一步：依照是否需要後續編輯來選擇。']
       };
       const viewTitle=type==='error' ? 'PDF 匯出失敗' : type==='progress' ? '正在製作 PDF' : stepTitles[step]?.[0] || 'PDF 匯出';
@@ -393,8 +393,8 @@ function showPdfExportModal(state, reminders, exportPdfBtn) {
       else if(step==='sheet'){
         const choices=document.createElement('div'); choices.className='pdf-export-choice-options';
         [
-          ['third-party','赤赤AkaA 橫式角色卡','橫式角色卡保留原有兩頁，兩種版本都會依角色特性與法術數量加頁。'],
-          ['official','原版直式角色卡（非官方中翻）','直式雙頁，D&D 2024 原版版面的非官方中文翻譯；可編輯版約 6 MB，不可編輯版約 1 MB。']
+          ['third-party','赤赤AkaA 橫式角色卡','保留原有兩頁，法術續表接在第 2 頁後。依角色附上職業、特性、筆記及荒野形態。'],
+          ['official','原版直式角色卡（非官方中翻）','保留原版直式兩頁，依角色附上 twD20 職業、法術、特性、筆記及荒野形態。']
         ].filter(([value])=>value!=='official'||!officialSheetMissing).forEach(([value,title,description])=>{
           const button=document.createElement('button'); button.type='button'; button.className='pdf-export-choice-option';
           const strong=document.createElement('strong'); strong.textContent=title;
@@ -465,7 +465,7 @@ function showPdfExportModal(state, reminders, exportPdfBtn) {
       }
       else if(step==='spellbook'){
         const choices=document.createElement('div'); choices.className='pdf-export-choice-options';
-        [[true,'是','將法術書清單寫入 PDF 的法術 notes。'],[false,'否','省略自動附加的法術書清單。']].forEach(([value,title,description])=>{
+        [[true,'是','將書內法術清單附在角色卡中。'],[false,'否','省略自動附加的法術書清單。']].forEach(([value,title,description])=>{
           const button=document.createElement('button'); button.type='button'; button.className='pdf-export-choice-option';
           const strong=document.createElement('strong'); strong.textContent=title;
           const detail=document.createElement('span'); detail.textContent=description;
@@ -587,7 +587,7 @@ async function downloadQuickBuildCompactPdf() {
   const currentName = window.TabletopMode?.getCharacterName?.() || "";
   const characterName = await window.AppDialog.showContent({
     title: "下載角色卡 PDF",
-    message: "輸入角色名稱後，將直接下載原版直式角色卡（非官方中翻）的不可編輯版 PDF（約 1 MB）。",
+    message: "下載原版直式角色卡（非官方中翻）的不可編輯版 PDF。前兩頁為角色卡，後面依角色附上職業、種族與專長等說明。",
     confirmLabel: "下載 PDF",
     cancelLabel: "取消",
     initialFocus: "content",

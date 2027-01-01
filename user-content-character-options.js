@@ -376,6 +376,13 @@ const createUserCharacterOptions = ({
     return activeClassOptions(listKey).map(option => option.name);
   }
 
+  /** 角色卡詳頁沿用跑團的數值填空。只給作品說明和消耗，不附上自動效果摘要。 */
+  function getActiveClassOptionDetails(listKey) {
+    return activeClassOptions(listKey).map(option => ({
+      id: option.id, name: option.name, text: getClassOptionTabletopText(option.id), cost: option.cost, dice: option.dice
+    }));
+  }
+
   /** 跑團「超魔法」區（tabletop-actions.js）：生效的自訂超魔法 { id, name, cost, dice, text }。 */
   function getActiveMetamagicOptions() {
     return activeClassOptions("metamagic").map(option => ({ id: option.id, name: option.name, cost: option.cost, dice: option.dice || "", text: option.text,
@@ -1203,7 +1210,7 @@ const createUserCharacterOptions = ({
     classOptionById, classOptionsOfKind, builtinClassOptionParts, builtinClassOptionNames,
     getClassOptionPicksState, setClassOptionPicksState, isValidClassOptionPicks, getClassOptionCount,
     setClassOptionChecked, afterClassOptionChange, renderClassOptionCards, appendClassOptionSummary,
-    getClassOptionIssues, getActiveClassOptionEffectSources, getActiveClassOptionSpells, getActiveClassOptionNames,
+    getClassOptionIssues, getActiveClassOptionEffectSources, getActiveClassOptionSpells, getActiveClassOptionNames, getActiveClassOptionDetails,
     getActiveMetamagicOptions, getClassOptionTabletopText, renderClassOptionTabletopText, getClassOptionActionEntries,
     getClassOptionHintEntries, getClassOptionPicksFor, setClassOptionPicksFor, optionLibraryById, libraryOptionId,
     parseLibraryPickId, libraryClassIds, libraryAttachInfo, libraryMissingTargetText, libraryAppliesTo,
