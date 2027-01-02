@@ -1886,17 +1886,22 @@ async function testFormulaResources(browser, url) {
     const rollback = page.evaluate(async key => {
       const mode = window.TabletopMode;
       const writes = [];
-      window.TabletopMode = { ...mode, setBuiltInResourceSpent: (id, used, ...args) => {
+      const failingMode = { ...mode, setBuiltInResourceSpent: (id, used, ...args) => {
         writes.push([id, used]);
         return id === key ? false : mode.setBuiltInResourceSpent(id, used, ...args);
       } };
+      window.TabletopMode = failingMode;
       try {
         const read = () => TabletopActions.getActionResourceState({ resourceKey: key });
         const pool = read();
         const recovery = TabletopActions.resourceRecoveryAction(pool, pool.restoreWith, read, key, pool.restoreCost);
         await recovery.button.run(document.getElementById("tabletop-resource-tab-character"));
         return writes;
-      } finally { window.TabletopMode = mode; }
+      } finally {
+        // 確認視窗開著時重畫的資源按鈕會保留替身的參照，重試前也要還原它的寫入方法。
+        failingMode.setBuiltInResourceSpent = mode.setBuiltInResourceSpent;
+        window.TabletopMode = mode;
+      }
     }, leap);
     await action(page, "恢復 1 次").click();
     assert.deepEqual(await rollback, [[pool, 7], [leap, 0], [pool, 0]]);
@@ -1906,7 +1911,11 @@ async function testFormulaResources(browser, url) {
     await action(page, "恢復 1 次").click();
     assert.equal((await balance()).remaining, 8);
     assert.equal(await page.evaluate(key => TabletopMode.getBuiltInResourceSpent(key), leap), 0);
-    assert.equal(await restore.count(), 0);
+    await page.waitForFunction(([pool, leap]) => {
+      const spent = WorkspaceCharacters.getActive().state.builtInResourceUsage;
+      return spent?.[pool] === 7 && !spent[leap];
+    }, [pool, leap]);
+    await restore.waitFor({ state: "detached" });
     const activate = (target, count) => page.evaluate(([id, wardTarget, wardDice]) =>
       TabletopMode.startState(id, { wardTarget, wardDice, targetName: "同伴" }), [ward, target, count]);
     const status = () => page.evaluate(id => TabletopMode.getStateDefinitions().find(def => def.id === id)?.wardStatus, ward);

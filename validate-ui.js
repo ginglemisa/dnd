@@ -12614,9 +12614,10 @@ function userFeatCharacter(extra = {}) {
     "feat-choice-fighter-level-4": "user-feat-guard001", "feat-choice-human-origin": "user-feat-nightow1", __userContent: userFeatContent(), ...extra };
 }
 
-// 目前版本的整份內容庫（沒有作品的種類是空陣列）。
+// 匯出、裝置儲存和舊檔遷移都必須得到同一版完整內容庫，未使用的種類保留空陣列。
+const EXPECTED_USER_LIBRARY_VERSION = 11;
 function fullUserLibrary({ version: _oldVersion, ...content } = {}) {
-  return { version: 10, feats: [], classes: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [], ...content };
+  return { version: EXPECTED_USER_LIBRARY_VERSION, feats: [], classes: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [], ...content };
 }
 
 // 作品存在裝置上的內容庫：autosave 不帶 __userContent，重新整理後還在；JSON 匯出帶整個內容庫、分享只帶用到的；
@@ -19755,7 +19756,7 @@ function verifyUserLibraryMigrations() {
   const plain = value => JSON.parse(JSON.stringify(value));
   const feat = { id: "user-feat-migrate1", name: "舊版", type: "general", effects: [{ name: "效果", text: "說明" }] };
   const current = context.window.UserContent;
-  assert.equal(current.VERSION, 10);
+  assert.equal(current.VERSION, EXPECTED_USER_LIBRARY_VERSION);
   const versions = Array.from({ length: current.VERSION }, (_, i) => i + 1);
   assert.deepEqual([...versions, current.VERSION + 1, 0, 1.5].map(version => current.inspectLibrary({ version, feats: [feat] }).status),
     [...versions.map(() => "ok"), "newer", "invalid", "invalid"], "only whole versions from 1 up to the current one are readable");
@@ -19763,8 +19764,7 @@ function verifyUserLibraryMigrations() {
   const before = JSON.stringify(old);
   const inspected = current.inspectLibrary(old);
   assert.equal(inspected.status, "ok", "a version 1 library is migrated, then validated");
-  const expected = { version: current.VERSION, feats: [feat], classes: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [],
-    companions: old.companions };
+  const expected = fullUserLibrary({ feats: [feat], companions: old.companions });
   assert.deepEqual(plain(inspected.library), expected, "the migration adds an empty classes array and preserves existing and unknown works");
   assert.equal(current.inspectLibrary({ ...old, classes: [{ id: "user-cl-badclass" }] }).status, "invalid", "existing class records in a v1 payload are validated");
   assert.equal(JSON.stringify(old), before, "the migration returns a new object and leaves the input untouched");
@@ -20267,9 +20267,13 @@ async function verifyUserFixedBonusEditor(browser, url) {
     await saves.locator('input[id$="-cha"]').check();
     const saveValue = saves.locator('select[id*="grant-save-value"]');
     assert.deepEqual(await saveValue.evaluate(select => Array.from(select.querySelectorAll("optgroup"), group => [group.label, group.children.length])),
-      [["固定數字", 10], ["隨角色成長", 7]], "the value menu has fixed numbers and growing values");
+      [["固定數字", 10], ["隨角色成長", 8]], "豁免加值可選固定數字、熟練、六種屬性調整值或公式");
+    await saveValue.selectOption("formula");
+    const saveFormula = saves.locator('input[id*="grant-save-value"][id$="-formula"]');
+    assert.equal(await saveFormula.isVisible(), true);
     assert.equal(await saves.locator('label:has(input[id$="-minimum"])').isVisible(), false, "at least +1 only shows for ability modifiers");
     await saveValue.selectOption("ability:cha");
+    assert.equal(await saveFormula.isVisible(), false);
     await saves.locator('input[id$="-minimum"]').check();
     // 檢定：指定技能用「＋ 加入技能」；先攻：熟練加值。
     await page.selectOption("#user-feat-grant-add", "checkBonus");
@@ -20984,11 +20988,11 @@ async function verifyUserFeatDialogs(browser, url) {
     await dice.fill("{力量}d6");
     assert.equal(await action.locator(".user-content-note", { hasText: "屬性調整值可能是 0 或負數" }).isVisible(), true, "an ability used as a dice count shows a reminder");
     await dice.fill("1d8+");
-    // 骰式能用的名稱收在標籤旁的 (i)：只列骰式能用的（屬性調整值、熟練、等級、法術命中），點了插在游標位置。
+    // 骰式的提示先列運算符號與函式，再列可用名稱。點選名稱會在游標位置插入。
     await action.getByRole("button", { name: "骰式（選填）可以用的名稱" }).click();
     const diceTips = action.locator('[id^="user-feat-action-dice-"][id$="-name-tips"]');
-    assert.deepEqual(await diceTips.locator(".user-name-tips__group-title").allTextContents(), ["屬性調整值", "熟練／等級／法術"],
-      "the dice (i) lists only the names a dice template accepts");
+    assert.deepEqual(await diceTips.locator(".user-name-tips__group-title").allTextContents(),
+      ["運算符號與函式", "屬性調整值", "熟練／等級／法術"], "專長骰式提示包含運算工具和可用名稱");
     await diceTips.getByRole("button", { name: "插入 {感知}" }).click();
     assert.equal(await dice.inputValue(), "1d8+{感知}", "name buttons insert at the cursor");
     // Esc 只收起 (i)，編輯視窗還在。
