@@ -500,7 +500,7 @@ const createUserEditorItem = ({
       globalScope.AppDialog?.notify?.(`自創物品已達上限（${ADD_LIMITS.items} 件）。如需新增，請先刪除不需要的作品。`, { tone: "warning" });
       return false;
     }
-    const draft = existing ? copyState(existing) : { kind: "wondrous", name: String(prefill?.name || "").trim().slice(0, LIMITS.name),
+    const draft = existing ? globalScope.UserContent.decodeFormulaWork(existing) : { kind: "wondrous", name: String(prefill?.name || "").trim().slice(0, LIMITS.name),
       rarity: "common", use: "worn", ...(prefill?.text ? { text: String(prefill.text).slice(0, ITEM_LIMITS.text) } : {}) };
     const base = existing ? copyState(existing) : null;
     let kind = draft.kind;
@@ -549,7 +549,8 @@ const createUserEditorItem = ({
     fields.name.required = true;
     const nameField = labeled("名稱（必填）", fields.name, nameCounter.output);
     nameField.appendChild(element("p", "user-content-note", "不能和內建或其他自創物品同名。"));
-    content.append(nameField, englishNameField(fields, draft));
+    const formulas = globalScope.UserFormulaEditor.create(content, { draft, kind: "item" });
+    content.append(nameField, englishNameField(fields, draft), formulas.box);
 
     fields.rarity = selectInput("user-item-rarity", ITEM_RARITIES.map(rarity => [rarity, itemRarityLabel(rarity)]), draft.rarity);
     const rarityField = labeled("稀有度", fields.rarity);
@@ -831,7 +832,7 @@ const createUserEditorItem = ({
     summaryLine.setAttribute("role", "alert");
     content.appendChild(summaryLine);
 
-    const snapshot = () => JSON.stringify([kind, Array.from(content.querySelectorAll("input, select, textarea"),
+    const snapshot = () => JSON.stringify([kind, Array.from(content.querySelectorAll(":is(input, select, textarea):not([data-formula-trial])"),
       control => [control.id, control.type === "checkbox" || control.type === "radio" ? control.checked : control.value])]);
     const initialSnapshot = snapshot();
 
@@ -874,6 +875,7 @@ const createUserEditorItem = ({
     const fail = message => showErrors([{ message }]);
 
     function readDraft() {
+      if (!formulas.validate()) return false;
       const errors = [];
       const flag = (message, input, silent = false) => {
         if (!errors.some(error => error.input === input)) errors.push({ message, input, silent });
@@ -939,7 +941,7 @@ const createUserEditorItem = ({
       Object.assign(item, chargeEditor.read(flag, stripControls));
       Object.assign(item, hintEditor.read(flag, stripControls));
       if (errors.length) return showErrors(errors);
-      return normalizeItem(item) || fail("物品資料不正確，請檢查各欄位。");
+      return normalizeItem(formulas.save(item)) || fail("物品資料不正確，請檢查各欄位。");
     }
 
     const compareWithBase = (items = session.state.items || []) => {

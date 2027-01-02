@@ -373,7 +373,15 @@ const createTabletopEffects = (globalScope, session, {
         });
       }
     }
-    definitions.push(...(globalScope.UserContent?.getStateDefinitions?.() || []));
+    for (const definition of globalScope.UserContent?.getStateDefinitions?.() || []) {
+      if (!definition.ward) { definitions.push(definition); continue; }
+      // 已建立的護盾保留當次骰面與數量，後來的屬性變化只影響下一次啟用。
+      const record = getActiveStateRecord(definition.id);
+      const sides = Number(/^d-(4|6|8|10|12|20)$/.exec(record?.choices?.["ward-die"])?.[1]);
+      const wardStatus = getWardStatus({ maximum: 20, sides: sides || definition.ward.sides }, record);
+      definitions.push(wardStatus ? { ...definition, wardStatus,
+        activeLabel: definition.label + "・" + wardStatus.name + "・剩 " + wardStatus.remaining + "d" + wardStatus.sides } : definition);
+    }
     for (const { id, choices } of session.combatState.activeStates) {
       if (id.startsWith("item:")) {
         const item = invisibleItemState(id, choices);
@@ -603,6 +611,7 @@ const createTabletopEffects = (globalScope, session, {
     const definition = definitions.find(item => item.id === id);
     const fail = message => ({ ok: false, message, definition });
     if (!definition || definition.derived || definition.grantedSpell) return fail("這項能力目前無法啟動。");
+    if (definition.start?.unavailable) return fail(definition.start.unavailable);
     if (definition.start?.withState) return fail("這項能力只能在啟動指定狀態時一併使用。");
     if (definition.while && !isStateActive(definition.while)) {
       return fail("請先啟動" + activeStateLabels.get(definition.while) + "。");
@@ -627,7 +636,8 @@ const createTabletopEffects = (globalScope, session, {
     }
 
     let resourceOption = definition.start?.resource && !bindLegacyWeapon
-      ? { resourceKey: definition.start.resource, resourceCost: definition.start.cost, label: definition.start.resourceLabel || definition.label }
+      ? { resourceKey: definition.start.resource, resourceCost: definition.start.cost, label: definition.start.resourceLabel || definition.label,
+        ...(["user-class", "user-subclass"].includes(definition.owner?.kind) ? { userFeature: definition.owner.featureId } : {}) }
       : null;
     let resource = resourceOption && globalScope.TabletopActions?.getActionResourceState(resourceOption);
     // 術法化身只在天生術法用完後接手。確認與扣點都重新讀取同一個可用來源。
@@ -648,6 +658,7 @@ const createTabletopEffects = (globalScope, session, {
       if (resource.recovery?.shortRest === "all") recovery.push("短休後全部恢復");
       else if (resource.recovery?.shortRest > 0) recovery.push("短休後恢復 " + resource.recovery.shortRest + " " + unit);
       if (resource.recovery?.longRest === "all") recovery.push("長休後全部恢復");
+      else if (resource.recovery?.longRest > 0) recovery.push("長休後恢復 " + resource.recovery.longRest + " " + unit);
       return { ...fail(resource.label + (resource.remaining ? "不足。" : (resource.points ? "用完了。" : "次數用完了。"))
         + (recovery.length ? recovery.join("，") + "。" : "")), resource, resourceOption };
     }
@@ -745,6 +756,7 @@ const createTabletopEffects = (globalScope, session, {
       resourceOption.resourceCost = wardDice;
       choices["ward-target"] = wardTarget;
       choices["ward-dice"] = "dice-" + wardDice;
+      if (resourceOption.userFeature) choices["ward-die"] = "d-" + ward.sides;
     }
     const targetName = (!ward || options.wardTarget === "other") && details.definition.targetLabel && typeof options.targetName === "string" && options.targetName.trim();
     if (details.definition.requireTarget && !targetName) return { ok: false, message: "請填寫連結對象。" };

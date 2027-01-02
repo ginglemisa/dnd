@@ -14,7 +14,7 @@ const createUserCharacterCatalogs = ({
   templates: { describeUserText, substituteUserText, canonicalName, nameInfo, castingContext, toHalfWidth },
   classValidation: { classCanCast },
   creatureValidation: {
-    CREATURE_KEYS, CREATURE_ENTRY_KEYS, creatureLabels, creatureDiceAverage
+    CREATURE_KEYS, CREATURE_ENTRY_KEYS, creatureLabels, creatureDiceAverage, usesFormula
   },
   itemValidation: {
     NEW_WEAPON_CATEGORIES, NEW_WEAPON_KINDS, NEW_WEAPON_DAMAGE_TYPES, NEW_WEAPON_PROPERTIES, NEW_ARMOR_CATEGORIES,
@@ -60,7 +60,7 @@ const createUserCharacterCatalogs = ({
         concentration: spell.concentration, ritual: spell.ritual, hasMaterial: spell.material },
       desc: [`學派: ${header.school}`, `施法時間: ${header.castingTime}`, `射程: ${header.range}`, `成分: ${header.components}`,
         ...(spell.material ? [`材料: ${spell.materials}`] : []), `持續時間: ${header.duration}`, "",
-        ...spell.description.split("\n").filter(line => line.trim()).map(line => `- ${describeUserText(line, castingContext)}`)].join("\n")
+        ...UserFormulas.decode(spell.description, spell).split("\n").filter(line => line.trim()).map(line => `- ${describeUserText(line, castingContext)}`)].join("\n")
     };
   }
 
@@ -133,7 +133,7 @@ const createUserCharacterCatalogs = ({
   function raceResourceRule(race, trait) {
     const resource = trait.resource;
     return { key: `${raceTraitId(race, trait)}-r`, label: resource.label || trait.name,
-      ...(isCombinedUses(resource.uses.kind) ? { userUses: { ...resource.uses } }
+      ...(isCombinedUses(resource.uses.kind) || resource.uses.kind === "formula" ? { userUses: { ...resource.uses } }
         : { uses: resource.uses.kind === "fixed" ? resource.uses.count : "proficiencyBonus" }),
       ...(resource.recover.short === "all" ? { recover: { short: "all" } } : {}) };
   }
@@ -207,6 +207,7 @@ const createUserCharacterCatalogs = ({
     race.traits.forEach(trait => {
       const rule = trait.resource?.uses;
       const uses = !rule ? [] : rule.kind === "fixed" ? [`限用${rule.count}次`] : rule.kind === "proficiency" ? ["限用{proficiency}次"]
+        : rule.kind === "formula" ? ["次數：" + UserFormulas.decode(rule.formula, race)]
         : [`次數：${ABILITY_LABELS[rule.ability]}調整值＋${rule.kind === "abilityFixed" ? rule.bonus : "等級成長表數字"}${rule.minimum ? `（至少 ${rule.minimum}）` : ""}`];
       lines.push(...gated(trait, [trait.name, ...uses]));
       for (const option of trait.optionSet?.items || []) {
@@ -219,7 +220,7 @@ const createUserCharacterCatalogs = ({
     return lines;
   }
 
-  const raceTraitText = (trait, picks = []) => textBlocks(describeUserText(fillGrantNames(trait.text, trait.grants, picks)))
+  const raceTraitText = (race, trait, picks = []) => textBlocks(describeUserText(fillGrantNames(trait.text, trait.grants, picks), { work: race }))
     .filter(block => block.kind !== "spacer").map(block => plainInline(block.text)).join("\n");
 
   // 首頁的名稱和抗性可能被截短。詳頁依匯出時的選項重建，沿用角色卡對失效或超額選項的判斷。
@@ -227,14 +228,14 @@ const createUserCharacterCatalogs = ({
     const trait = race.traits.find(item => raceTraitId(race, item) === id);
     if (!trait) return "";
     const state = subclassOptionState(race, trait, id, level, picks.options || []);
-    const lines = [raceTraitText(trait, [picks]), ...raceResistances(trait)];
+    const lines = [raceTraitText(race, trait, [picks]), ...raceResistances(trait)];
     const grants = cleanPicks(trait.grants, picks);
     for (const group of subclassPickGroups(trait)) {
       const labels = grants[group.key].map(value => group.options.find(option => option.value === value)?.label).filter(Boolean);
       if (labels.length) lines.push(`已選${group.label}：${labels.join("、")}`);
     }
     for (const { item } of effectiveSubclassOptions(state)) {
-      lines.push(`已選：${item.name}`, raceTraitText(item), ...raceResistances(item));
+      lines.push(`已選：${item.name}`, raceTraitText(race, item), ...raceResistances(item));
     }
     return lines.filter(Boolean).join("\n");
   }
@@ -245,7 +246,7 @@ const createUserCharacterCatalogs = ({
     const actions = {};
     race.traits.forEach(trait => {
       const id = raceTraitId(race, trait);
-      traits[id] = raceTraitText(trait);
+      traits[id] = raceTraitText(race, trait);
       (trait.actions || []).forEach(action => {
         Object.defineProperty(actions, `${id}-a${action.n}`, { enumerable: true, get: () => ({ text: renderUserFeatureTabletopText(id, trait.text) }) });
       });
@@ -557,9 +558,12 @@ const createUserCharacterCatalogs = ({
     const collect = (value, prose = false) => {
       if (typeof value === "string") {
         const source = prose ? value : toHalfWidth(value).replace(/\s/gu, "");
-        for (const match of source.matchAll(/\{([^{}\n]{1,17})\}/gu)) {
-          if (!nameInfo(match[1], castingContext)) continue;
-          names.add(canonicalName(match[1]));
+        const variables = usesFormula(source) ? UserFormulas.dependencies(source, { work: creature })
+          : Array.from(source.matchAll(/\{([^{}\n]{1,17})\}/gu), match => match[1]);
+        if (!prose && usesFormula(source)) card.summon = true;
+        for (const name of variables) {
+          if (!nameInfo(name, castingContext)) continue;
+          names.add(canonicalName(name));
           if (!prose) card.summon = true;
         }
       } else if (value && typeof value === "object") {
@@ -571,6 +575,11 @@ const createUserCharacterCatalogs = ({
       }
     };
     collect(card);
+    // 共用公式在掃描後才附上，未引用的定義不會使固定能力的野獸失去變形資格。
+    if (creature.formulaSeq) {
+      card.formulaSeq = creature.formulaSeq;
+      card.formulas = copyState(creature.formulas || []);
+    }
     if (card.cr === "none" || card.initiative === "shared") card.summon = true;
     if (card.cr === "none") names.add("熟練");
     if (names.size) card.castNames = [...names];
@@ -773,7 +782,7 @@ const createUserCharacterCatalogs = ({
       const item = isUserItemId(entry.magic?.id) ? itemById(entry.magic.id) : null;
       if (!item || !tabletopHints(item).length || seen.has(item.id) || !globalScope.isMagicItemEntryActive(entry, wildShape ? { wildShape } : {})) return [];
       seen.add(item.id);
-      return plainHintEntries(item, panel, { values });
+      return plainHintEntries(item, panel, { values, context: { work: item } });
     });
   }
 
@@ -790,7 +799,7 @@ const createUserCharacterCatalogs = ({
     const item = itemById(itemId);
     if (!item || typeof document === "undefined") return false;
     appendEnglishName(container, item.nameEn);
-    if (item.text) appendClassText(container, describeUserText(item.text));
+    if (item.text) appendClassText(container, describeUserText(item.text, { work: item }));
     if (item.transformationCr && !item.hideGrantLine) {
       const { target, maxCr } = item.transformationCr;
       const label = target === "all" ? "全部變身能力" : target === "druid-wild-shape" ? "荒野形態"

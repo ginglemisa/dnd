@@ -163,7 +163,7 @@
   <link rel="stylesheet" href="css/dice.css?v=20261230-d20-menu">
   <link rel="stylesheet" href="css/dialogs.css?v=20261230-d20-menu">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261209-css-prefix-order">
-  <link rel="stylesheet" href="css/tabletop.css?v=20270102-reference">
+  <link rel="stylesheet" href="css/tabletop.css?v=20270102-formulas">
   <link rel="stylesheet" href="css/tabletop-hud.css?v=20261229-dice-position">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261226-attack-steps">
   <link rel="stylesheet" href="css/tabletop-resolution-editor.css?v=20261225-cleric">
@@ -176,7 +176,7 @@
   <script src="magic-item-content.generated.js?v=0" defer></script>
   <script src="magic-items.js?v=20261229-treasure" defer></script>
   <script src="bestiary-index.generated.js?v=0" defer></script>
-  <script src="bestiary.js?v=20270102-reference" defer></script>
+  <script src="bestiary.js?v=20270102-formulas" defer></script>
   <script src="class-content.generated.js?v=a42b11179858" defer></script>
   <script src="class-content.private.generated.js" defer></script>
   <script src="race-content.generated.js?v=1f805d54bcfe" defer></script>
@@ -188,7 +188,7 @@
   <script src="spell-content.generated.js?v=0" defer></script>
   <script src="spell-list.js?v=20261229-books" defer></script>
   <script src="condition.js?v=20261213-rules" defer></script>
-  <script src="action-panel.js?v=20261227-casting" defer></script>
+  <script src="action-panel.js?v=20270102-formulas" defer></script>
   <script src="character-rules.js?v=20270102-formulas" defer></script>
   <script src="app-dialog.js?v=20261230-d20-menu" defer></script>
   <script src="subclass-control.js?v=20261217-subclass-copy" defer></script>
@@ -198,56 +198,58 @@
   <script src="workspace-ui.js?v=20261231-page-return" defer></script>
   <script src="workspace-app.js?v=20261231-tab-sync" defer></script>
   <script src="share-short.js?v=20261204-workspace" defer></script>
-  <script src="tabletop-resolution.js?v=20261227-d20-2" defer></script>
-  <script src="tabletop-resolution-editor.js?v=20261205-spell-scaling" defer></script>
+  <script src="tabletop-resolution.js?v=20270102-formulas" defer></script>
+  <script src="tabletop-resolution-editor.js?v=20270102-formulas" defer></script>
   <script src="transformation.js?v=20261229-mm-play" defer></script>
   <script src="user-content-kinds.js?v=20261216-summons" defer></script>
-  <script src="user-content-validate-common.js?v=20261216-hints2" defer></script>
-  <script src="user-content-validate-grants.js?v=20261227-d20" defer></script>
+  <script src="user-content-validate-common.js?v=20270102-formulas" defer></script>
+  <script src="user-content-validate-grants.js?v=20270102-formulas" defer></script>
   <script src="user-content-formulas.js?v=20270102-formulas" defer></script>
-  <script src="user-content-templates.js?v=20261216-summons" defer></script>
-  <script src="user-content-validate-classes.js?v=20261229-dmg" defer></script>
-  <script src="user-content-validate-creatures.js?v=20261216-summons" defer></script>
+  <script src="user-content-formula-links.js?v=20270102-formulas" defer></script>
+  <script src="user-content-templates.js?v=20270102-formulas" defer></script>
+  <script src="user-content-validate-classes.js?v=20270102-formulas" defer></script>
+  <script src="user-content-validate-creatures.js?v=20270102-formulas" defer></script>
   <script src="user-content-validate-items.js?v=20261229-dmg" defer></script>
-  <script src="user-content-validate-library.js?v=20261218-feat-names" defer></script>
+  <script src="user-content-validate-library.js?v=20270102-formulas" defer></script>
   <script src="user-content-ids.js?v=20261214-content2" defer></script>
-  <script src="user-content-character-effects.js?v=20270101-pdf-choices" defer></script>
-  <script src="user-content-character-classes.js?v=20261229-pdf" defer></script>
-  <script src="user-content-character-catalogs.js?v=20270101-pdf-choices" defer></script>
-  <script src="user-content-character-options.js?v=20270101-pdf-options" defer></script>
+  <script src="user-content-character-effects.js?v=20270102-formulas" defer></script>
+  <script src="user-content-character-classes.js?v=20270102-formulas" defer></script>
+  <script src="user-content-character-catalogs.js?v=20270102-formulas" defer></script>
+  <script src="user-content-character-options.js?v=20270102-formulas" defer></script>
   <script src="user-content-merge.js?v=20261216-summons" defer></script>
   <script src="user-content-backup.js?v=20261229-mm-play" defer></script>
   <script src="user-content-writes.js?v=20261231-proficiency" defer></script>
-  <script src="user-content-editor-fields.js?v=20261216-summons" defer></script>
-  <script src="user-content-editor-grants.js?v=20261214-content6" defer></script>
+  <script src="user-content-editor-formulas.js?v=20270102-formulas" defer></script>
+  <script src="user-content-editor-fields.js?v=20270102-formulas" defer></script>
+  <script src="user-content-editor-grants.js?v=20270102-formulas" defer></script>
   <script src="user-content-editor-spells.js?v=20261215-homebrew" defer></script>
-  <script src="user-content-editor-actions.js?v=20261216-hints2" defer></script>
-  <script src="user-content-editor-features.js?v=20261217-class-folds" defer></script>
-  <script src="user-content-editor-feat.js?v=20261225-notices" defer></script>
-  <script src="user-content-editor-subclass.js?v=20261225-notices" defer></script>
-  <script src="user-content-editor-origins.js?v=20261225-notices" defer></script>
-  <script src="user-content-editor-class-options.js?v=20261227-translations" defer></script>
-  <script src="user-content-editor-option-library.js?v=20261225-notices" defer></script>
-  <script src="user-content-editor-creature.js?v=20261225-notices" defer></script>
-  <script src="user-content-editor-item.js?v=20261225-notices" defer></script>
+  <script src="user-content-editor-actions.js?v=20270102-formulas" defer></script>
+  <script src="user-content-editor-features.js?v=20270102-formulas" defer></script>
+  <script src="user-content-editor-feat.js?v=20270102-formulas" defer></script>
+  <script src="user-content-editor-subclass.js?v=20270102-formulas" defer></script>
+  <script src="user-content-editor-origins.js?v=20270102-formulas" defer></script>
+  <script src="user-content-editor-class-options.js?v=20270102-formulas" defer></script>
+  <script src="user-content-editor-option-library.js?v=20270102-formulas" defer></script>
+  <script src="user-content-editor-creature.js?v=20270102-formulas" defer></script>
+  <script src="user-content-editor-item.js?v=20270102-formulas" defer></script>
   <script src="user-content-overview.js?v=20261230-d20-menu" defer></script>
-  <script src="user-content.js?v=20270101-pdf-options" defer></script>
-  <script src="user-class-editor.js?v=20261229-mm-play" defer></script>
+  <script src="user-content.js?v=20270102-formulas" defer></script>
+  <script src="user-class-editor.js?v=20270102-formulas" defer></script>
   <script src="adventure-journal.js?v=20261206-share-attachments" defer></script>
   <script src="tabletop-casting.js?v=20261227-casting" defer></script>
   <script src="tabletop-resource-pools.js?v=20261227-casting" defer></script>
   <script src="tabletop-rest.js?v=20261227-casting" defer></script>
-  <script src="tabletop-effects.js?v=20261227-d20" defer></script>
+  <script src="tabletop-effects.js?v=20270102-formulas" defer></script>
   <script src="tabletop-display.js?v=20261229-mm-play" defer></script>
   <script src="tabletop-condition-dialog.js?v=20261227-d20-2" defer></script>
-  <script src="tabletop-mode.js?v=20261230-d20-menu" defer></script>
+  <script src="tabletop-mode.js?v=20270102-formulas" defer></script>
   <script src="tabletop-avatar.js?v=20261214-tabletop" defer></script>
   <script src="bestiary-viewer.js?v=20270102-reference" defer></script>
   <script src="creature-dialog.js?v=20261229-mm-play" defer></script>
-  <script src="tabletop-states.js?v=20261227-casting" defer></script>
+  <script src="tabletop-states.js?v=20270102-formulas" defer></script>
   <script src="tabletop-druid.js?v=20261230-d20-menu" defer></script>
-  <script src="tabletop-resources.js?v=20261227-casting" defer></script>
-  <script src="tabletop-actions.js?v=20261229-mm-play" defer></script>
+  <script src="tabletop-resources.js?v=20270102-formulas" defer></script>
+  <script src="tabletop-actions.js?v=20270102-formulas" defer></script>
   <script src="tabletop-metamagic.js?v=20261227-casting" defer></script>
   <script src="tabletop-surge.js?v=20261227-casting" defer></script>
   <script src="tabletop-warlock.js?v=20261231-pact-blade" defer></script>
@@ -259,8 +261,8 @@
   <script src="tabletop-bard.js?v=20261225-bard" defer></script>
   <script src="tabletop-cleric.js?v=20261227-invisibility" defer></script>
   <script src="tabletop-wizard.js?v=20261227-casting" defer></script>
-  <script src="tabletop-custom-spells.js?v=20261227-d20-2" defer></script>
-  <script src="tabletop-spells.js?v=20270103-pdf" defer></script>
+  <script src="tabletop-custom-spells.js?v=20270102-formulas" defer></script>
+  <script src="tabletop-spells.js?v=20270102-formulas" defer></script>
   <script src="legal-modal.js?v=20261207-official-books" defer></script>
   <script src="onboarding-tour.js?v=20261230-d20-menu" defer></script>
   <script src="quick-build.js?v=20261230-quick-build" defer></script>
@@ -1803,7 +1805,7 @@
 <script src="magic-item-shop.js?v=20261229-treasure" defer></script>
 
   <script src="sheet-checks.js?v=20261231-proficiency"></script>
-<script src="pdf-launcher.js?v=20270105-profile"></script>
+<script src="pdf-launcher.js?v=20270102-formulas"></script>
 
   <script src="sheet-equipment.js?v=20261229-pdf"></script>
   <script src="sheet-weapon-rules.js?v=20270105-martial-arts"></script>

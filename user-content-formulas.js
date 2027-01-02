@@ -9,6 +9,9 @@ const UserFormulas = (() => {
   const half = text => text.replace(/[０-９Ａ-Ｚａ-ｚ＃｛｝（）＋－＊／，．]/gu, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
     .replace(/[−‐‑–—]/gu, "-").replace(/×/gu, "*").replace(/÷/gu, "/").replace(/[·･]/gu, "・");
   const isExpression = text => typeof text === "string" && /[〔〕]|[{｛]\s*[#＃]/u.test(text);
+  // 原骰式有獨立的省略、上限和缺值行為。只有明確使用新寫法的按鈕才改走公式。
+  const isFormulaDice = text => typeof text === "string" && (isExpression(text) ||
+    /\{本次消耗\}|(?:ceil|floor|min|max)\s*\(|\)\s*[dD]|[*/].*\{|\{.*[*/]/u.test(half(text)));
   const lookup = (items, key, field) => Array.isArray(items) && items.find(item =>
     key.startsWith("#") ? "#" + item?.n === key : item?.[field] === key);
   const formula = (work, key) => lookup(work?.formulas, key, "name");
@@ -45,6 +48,8 @@ const UserFormulas = (() => {
           if (item || !key.startsWith("#")) result.add(item?.label || key);
           return;
         }
+        // 生物欄位的匯入檢查可能早於整庫驗證。合法引用最多走訪本作與主職兩份定義。
+        if (seen.size >= limits.count * 2) return;
         const target = fromParent ? parent : owner;
         const item = formula(target, key);
         if (!item || (fromParent && item.shared !== true) || seen.has(item)) return;
@@ -168,7 +173,6 @@ const UserFormulas = (() => {
     return value;
   }
 
-  // 主職公式引用的是主職的成長表。即使子職有同名欄位，也不可拿來填主職的值。
   // 內建職業既有 API 保留骰子明細和「+ 0」。外部來源只由職業資料的 resolveName 提供。
   function classValue(expr, resolveName) {
     const value = parse(String(expr), key => {
@@ -182,6 +186,7 @@ const UserFormulas = (() => {
     return { dice: value.dice.map(({ count, sides }) => ({ count, sides })), constant: Number(value.n), hasConstant: Boolean(value.hasConstant) };
   }
 
+  // 主職公式引用的是主職的成長表。即使子職有同名欄位，也不可拿來填主職的值。
   function tableValue(item, level) {
     const rows = item.values || [];
     let raw = null;
@@ -285,5 +290,5 @@ const UserFormulas = (() => {
     return "";
   }
 
-  return Object.freeze({ limits, evaluate, classValue, validate, encode, decode, dependencies, isExpression });
+  return Object.freeze({ limits, evaluate, classValue, validate, encode, decode, dependencies, isExpression, isFormulaDice });
 })();

@@ -497,7 +497,7 @@
     });
     if (!Number.isSafeInteger(amount) || !current()) return;
     if (ward.target === "other") return requestWardReduction(definition, amount, trigger);
-    const result = await mode.applyLifeOperation("damage", amount, { trigger });
+    const result = await mode.applyLifeOperation("damage", amount, { trigger, wardId: id });
     if (!result.ok && !result.canceled) globalScope.AppDialog.notify(result.message, { tone: "warning" });
   }
 

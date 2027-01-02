@@ -221,7 +221,7 @@ const createUserCharacterOptions = ({
     } else if (summary && option.kind === "metamagic") {
       body.appendChild(element("div", "feature-choice-card__meta", `－消耗：${option.cost} 術法點`));
     }
-    appendClassText(body, describeUserText(option.text, classOptionNameContext(option.kind)));
+    appendClassText(body, describeUserText(option.text, { ...classOptionNameContext(option.kind), work: option }));
     const extra = [];
     const grantLine = option.grants && !option.hideGrantLine ? grantsText(option.grants, [], { compact: true }) : "";
     if (grantLine) extra.push(`效果：${grantLine}`);
@@ -393,7 +393,7 @@ const createUserCharacterOptions = ({
   function getClassOptionTabletopText(optionId) {
     const option = classOptionById(optionId);
     if (!option) return "";
-    const context = classOptionNameContext(option.kind);
+    const context = { ...classOptionNameContext(option.kind), work: option };
     return substituteUserText(option.text, getUserTextValues(context), context);
   }
 
@@ -425,7 +425,7 @@ const createUserCharacterOptions = ({
   /** 跑團提示（自訂魔能祈喚的 hint，接在自訂專長後面）：{ label, detail, group? }。 */
   function getClassOptionHintEntries(panel) {
     return activeClassOptions("invocations").flatMap(option =>
-      plainHintEntries(option, panel, { context: classOptionNameContext(option.kind) }));
+      plainHintEntries(option, panel, { context: { ...classOptionNameContext(option.kind), work: option } }));
   }
 
   // 換職業時的記憶（class-features-ui.js 的職業選項記憶）：這個職業的清單；還原時只收作品 ID。
@@ -536,7 +536,7 @@ const createUserCharacterOptions = ({
     const subclassTable = source.attach?.kind === "subclass" ? subclassById(source.attach.id)?.table || [] : [];
     const table = [...subclassTable, ...ownTable];
     const atLevel = level === undefined ? (libraryAppliesTo(source)?.level ?? null) : level;
-    if (info.classId) return subclassNameContext(info.classId, table, atLevel);
+    if (info.classId) return { ...subclassNameContext(info.classId, table, atLevel), work: library };
     const names = {};
     const values = {};
     table.forEach(column => {
@@ -544,7 +544,7 @@ const createUserCharacterOptions = ({
       names[column.label] = { word: column.label, kind: column.kind === "number" ? "number" : "dice", max: tableColumnMax(column), group: "table" };
       values[column.label] = atLevel ? tableValueAt(column, atLevel) : null;
     });
-    return { names, values, classTitle: "" };
+    return { names, values, classTitle: "", work: library };
   }
 
   // 先決條件：等級（照掛的位置的等級）與同庫的另一個選項（勾著而且它自己的條件也成立，最多往下看 4 層）。
@@ -716,20 +716,22 @@ const createUserCharacterOptions = ({
     return resource.recover.short === "all" ? "all" : resource.recover.short === 1 ? "one" : "long";
   }
   // 資源的次數（character-rules.js 的 getCharacterResourceSpecs 也經 getOptionLibraryResourceSpecs 照這個算）。
-  function libraryResourceMax(library, level, proficiency, abilityModifierOf) {
+  function libraryResourceMax(library, level, proficiency, abilityModifierOf, formulaValues) {
     const uses = library.resource?.uses;
     if (!uses) return 0;
     const column = (library.table || []).find(item => item.n === uses.column);
-    return globalScope.getUserResourceMaximum(uses, level, proficiency, abilityModifierOf, column ? tableValueAt(column, level) : undefined);
+    const context = uses.kind === "formula"
+      ? { owner: library, values: { ...formulaValues, ...libraryNameContext(library, level).values, 熟練: proficiency } } : undefined;
+    return globalScope.getUserResourceMaximum(uses, level, proficiency, abilityModifierOf, column ? tableValueAt(column, level) : undefined, context);
   }
   /**
    * 次數資源（character-rules.js 的 getCharacterResourceSpecs 讀）：角色身上有作用的庫的資源
    * [{ key, label, maximum, points, shortRest, longRest, note }]；次數 0 的不列（等級表還沒有值）。
    */
-  function getOptionLibraryResourceSpecs({ proficiency = 2, abilityModifierOf = () => 0 } = {}) {
+  function getOptionLibraryResourceSpecs({ proficiency = 2, abilityModifierOf = () => 0, formulaValues } = {}) {
     return activeLibraryStates().filter(item => item.library.resource).flatMap(item => {
       const resource = item.library.resource;
-      const maximum = libraryResourceMax(item.library, item.level, proficiency, abilityModifierOf);
+      const maximum = libraryResourceMax(item.library, item.level, proficiency, abilityModifierOf, formulaValues);
       if (!(maximum >= 1)) return [];
       const recover = libraryRecoverKey(resource);
       return [{ key: `${item.library.id}-r`, label: resource.label, maximum, points: resource.pool === true,
@@ -839,10 +841,12 @@ const createUserCharacterOptions = ({
     }
     if (library.resource && current.applies) {
       // 熟練加值看總等級（兼職預備；單職業時等於這個職業的等級）。
-      const proficiency = Number(globalScope.calculateProficiencyBonus?.(Math.max(Number(globalScope.getCharacterTotalLevel?.()) || 0, 1))) || 2;
+      const proficiency = library.resource.uses.kind === "formula" ? getUserTextValues().熟練
+        : Number(globalScope.calculateProficiencyBonus?.(Math.max(Number(globalScope.getCharacterTotalLevel?.()) || 0, 1))) || 2;
       const maximum = libraryResourceMax(library, current.level, proficiency, ability => abilityModifier(ability) ?? 0);
       const line = element("p", "option-library__resource");
-      line.append(element("strong", "", library.resource.label), document.createTextNode(` ${maximum} ${library.resource.pool ? "點" : "次"}（${RESOURCE_RECOVER_TEXT[libraryRecoverKey(library.resource)]}）`));
+      line.append(element("strong", "", library.resource.label), document.createTextNode(maximum === null
+        ? " 無法計算上限" : ` ${maximum} ${library.resource.pool ? "點" : "次"}（${RESOURCE_RECOVER_TEXT[libraryRecoverKey(library.resource)]}）`));
       root.appendChild(line);
     }
     let listParent = root;

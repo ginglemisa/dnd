@@ -97,7 +97,7 @@ const createUserEditorOptionLibrary = ({
     const existing = libraryId ? optionLibraryById(libraryId) : null;
     if (libraryId && !existing) return false;
     if (!existing && (session.state.optionLibraries || []).length >= ADD_LIMITS.optionLibraries) return false;
-    const draft = existing ? copyState(existing) : { name: "", shortName: "", attach: { kind: "class", id: "warlock" }, picks: [{ level: 1, value: 1 }], optionSeq: 0, options: [] };
+    const draft = existing ? globalScope.UserContent.decodeFormulaWork(existing) : { name: "", shortName: "", attach: { kind: "class", id: "warlock" }, picks: [{ level: 1, value: 1 }], optionSeq: 0, options: [] };
     const base = existing ? copyState(existing) : null;
     const libraryKey = existing?.id || createWorkId("user-ol-", new Set((session.state.optionLibraries || []).map(item => item.id)));
     let fieldSequence = 0;
@@ -205,11 +205,21 @@ const createUserEditorOptionLibrary = ({
     }
     attachButtons.forEach(button => button.addEventListener("click", () => {
       if (button.disabled || button.dataset.attachKind === attachKind) return;
+      if (!formulas.canChangeParent()) return;
       attachKind = button.dataset.attachKind;
       fillTargets(attachKind, "");
+      previousTarget = fields.target.value;
       syncAttach();
+      formulas.refresh();
     }));
-    fields.target.addEventListener("change", syncAttach);
+    let previousTarget = "";
+    fields.target.addEventListener("change", () => {
+      const previous = libraryAttachInfo({ attach: { kind: attachKind, id: previousTarget } });
+      const next = libraryAttachInfo({ attach: currentAttach() });
+      if ((previous.classId !== next.classId || !previous.classId) && !formulas.canChangeParent()) fields.target.value = previousTarget;
+      previousTarget = fields.target.value;
+      syncAttach();
+    });
     fields.shortName.addEventListener("input", syncAttach);
 
     // ── 能選幾個（等級表）──
@@ -277,6 +287,7 @@ const createUserEditorOptionLibrary = ({
       const entry = { n: value.n, extras: extrasOf(column, ["n", "label", "kind", "values"]) };
       entry.label = textInput(`user-ol-column-${nextIndex()}`, value.label, SUBCLASS_LIMITS.tableLabel);
       entry.label.placeholder = "欄名，例如 星芒骰";
+      globalScope.UserFormulaEditor.trackColumn(entry.label, value.n);
       entry.labelCounter = counter(entry.label, () => SUBCLASS_LIMITS.tableLabel);
       entry.kindText = element("span", "user-content-note option-library-columns__kind");
       entry.remove = element("button", "user-content-delete option-library-columns__remove", "刪除這欄");
@@ -417,7 +428,8 @@ const createUserEditorOptionLibrary = ({
       choice("radio", { name: usesName, id: `${usesName}-proficiency`, value: "proficiency", checked: uses0.kind === "proficiency", text: "熟練加值" }),
       choice("radio", { name: usesName, id: `${usesName}-ability`, value: "ability", checked: uses0.kind === "ability", text: "屬性調整值", extra: [abilitySelect, "（至少 1）"] }),
       choice("radio", { name: usesName, id: `${usesName}-table`, value: "table", checked: uses0.kind === "table", text: "照等級成長表", extra: [columnSelect] }),
-      ...combinedUsesKinds.map(([kind, label]) => choice("radio", { name: usesName, id: `${usesName}-${kind}`, value: kind, checked: uses0.kind === kind, text: label }))
+      ...combinedUsesKinds.map(([kind, label]) => choice("radio", { name: usesName, id: `${usesName}-${kind}`, value: kind, checked: uses0.kind === kind, text: label })),
+      choice("radio", { name: usesName, id: usesName + "-formula", value: "formula", checked: uses0.kind === "formula", text: "依公式決定" })
     ];
     const usesWrap = element("div", "user-content-ticks user-content-ticks--stack");
     usesChoices.forEach(item => usesWrap.appendChild(item.row));
@@ -433,13 +445,15 @@ const createUserEditorOptionLibrary = ({
     const pool = choice("checkbox", { id: "user-ol-resource-pool", checked: resource0?.pool === true, text: "改用點數計算。跑團時顯示剩餘點數，每次使用可以扣 1～5 點。" });
     const resourceFields = element("div", "user-content-resource-fields");
     const combined = createCombinedUsesEditor("user-ol-resource-combined", uses0, editorTable, () => attachKind === "feat");
-    resourceFields.append(resourceLabelField, usesLine.line, combined.box, recoverLine.line, pool.row);
+    const usesFormula = globalScope.UserFormulaEditor.uses("user-ol-uses-formula", uses0);
+    resourceFields.append(resourceLabelField, usesLine.line, combined.box, usesFormula.box, recoverLine.line, pool.row);
     resourceBox.append(hasResource.row, resourceFields);
     content.appendChild(foldEditor(resourceBox, () => hasResource.input.checked
       ? fields.resourceLabel.value.trim() || "已啟用" : ""));
     function syncResource() {
       resourceFields.hidden = !hasResource.input.checked;
       combined.sync(usesChoices.find(choice => choice.input.checked)?.input.value, attachKind === "class" || attachKind === "subclass");
+      usesFormula.sync(usesChoices.find(choice => choice.input.checked)?.input.value);
       combined.syncColumns();
       const numberColumns = editorTable().filter(column => column.kind === "number");
       const selected = columnSelect.value || (uses0.kind === "table" ? String(uses0.column) : "");
@@ -566,6 +580,9 @@ const createUserEditorOptionLibrary = ({
     let optionSeq = Math.max(draft.optionSeq || 0, ...(draft.options || []).map(option => option.n));
     const optionRows = [];
     const editorContext = () => libraryNameContext({ ...draft, attach: currentAttach() }, undefined, editorTable(), currentAttach());
+    const formulas = globalScope.UserFormulaEditor.create(content, { draft, kind: "library", table: editorTable,
+      source: () => ({ attach: currentAttach() }), getContext: level => libraryNameContext(draft, level, editorTable(), currentAttach()) });
+    picksBox.after(formulas.box);
     const textUsed = () => optionRows.reduce((total, row) => total + row.text.value.length, 0);
     // 整個庫的跑團按鈕與給予法術列數（方案 E）：到上限時新增停用；開視窗時已經超過的（舊資料）可以照存，但不能再多。
     const actionsUsed = () => optionRows.reduce((total, row) => total + (row.actionRows?.length || 0), 0);
@@ -708,10 +725,12 @@ const createUserEditorOptionLibrary = ({
       const dicePreview = element("p", "user-content-note user-content-dice-preview");
       dicePreview.setAttribute("aria-live", "polite");
       const updateDice = () => {
+        if (globalScope.UserFormulaEditor.dicePreview(row.dice, dicePreview)) return;
         const template = row.dice.value.trim();
         dicePreview.textContent = template ? dicePreviewText(template, editorContext()) : "不擲骰。";
       };
       row.dice.addEventListener("input", updateDice);
+      row.dice.addEventListener("formula-preview", updateDice);
       const diceField = labeled("骰式", row.dice, counter(row.dice, () => DICE_TEMPLATE_MAX_LENGTH).output);
       attachNameTips(diceField, row.dice, { kind: "dice", context: editorContext });
       diceField.appendChild(dicePreview);
@@ -779,7 +798,18 @@ const createUserEditorOptionLibrary = ({
         const cost = selectInput(`user-ol-o${index}-a${actionIndex}-cost`, [["0", "不消耗"], ...Array.from({ length: OPTION_LIBRARY_LIMITS.cost }, (_, costIndex) => [String(costIndex + 1), `扣 ${costIndex + 1} 點`])],
           String(current.cost || 0));
         const grid = element("div", "user-content-action-grid option-library-option__action-grid");
-        grid.append(labeled("動作類型", mode), labeled("名稱", label, counter(label, () => OPTION_LIBRARY_LIMITS.name).output), labeled("骰式（選填）", dice), labeled("消耗資源", cost));
+        const actionDiceField = labeled("骰式（選填）", dice);
+        attachNameTips(actionDiceField, dice, { kind: "dice", context: editorContext });
+        const actionPreview = element("p", "user-content-note user-content-dice-preview");
+        actionPreview.setAttribute("aria-live", "polite");
+        actionDiceField.append(actionPreview);
+        const updateActionPreview = () => {
+          if (!globalScope.UserFormulaEditor.dicePreview(dice, actionPreview)) actionPreview.textContent = dicePreviewText(dice.value.trim(), editorContext());
+        };
+        dice.addEventListener("input", updateActionPreview);
+        dice.addEventListener("formula-preview", updateActionPreview);
+        updateActionPreview();
+        grid.append(labeled("動作類型", mode), labeled("名稱", label, counter(label, () => OPTION_LIBRARY_LIMITS.name).output), actionDiceField, labeled("消耗資源", cost));
         const remove = element("button", "user-content-item__remove", "移除這個按鈕");
         remove.type = "button";
         const resolutionEditor = globalScope.TabletopResolutionEditor.create(current.resolution);
@@ -856,6 +886,7 @@ const createUserEditorOptionLibrary = ({
 
     // 初始值。
     fillTargets(attachKind, knownAttach ? draft.attach.id : "");
+    previousTarget = fields.target.value;
     if (Array.isArray(draft.picks)) {
       const levels = [...new Set([...draft.picks.map(row => row.level), ...(draft.table || []).flatMap(column => column.values.map(entry => entry.level))])].sort((a, b) => a - b);
       levels.forEach(level => addTableRow(level, draft.picks.find(row => row.level === level)?.value ?? "", {}));
@@ -882,7 +913,7 @@ const createUserEditorOptionLibrary = ({
     content.appendChild(summaryLine);
 
     const snapshot = () => JSON.stringify([attachKind, tableRows.length, tableColumns.map(column => column.n), optionRows.map(row => [row.n, row.actionRows.map(item => item.n)]),
-      Array.from(content.querySelectorAll("input, select, textarea"), control => [control.id, control.type === "checkbox" || control.type === "radio" ? control.checked : control.value])]);
+      Array.from(content.querySelectorAll(":is(input, select, textarea):not([data-formula-trial])"), control => [control.id, control.type === "checkbox" || control.type === "radio" ? control.checked : control.value])]);
     const initialSnapshot = snapshot();
 
     // 錯誤：照其他編輯視窗（紅框、欄位下方一行；空白的必填只標紅框與計數；出錯的選項框展開；摘要「有 N 個欄位需要修正」，可以點過去）。
@@ -943,6 +974,7 @@ const createUserEditorOptionLibrary = ({
     const fail = message => showErrors([{ message }]);
 
     function readDraft() {
+      if (!formulas.validate()) return false;
       const errors = [];
       const flag = (message, input, silent = false, short = "") => {
         if (!errors.some(error => error.input === input)) errors.push({ message, input, silent, short });
@@ -1017,6 +1049,7 @@ const createUserEditorOptionLibrary = ({
         let uses = { kind: "fixed", count: Number(fixedCount.value) };
         if (usesKind === "fixed" && (!Number.isInteger(uses.count) || uses.count < 1 || uses.count > RESOURCE_MAX_USES)) flag(`次數請填 1～${RESOURCE_MAX_USES}。`, fixedCount, false, "次數");
         if (isCombinedUses(usesKind)) uses = combined.read(usesKind, flag);
+        if (usesKind === "formula") uses = usesFormula.read(flag);
         if (usesKind === "proficiency") uses = { kind: "proficiency" };
         if (usesKind === "ability") uses = { kind: "ability", ability: abilitySelect.value };
         if (usesKind === "table") {
@@ -1066,7 +1099,7 @@ const createUserEditorOptionLibrary = ({
         const cost = row.cost.disabled ? 0 : Number(row.cost.value);
         const diceText = stripControls(row.dice.value).trim();
         if (diceText) {
-          const parsed = parseDiceTemplate(diceText, context);
+          const parsed = globalScope.UserFormulaEditor.diceCheck(row.dice) || parseDiceTemplate(diceText, context);
           if (!parsed.ok) flag(parsed.error, row.dice, false, "骰式");
         }
         const resolution = readResolutionField(row.useResolutionEditor, flag);
@@ -1086,7 +1119,7 @@ const createUserEditorOptionLibrary = ({
           if (!label) flag("請填寫按鈕名稱。", item.label, !item.label.value.length, "按鈕名稱");
           const actionDice = stripControls(item.dice.value).trim();
           if (actionDice) {
-            const parsed = parseDiceTemplate(actionDice, context);
+            const parsed = globalScope.UserFormulaEditor.diceCheck(item.dice) || parseDiceTemplate(actionDice, context);
             if (!parsed.ok) flag(parsed.error, item.dice, false, "按鈕骰式");
           }
           const actionCost = item.cost.disabled ? 0 : Number(item.cost.value);
@@ -1099,7 +1132,7 @@ const createUserEditorOptionLibrary = ({
       });
       library.optionSeq = Math.max(1, optionSeq);
       if (errors.length) return showErrors(errors);
-      return normalizeOptionLibrary(library) || fail("選項庫的資料不正確，請檢查各欄位。");
+      return normalizeOptionLibrary(formulas.save(library)) || fail("選項庫的資料不正確，請檢查各欄位。");
     }
 
     const compareWithBase = (libraries = session.state.optionLibraries || []) => {

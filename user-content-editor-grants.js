@@ -200,6 +200,24 @@ const createUserEditorGrants = ({
     // 加值的下拉（B 層，21.33）：+1～+10（固定數字）、熟練加值與六種屬性調整值（隨角色成長）一個下拉；選了屬性調整值才出「至少 +1」。
     // numbersOnly 排除隨角色成長的選項。diceOptions 列出該欄可選的骰式。
     // allowNone：第一項「不加」（命中、傷害二選一的寫法）。read() 回傳加值，選「不加」時是 undefined。
+    function bonusFormulaControl(id, label, value, active) {
+      const input = document.createElement("input");
+      input.type = "text";
+      input.maxLength = 120;
+      input.id = id + "-formula";
+      input.dataset.stateTransient = "true";
+      input.setAttribute("aria-label", label + "公式");
+      input.value = value?.formula || "";
+      const box = element("div", "user-content-field");
+      box.append(input);
+      globalScope.UserFormulaEditor.attach(input, { label, compact: true, usage: "passive" });
+      function refresh() {
+        box.hidden = !active();
+        input.disabled = box.hidden;
+      }
+      refresh();
+      return { box, refresh, read: () => ({ formula: input.value.trim() }) };
+    }
     function bonusValueControl(id, value, ariaLabel, { numbersOnly = false, allowNone = false, diceOptions = [] } = {}) {
       const select = document.createElement("select");
       select.id = id;
@@ -221,20 +239,23 @@ const createUserEditorGrants = ({
         growGroup.label = "隨角色成長";
         growGroup.appendChild(new Option("熟練加值", "proficiency"));
         ABILITIES.forEach(([ability, label]) => growGroup.appendChild(new Option(`${label}調整值`, `ability:${ability}`)));
+        growGroup.appendChild(new Option("公式（1～10）", "formula"));
         select.appendChild(growGroup);
       }
-      select.value = Number.isInteger(value) || diceOptions.includes(value) ? String(value) : value === "proficiency" ? "proficiency"
+      select.value = value?.formula ? "formula" : Number.isInteger(value) || diceOptions.includes(value) ? String(value) : value === "proficiency" ? "proficiency"
         : isPlainObject(value) ? `ability:${value.ability}` : allowNone ? "" : "1";
       if (select.selectedIndex < 0) select.value = allowNone ? "" : "1";
       const atLeast = compactCheck(`${id}-minimum`, "1", isPlainObject(value) && value.minimum === 1, "至少 +1");
-      const sync = () => { atLeast.label.hidden = !select.value.startsWith("ability:"); };
+      const formula = !numbersOnly && bonusFormulaControl(id, ariaLabel, value, () => select.value === "formula");
+      const sync = () => { if (formula) formula.refresh(); atLeast.label.hidden = !select.value.startsWith("ability:"); };
       select.addEventListener("change", sync);
       sync();
       return {
-        nodes: [select, atLeast.label],
+        nodes: [select, atLeast.label, ...(formula ? [formula.box] : [])],
         select,
         read() {
           if (!select.value) return undefined;
+          if (select.value === "formula") return formula.read();
           if (select.value === "proficiency" || diceOptions.includes(select.value)) return select.value;
           if (select.value.startsWith("ability:")) return { ability: select.value.slice(8), ...(atLeast.input.checked ? { minimum: 1 } : {}) };
           return Number(select.value);
@@ -782,6 +803,20 @@ const createUserEditorGrants = ({
         const conditionLine = compactLine("條件", row.extra.condition);
         panel.append(compactLine("加值", element("span", "user-content-choice-text", "+"), row.extra.feet, element("span", "user-content-choice-text", "呎")).line,
           fieldMessages.get(row.extra.feet), conditionLine.line);
+        if (!itemEffects) {
+          const useFormula = compactCheck(row.extra.feet.id + "-use-formula", "1", Boolean(value?.value?.formula), "改用公式");
+          const formula = bonusFormulaControl(row.extra.feet.id, "速度加值（5～60 呎，5 的倍數）", value?.value, () => useFormula.input.checked);
+          row.extra.formula = formula;
+          panel.insertBefore(useFormula.label, conditionLine.line);
+          panel.insertBefore(formula.box, conditionLine.line);
+          const sync = () => {
+            formula.refresh();
+            row.extra.feet.disabled = useFormula.input.checked;
+            row.extra.feet.parentElement.hidden = useFormula.input.checked;
+          };
+          useFormula.input.addEventListener("change", sync);
+          sync();
+        }
         // 自訂物品的速度加值沒有條件（生效就算）。
         if (itemEffects) {
           row.extra.condition.value = "";
@@ -1027,8 +1062,9 @@ const createUserEditorGrants = ({
         return { [key]: { ...extrasOf(grants0[key], fields), ...parts, ...(weapons ? { weapons } : {}), ...(ability ? { ability } : {}) } };
       }
       if (key === "speedBonus") {
-        const feet = Number(row.extra.feet.value);
-        if (!Number.isInteger(feet) || feet < SPEED_BONUS.min || feet > SPEED_BONUS.max || feet % 5 !== 0) {
+        const formula = row.extra.formula;
+        const feet = formula && !formula.box.hidden ? formula.read() : Number(row.extra.feet.value);
+        if (!feet?.formula && (!Number.isInteger(feet) || feet < SPEED_BONUS.min || feet > SPEED_BONUS.max || feet % 5 !== 0)) {
           flag?.(`請填 ${SPEED_BONUS.min}～${SPEED_BONUS.max}，5 的倍數。`, row.extra.feet);
           return {};
         }

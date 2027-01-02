@@ -111,6 +111,7 @@
         // 自訂子職的按鈕（user-content.js 掛上）：扣的資源名稱與點數、骰式，跑團用那個子職的名稱填數字（userFeature）。
         ...(action.resourceLabel ? { resourceLabel: action.resourceLabel } : {}),
         ...(action.cost || action.resourceCost ? { resourceCost: action.cost || action.resourceCost } : {}),
+        ...(action.resourceMaxCost ? { resourceMaxCost: action.resourceMaxCost, formulaOwner: action.formulaOwner } : {}),
         ...(action.state === "start" ? { stateId: descriptionId } : {}),
         ...(action.healingDie ? { healingDie: action.healingDie } : {}),
         ...(action.restoreWith ? { restoreWith: action.restoreWith, restoreCost: action.restoreCost } : {}),
@@ -269,8 +270,8 @@
           const current = globalScope.UserContent.resolveActionUpgrades(action, getCharacterLevel(), description);
           description = fill(current.text);
           return [{ key: action.key, label: fill(current.label), source: FEATURE_SOURCE_LABELS.feat, dynamic: true,
-            description: globalScope.UserContent?.describeUserText?.(description) ?? description,
-            userContent: true, userText: description, dice: current.dice,
+            description: globalScope.UserContent?.describeUserText?.(description, { work: feat }) ?? description,
+            userContent: true, formulaOwner: feat, userText: description, dice: current.dice,
             ...(action.resolution ? { resolution: action.resolution } : {}),
             // 使用時扣 1 次：說明區的「使用能力」照職業資源（tabletop-actions.js 的 requestActionResourceUse）。
             ...(action.useResource && rules.resource ? { resourceKey: rules.resource.key } : {}) }];
@@ -682,6 +683,7 @@
         ...(rule.extraResource ? { extraResource: rule.extraResource } : {}),
         ...(rule.spellSlotMinLevel ? { spellSlotMinLevel: rule.spellSlotMinLevel } : {}),
         ...(rule.resourceCost ? { resourceCost: current?.resourceCost ?? rule.resourceCost } : {}),
+        ...(rule.resourceMaxCost ? { resourceMaxCost: rule.resourceMaxCost, formulaOwner: rule.formulaOwner } : {}),
         ...(rule.stateId ? { stateId: rule.stateId } : {}),
         ...(rule.healingDie ? { healingDie: rule.healingDie } : {}),
         ...(rule.restoreWith ? { restoreWith: rule.restoreWith, restoreCost: rule.restoreCost } : {}),

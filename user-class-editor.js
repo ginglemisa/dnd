@@ -743,7 +743,7 @@
     const options = library.getClassEditorOptions();
     const { abilities, skills, limits } = options;
     const id = saved?.id || library.createClassId();
-    const draft = saved || {
+    const draft = saved ? library.decodeFormulaWork(saved) : {
       id, name: "", hitDie: 8, primaryAbility: { all: [] }, saves: [], skills: { choose: 2, from: [] },
       proficiencies: { armor: [] }, multiclass: { proficiencies: { armor: [] } },
       subclassLevels: [], spellcasting: { progression: "none" }, featureSeq: 0, features: []
@@ -802,8 +802,10 @@
       syncTableReferences();
       syncFeatureEditors();
     } });
+    const formulas = globalScope.UserFormulaEditor.create(content, { draft, kind: "class", table: tableEditor.current,
+      getContext: level => library.subclassNameContext(id, tableEditor.current(), level, name.control.value.trim()) });
     content.append(equipment.area, fold(milestones.wrapper, () => milestones.values().map(level => level + " 級").join("、")),
-      casting.area, tableEditor.box, fold(shorts, () => shortFields.map(([, entry]) => entry.control.value.trim()).filter(Boolean).join("／")));
+      casting.area, tableEditor.box, formulas.box, fold(shorts, () => shortFields.map(([, entry]) => entry.control.value.trim()).filter(Boolean).join("／")));
 
     const features = box("能力");
     const list = node("div", "user-content-form");
@@ -865,6 +867,7 @@
         entry.hintEditor.syncStates();
         entry.actionsEditor.syncStates();
         entry.actionsEditor.syncUse();
+        entry.resourceEditor.syncRestore();
         entry.deployable.sync();
       });
     }
@@ -1150,7 +1153,7 @@
     }
     const workState = library.createWorkStateEditor(saved?.workState);
     content.append(workState.box);
-    const snapshot = () => JSON.stringify([read(), workState.snapshot()]);
+    const snapshot = () => JSON.stringify([read(), workState.snapshot(), formulas.data()]);
     const initial = snapshot();
     const discard = () => snapshot() === initial || dialogs.requestDecision({
       title: "放棄這次的修改？",
@@ -1166,6 +1169,7 @@
       },
       cancelLabel: "取消", confirmLabel: "儲存職業", confirmClose: discard, onEscape: () => !library.closeNameTips(),
       async resolveConfirm() {
+        if (!formulas.validate()) return false;
         const detailErrors = [];
         const record = read((field, message) => detailErrors.push({ field, message }));
         showError("");
@@ -1190,7 +1194,7 @@
           size + (feature.optionSet?.items || []).reduce((total, item) => total + item.text.length, 0), 0);
         if (optionTextLength > limits.optionTextTotal) return showError(`選項說明合計最多 ${limits.optionTextTotal} 字。`);
         if (!workState.apply(record)) return false;
-        const result = await library.saveClass(record, { previous: saved });
+        const result = await library.saveClass(formulas.save(record), { previous: saved });
         if (result.reason === "subclassLevels" && result.conflicts?.length) {
           const affected = result.conflicts.map(item => `${item.name}的${item.features
             .map(feature => `${feature.name || "補充說明"}（${feature.level} 級）`).join("、")}`).join("。");

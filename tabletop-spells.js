@@ -2543,7 +2543,7 @@
         }
         if (item) {
           const committed = commitItemSpell(entry, getItemChoice(), {
-            charge,
+            charge, enhancement,
             effectSelf: Boolean(persistentEffect) && effectSelf,
             damageType,
             onError(message) {
@@ -2612,7 +2612,7 @@
     const formChoice = { ...configuration.targetChoice, polymorphForm };
     if (item) {
       const result = commitItemSpell(entry, configuration.itemChoice, {
-        charge,
+        charge, enhancement: configuration.enhancement,
         onError: message => globalScope.AppDialog?.notify(message, { tone: "warning" })
       });
       return result ? finishCast(Object.freeze({ ...result, ...formChoice }), configuration.enhancement) : false;
@@ -2630,7 +2630,7 @@
   }
 
   // 確認施法時扣物品的次數池（alsoPool 另扣 1 次）；次數在視窗開著時被改到不夠時不扣、留在視窗。
-  function commitItemSpell(entry, choice, { charge, effectSelf, damageType, onError }) {
+  function commitItemSpell(entry, choice, { charge, enhancement, effectSelf, damageType, onError }) {
     const state = getItemSpellState(entry);
     const current = choice && state.choices.find(item => item.cost === choice.cost);
     if (state.blocked || !current) {
@@ -2643,7 +2643,8 @@
       return false;
     }
     const record = entry.spell.source === "user" ? globalScope.TabletopCustomSpells.getRecord(entry.spellId) : null;
-    const blocker = getCustomCastAmmoBlocker(record, { effectiveLevel: current.level });
+    const effectiveLevel = current.level + (enhancement?.levelBonus || 0);
+    const blocker = getCustomCastAmmoBlocker(record, { effectiveLevel, numbers: state.numbers }, entry);
     if (blocker) { onError(blocker); return false; }
     const { uid, action } = entry.itemSpell;
     let resourceLabel = entry.itemSpell.label;
@@ -2686,10 +2687,10 @@
   }
 
   function getResolutionCastNumbers(entry, { scroll, numbers, storedSpell, triggerIndex } = {}) {
-    const primaryModifier = parseModifier(getFieldValue("spell-adjustment"));
-    const primaryAbility = getFieldValue("spellcasting-ability");
     if (storedSpell) return { ...numbers, lockAttack: true, label: "儲法快照" };
     if (Number.isInteger(triggerIndex) && numbers) return { ...numbers, lockAttack: true, label: "施法時" };
+    const primaryModifier = parseModifier(getFieldValue("spell-adjustment"));
+    const primaryAbility = getFieldValue("spellcasting-ability");
     if (scroll) return {
       ability: primaryAbility, ...scroll, lockAttack: true, label: "法術卷軸",
       modifier: scroll.ability
@@ -2992,9 +2993,20 @@
     return { spellLevel: spell.level, effectiveLevel, characterLevel: storedSpell ? numbers.characterLevel : getCharacterLevel() };
   }
 
-  function getCustomCastAmmoBlocker(spell, castResult) {
+  function customFormulaSteps(spell, entry, castResult) {
+    if (!spell.resolution.some(step => step.check?.dcFormula || step.effect?.amountFormula)) return { ok: true, steps: spell.resolution };
+    const snapshot = castResult.storedSpell === true;
+    const values = globalScope.TabletopCustomSpells.formulaValues(getResolutionCastNumbers(entry, castResult),
+      castResult.effectiveLevel ?? spell.level, snapshot);
+    return globalScope.UserContent.resolveFormulaSteps(spell.resolution, spell, values, { snapshot, spellLevel: spell.level });
+  }
+
+  function getCustomCastAmmoBlocker(spell, castResult = {}, entry) {
     if (!spell?.resolution?.length) return "";
-    const steps = globalScope.TabletopResolution.resolveSpellSteps(spell.resolution, getCustomSpellCastContext(spell, castResult));
+    const resolved = customFormulaSteps(spell, entry, castResult);
+    if (!resolved.ok) return resolved.error;
+    const steps = globalScope.TabletopResolution.resolveSpellSteps(resolved.steps, getCustomSpellCastContext(spell, castResult));
+    if (!steps) return "請確認升環後的結算數值和骰數。";
     return globalScope.TabletopActions?.getAttackAmmoBlocker?.(steps) || "";
   }
 
@@ -3045,10 +3057,15 @@
     const numbers = getResolutionCastNumbers(entry, castResult);
     const { transmute } = castResult;
     const override = globalScope.TabletopWarlock?.patron?.damageOverride(castResult);
-    const steps = override ? spell.resolution.map(step => step.effect?.kind === "damage"
+    const resolved = customFormulaSteps(spell, entry, castResult);
+    if (!resolved.ok) {
+      globalScope.AppDialog.notify(resolved.error, { tone: "warning" });
+      return false;
+    }
+    const steps = override ? resolved.steps.map(step => step.effect?.kind === "damage"
       ? { ...step, effect: { ...step.effect, damageType: override } } : step)
-      : transmute ? spell.resolution.map(step => step.effect?.damageType === transmute.from
-      ? { ...step, effect: { ...step.effect, damageType: transmute.to } } : step) : spell.resolution;
+      : transmute ? resolved.steps.map(step => step.effect?.damageType === transmute.from
+      ? { ...step, effect: { ...step.effect, damageType: transmute.to } } : step) : resolved.steps;
     let triggeredRecovery = false;
     const result = await globalScope.TabletopResolution.run(steps, {
       title: `${spell.nameZh}施法結果`, sourceLabel: spell.nameZh, trigger, summary, numbers,
@@ -3573,7 +3590,7 @@
             if (choices.weaponChanged()) return { ok: false, message: "受術武器已變更，請重新選擇或取消後再施法。" };
             hitDiceHealing = hitDice?.prepare();
             if (hitDiceHealing?.error) return { ok: false, message: hitDiceHealing.error };
-            const ammoBlocker = getCustomCastAmmoBlocker(customSpell, { effectiveLevel: record.level, storedSpell: true, numbers: record.stats });
+            const ammoBlocker = getCustomCastAmmoBlocker(customSpell, { effectiveLevel: getLevel(), storedSpell: true, numbers: record.stats }, entry);
             if (ammoBlocker) return { ok: false, message: ammoBlocker };
             const enhancement = metamagic?.read() || null;
             const spendError = globalScope.TabletopMetamagic?.getSpendError(enhancement);

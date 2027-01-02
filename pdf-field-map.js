@@ -1071,11 +1071,30 @@
   }
 
   // 一次法術攻擊或豁免的傷害骰才可忠實放進單列，其餘留在法術欄。
-  function getCustomDamageCantripConfig(row, state) {
+  function getCustomDamageCantripConfig(row, state, castingRows) {
     const spell = globalScope.UserContent?.getSpellRecord?.(row.spellId);
     if (spell?.level !== 0 || spell.resolution?.length !== 1 || row.castAbility) return null;
     const characterLevel = getSelectedLevelNumber(getPdfTotalLevelText(state)) || 1;
-    const steps = globalScope.TabletopResolution?.resolveSpellSteps(spell.resolution, { spellLevel: 0, characterLevel, effectiveLevel: 0 });
+    let resolution = spell.resolution;
+    if (resolution[0].effect?.amountFormula || resolution[0].check?.dcFormula) {
+      // 匯出讀取同一列的施法來源與匯出當時的有效屬性，不回頭讀取畫面或其他角色。
+      const caster = row.caster || castingRows.find(entry => row.racial ? entry.racial : entry.classId === row.classKey);
+      const read = raw => {
+        const text = normalizeText(raw).replace(/−/gu, '-');
+        return /^[+-]?\d+$/u.test(text) ? Number(text) : null;
+      };
+      const values = { 等級: characterLevel, 熟練: getProficiencyBonusNumberByLevel(characterLevel), 法術環階: 0,
+        法術DC: read(caster ? caster.saveDc : state['spell-save-dc']), 法術命中: read(caster ? caster.attack : state['spell-attack-bonus']) };
+      for (const [id, name] of Object.entries(globalScope.CharacterAbilityLabels || {})) {
+        values[name + '值'] = read(state[id]);
+        values[name] = getAbilityModifierNumber(state[id]);
+        values[name + 'DC'] = values[name] == null ? null : 8 + values.熟練 + values[name];
+      }
+      const result = globalScope.UserContent.resolveFormulaSteps(resolution, spell, values, { spellLevel: 0, snapshot: true });
+      if (!result.ok) return null;
+      resolution = result.steps;
+    }
+    const steps = globalScope.TabletopResolution?.resolveSpellSteps(resolution, { spellLevel: 0, characterLevel, effectiveLevel: 0 });
     if (steps?.length !== 1) return null;
     const { effect, check, onSuccess, label, detail } = steps[0];
     if (effect?.kind !== 'damage' || !effect.formula || effect.add || effect.target === 'self'
@@ -1083,13 +1102,15 @@
     const mode = check?.kind || 'direct';
     if (mode === 'attack' && (check.attack !== 'spell' || check.bonus !== undefined
       || (check.ability && check.ability !== 'spellcasting' && check.ability !== 'current'))) return null;
-    if (mode === 'target-save' && (check.dc?.source !== 'spell' || check.abilities.length !== 1)) return null;
+    const formulaDc = spell.resolution[0].check?.dcFormula && Number.isInteger(check?.dc);
+    if (mode === 'target-save' && ((!formulaDc && check.dc?.source !== 'spell') || check.abilities.length !== 1)) return null;
     if (!['attack', 'target-save'].includes(mode)) return null;
     const catalog = getSpellCatalog();
     const type = catalog.damageTypeLabels?.[effect.damageType] || effect.damageType;
     const ability = mode === 'target-save' ? globalScope.CharacterAbilityLabels?.[check.abilities[0]] : '';
     if (mode === 'target-save' && !ability) return null;
     return { name: spell.nameZh, mode: mode === 'target-save' ? 'save' : mode, custom: true, damageType: effect.damageType,
+      ...(formulaDc ? { dc: check.dc } : {}),
       dmg: [effect.formula.replace(/\s+/g, '').replace(/−/g, '-').toLowerCase(), type].filter(Boolean).join(' '),
       note: [catalog.getSpellHeader(row.spellId)?.range, ability && `${ability}豁免`, onSuccess === 'half' && '成功減半'].filter(Boolean).join('/') };
   }
@@ -1298,7 +1319,7 @@
     for (const row of cantripRows) {
       if (!freeSlots.length) break;
       const config = DAMAGE_CANTRIP_EXPORT_MAP[row.spellId] || getCatalogDamageCantripConfig(row, state)
-        || getCustomDamageCantripConfig(row, state);
+        || getCustomDamageCantripConfig(row, state, castingRows);
       if (!config) continue;
       const caster = row.caster || (row.racial ? castingRows.find(entry => entry.racial)
         : (config.custom || (row.classSource && !row.castAbility)) && castingRows.find(entry => entry.classId === row.classKey));
@@ -1313,7 +1334,7 @@
 
       const slot = freeSlots.shift();
       payload[`attack-weap-name-${slot}`] = config.name;
-      const rowSaveDc = caster ? normalizeText(caster.saveDc) : saveDc;
+      const rowSaveDc = config.dc !== undefined ? String(config.dc) : caster ? normalizeText(caster.saveDc) : saveDc;
       payload[`toHit${slot}`] = config.mode === 'save'
         ? (rowSaveDc ? `DC${rowSaveDc}` : 'DC')
         : caster ? normalizeText(caster.attack) : attackBonus;

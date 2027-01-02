@@ -25,7 +25,7 @@
     if (Object.hasOwn(choices, value)) select.value = value;
   }
 
-  function create(saved, { spellLevel } = {}) {
+  function create(saved, { spellLevel, formulas = true } = {}) {
     const resolution = globalScope.TabletopResolution;
     const spell = spellLevel !== undefined;
     const element = node("details", "tabletop-resolution-editor");
@@ -46,7 +46,7 @@
     function read() {
       if (!rows.length) return undefined;
       const steps = !edited && Array.isArray(saved) ? saved : rows.map(row => row.read());
-      const normalized = resolution.normalize(steps, spellLevel);
+      const normalized = resolution.normalizeUser(steps, spellLevel);
       if (!normalized) throw new Error("請檢查結算步驟的骰式、數值、次數和套用條件。");
       return normalized;
     }
@@ -63,7 +63,7 @@
         const steps = read();
         const descriptions = resolution.describeSteps?.(steps, spellLevel) ?? steps.map(step =>
           [step.label, checks[step.check?.kind || "direct"], effects[step.effect?.kind || ""],
-            step.effect?.formula || step.effect?.fixed].filter(value => value !== undefined && value !== "").join("・"));
+            step.effect?.amountFormula || step.effect?.formula || step.effect?.fixed].filter(value => value !== undefined && value !== "").join("・"));
         const summary = node("ol");
         for (const text of descriptions) summary.append(node("li", "", text));
         preview.replaceChildren(node("strong", "", "結算預覽"), summary);
@@ -122,17 +122,21 @@
       for (let index = 1; index < 6; index += 1) {
         input(`saveAlt${index}`, "目標可改用的豁免屬性（選填）", check.abilities?.[index] || "", { "": "無", ...abilities });
       }
-      const dcSources = { fixed: "固定 DC", spell: "施法來源的 DC", ability: "8＋熟練＋屬性調整值" };
-      input("dcSource", "難度等級", typeof dc === "number" ? "fixed" : dc?.source || (check.kind === "check" ? "" : spell ? "spell" : "fixed"),
+      const dcSources = { fixed: "固定 DC", ...(formulas ? { formula: "公式" } : {}), spell: "施法來源的 DC", ability: "8＋熟練＋屬性調整值" };
+      input("dcSource", "難度等級", check.dcFormula ? "formula" : typeof dc === "number" ? "fixed" : dc?.source || (check.kind === "check" ? "" : spell ? "spell" : "fixed"),
         { "": "只擲出檢定結果", ...dcSources });
       input("dcValue", "固定 DC", typeof dc === "number" ? dc : 10, null, { type: "number" });
+      const dcInput = input("dcFormula", "DC 公式", check.dcFormula, null, { maxLength: 120 });
+      if (formulas) globalScope.UserFormulaEditor?.attach(dcInput, { label: "DC 公式", compact: true });
       input("dcAbility", "DC 使用屬性", dc?.ability || "str", abilities);
       input("bonus", "固定判定加值（選填）", check.bonus, null, { type: "number" });
       input("effect", "效果", value.effect ? effect.kind : value.check ? "" : "damage",
         spell ? { ...effects, value: "其他數值（只顯示）" } : effects);
-      input("amountKind", "數值", effect.fixed !== undefined ? "fixed" : bySource ? "source" : "dice",
-        { dice: "擲骰", fixed: "固定值", source: "目前武器／徒手傷害" });
+      input("amountKind", "數值", effect.amountFormula ? "expr" : effect.fixed !== undefined ? "fixed" : bySource ? "source" : "dice",
+        { dice: "擲骰", fixed: "固定值", ...(formulas ? { expr: "公式" } : {}), source: "目前武器／徒手傷害" });
       input("formula", "骰式", effect.formula, null, { maxLength: 100 }).placeholder = "例如 2d6+3";
+      const amountInput = input("amountFormula", "數值或骰式公式", effect.amountFormula, null, { maxLength: 120 });
+      if (formulas) globalScope.UserFormulaEditor?.attach(amountInput, { label: "結算公式", kind: "either", compact: true });
       input("fixed", "固定值", effect.fixed, null, { type: "number" });
       input("add", "加值來源（選填）", effect.add?.source || "", { "": "無", ability: "屬性調整值",
         spellcasting: "施法調整值", "class-level": "職業等級", proficiency: "熟練加值" });
@@ -210,7 +214,7 @@
           const effect = val("effect");
           const amount = Boolean(effect && effect !== "manual");
           const derivedAmount = attack && val("attack") !== "spell" && effect === "damage";
-          setChoices(fields.amountKind.control, { dice: "擲骰", fixed: "固定值", ...(derivedAmount ? { source: "目前武器／徒手傷害" } : {}) });
+          setChoices(fields.amountKind.control, { dice: "擲骰", fixed: "固定值", ...(formulas ? { expr: "公式" } : {}), ...(derivedAmount ? { source: "目前武器／徒手傷害" } : {}) });
           const amountKind = val("amountKind");
           const availableWhen = { "": "一律執行" };
           rows.slice(0, index).forEach((prior, offset) => {
@@ -242,9 +246,11 @@
           setChoices(fields.dcSource.control, kind === "check" ? { "": "只擲出檢定結果", ...dcSources } : dcSources);
           show("dcSource", save || kind === "check");
           show("dcValue", (save || kind === "check") && val("dcSource") === "fixed");
+          show("dcFormula", (save || kind === "check") && val("dcSource") === "formula");
           show("dcAbility", (save || kind === "check") && val("dcSource") === "ability");
           show("bonus", ["attack", "self-save", "check"].includes(kind));
           show("amountKind", amount);
+          show("amountFormula", amount && amountKind === "expr");
           show("formula", amount && amountKind === "dice");
           show("fixed", amount && amountKind === "fixed");
           show("add", amount && amountKind !== "source");
@@ -314,7 +320,8 @@
             if (["target-save", "self-save", "check"].includes(kind)) {
               const source = val("dcSource");
               if (source === "fixed" && !val("dcValue")) throw new Error("請填入固定 DC。");
-              if (source) check.dc = source === "fixed" ? Number(val("dcValue"))
+              if (source === "formula") check.dcFormula = val("dcFormula").trim();
+              else if (source) check.dc = source === "fixed" ? Number(val("dcValue"))
                 : source === "spell" ? { source } : { source, ability: val("dcAbility") };
             }
             if (!fields.bonus.wrap.hidden && val("bonus") !== "") check.bonus = Number(val("bonus"));
@@ -330,9 +337,10 @@
           } else {
             const amountKind = val("amountKind");
             if (amountKind !== "source") {
-              const amount = val(amountKind === "fixed" ? "fixed" : "formula").trim();
+              const amount = val(amountKind === "expr" ? "amountFormula" : amountKind === "fixed" ? "fixed" : "formula").trim();
               if (!amount) throw new Error(manualAmount);
               if (amountKind === "fixed") effect.fixed = Number(amount);
+              else if (amountKind === "expr") effect.amountFormula = amount;
               else effect.formula = amount;
               const source = val("add");
               if (source) effect.add = { source, ...(source === "ability" ? { ability: val("addAbility") } : {}),

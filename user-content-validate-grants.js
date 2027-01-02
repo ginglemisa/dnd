@@ -17,6 +17,10 @@ const createUserValidateGrants = ({
     normalizeWithProperty, cleanToggleStateLabel, invalidField
   }
 }) => {
+  // 先檢查欄位結構。完整作品及上層職業都讀入後，才有足夠資料驗證名稱、循環與型別。
+  const formulaAmount = value => isPlainObject(value) && Object.keys(value).length === 1 &&
+    typeof value.formula === "string" && value.formula.trim() && value.formula.length <= UserFormulas.limits.expr;
+  const formulaRule = value => value.kind === "formula" && Object.keys(value).length === 2 && formulaAmount({ formula: value.formula });
   // 有作品等級表時保存欄位序號；專長和種族沒有共用表，將級距保存在規則內。
   function normalizeCombinedUses(uses, table) {
     if (!isCombinedUses(uses.kind) || typeof uses.ability !== "string" || !Object.hasOwn(ABILITY_LABELS, uses.ability)) return null;
@@ -46,6 +50,8 @@ const createUserValidateGrants = ({
     let normalizedUses = null;
     if (uses.kind === "fixed" && Object.keys(uses).length === 2 && Number.isInteger(uses.count) && uses.count >= 1 && uses.count <= RESOURCE_MAX_USES) {
       normalizedUses = { kind: "fixed", count: uses.count };
+    } else if (formulaRule(uses)) {
+      normalizedUses = { kind: "formula", formula: uses.formula };
     } else if (uses.kind === "proficiency" && Object.keys(uses).length === 1) {
       normalizedUses = { kind: "proficiency" };
     } else if (uses.kind === "ability" && Object.keys(uses).length === 2 && Object.hasOwn(ABILITY_LABELS, uses.ability)) {
@@ -80,7 +86,18 @@ const createUserValidateGrants = ({
 
   // 作品共用的選填欄位與未識別欄位。留白與舊檔未填的儲存結果相同。
   function normalizeWorkFields(value, known, budget) {
-    const fields = takeExtras(value, [...known, "workState"], budget);
+    const fields = takeExtras(value, [...known, "workState", "formulaSeq", "formulas"], budget);
+    // 正式欄位不占用整件作品保留給未來版本的額度。來源與型別要等整庫讀入後才檢查。
+    if (fields && value.formulaSeq !== undefined) fields.formulaSeq = value.formulaSeq;
+    if (fields && value.formulas !== undefined) {
+      if (!Array.isArray(value.formulas) || value.formulas.length > UserFormulas.limits.count) return null;
+      fields.formulas = [];
+      for (const row of value.formulas) {
+        const extras = takeExtras(row, ["n", "name", "expr", "shared"], budget);
+        if (!extras || typeof row.expr !== "string" || typeof row.name !== "string" || !Number.isInteger(row.n)) return null;
+        fields.formulas.push({ n: row.n, name: row.name, expr: row.expr, ...(row.shared !== undefined ? { shared: row.shared } : {}), ...extras });
+      }
+    }
     if (fields && value.workState !== undefined) {
       const definition = value.workState;
       const extras = takeExtras(definition, ["label", "keepOnLongRest", "grants"], budget);
@@ -236,6 +253,7 @@ const createUserValidateGrants = ({
 
   // 加值的數字：1～10、熟練加值或屬性調整值（{ ability, minimum?: 1 }）；不合格時是 null。
   function normalizeBonusValue(value) {
+    if (formulaAmount(value)) return { formula: value.formula };
     if (Number.isInteger(value)) return isBonusNumber(value) ? value : null;
     if (value === "proficiency") return value;
     if (!isPlainObject(value) || !Object.keys(value).every(key => key === "ability" || key === "minimum")) return null;
@@ -296,6 +314,7 @@ const createUserValidateGrants = ({
     }
     if (key === "speedBonus") {
       const feet = value.value;
+      if (formulaAmount(feet)) return { value: { formula: feet.formula }, ...(condition ? { condition } : {}), ...extras };
       if (!Number.isInteger(feet) || feet < SPEED_BONUS.min || feet > SPEED_BONUS.max || feet % 5 !== 0) return null;
       return { value: feet, ...(condition ? { condition } : {}), ...extras };
     }
@@ -321,7 +340,7 @@ const createUserValidateGrants = ({
   // 摘要裡的範圍（括號內的「含徒手」省略）：「近戰武器：命中 +1、傷害 +1」。
   const ATTACK_BONUS_SUMMARY_LABELS = Object.freeze({ "": "所有武器", melee: "近戰武器", ranged: "遠程武器" });
   // 加值的文字（編輯視窗摘要、角色卡「給予：」）：「+1」「+熟練加值」「+魅力調整值」；「至少 +1」另外接在括號裡。
-  const bonusValueText = value => Number.isInteger(value) || ATTACK_DAMAGE_DICE.includes(value) ? `+${value}` : value === "proficiency" ? "+熟練加值"
+  const bonusValueText = value => value?.formula ? "+公式" : Number.isInteger(value) || ATTACK_DAMAGE_DICE.includes(value) ? `+${value}` : value === "proficiency" ? "+熟練加值"
     : isPlainObject(value) ? `+${ABILITY_LABELS[value.ability] || value.ability}調整值` : "";
   const bonusNotes = (value, condition) => [isPlainObject(value?.value) && value.value.minimum === 1 ? "至少 +1" : "",
     BONUS_CONDITION_LABELS[condition] || ""].filter(Boolean);
@@ -725,7 +744,7 @@ const createUserValidateGrants = ({
   const hasPlayerPickGrant = grants => PICK_KEYS.some(key => isPickGrant(grants?.[key])) || Boolean(grants?.weaponMastery);
 
   return Object.freeze({
-    normalizeCombinedUses, normalizeResource, COUNT_GRANTS, PROFICIENCY_GRANT_MAX, UNARMED_STRIKE_DICE,
+    formulaAmount, formulaRule, normalizeCombinedUses, normalizeResource, COUNT_GRANTS, PROFICIENCY_GRANT_MAX, UNARMED_STRIKE_DICE,
     UNARMED_DAMAGE_TYPES, UNARMED_DAMAGE_LABELS, UNARMED_ABILITIES, normalizeWorkFields, advantageTargets,
     GRANT_ITEMS, PICK_KEYS, GRANT_TEXT_NAMES, PICK_LABELS, grantValueLabel, FEET_MIN, FEET_MAX, isFeet,
     DEATH_SAVE_MINIMUM, WILD_SHAPE_CRS, WILD_SHAPE_DIVISORS, isWildShapeCrValue, wildShapeCrText, MOVEMENT_MODES,

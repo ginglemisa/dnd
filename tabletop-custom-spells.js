@@ -78,19 +78,28 @@
   // 只為需要施法資訊的敘述加上預覽與結果。讀取同一套 {生物名稱} 連結，不從敘述猜召喚規則。
   function usesCastValues(spell) {
     const description = spell.description || "";
-    return description.includes("{法術環階}") || Boolean(globalScope.BestiaryCatalog?.linkedCastNames?.(description).length);
+    const needsCast = spell.formulaSeq && UserFormulas.dependencies(description, { work: spell })
+      .some(key => ["法術環階", "法術命中", "法術攻擊", "法術DC"].includes(key));
+    return needsCast || description.includes("{法術環階}") || Boolean(globalScope.BestiaryCatalog?.linkedCastNames?.(description).length);
+  }
+
+  // 本次施法的預覽、結果與結算共用相同來源。儲法缺少的屬性不從目前角色補上。
+  function formulaValues(numbers, level, stored = false) {
+    const values = stored ? { 等級: numbers?.characterLevel, 熟練: numbers?.proficiencyBonus } : content().getUserTextValues();
+    if (numbers) Object.assign(values, { 法術DC: numbers.saveDc, 法術命中: numbers.attackBonus });
+    values.法術環階 = level;
+    return values;
   }
 
   function descriptionList(spell, numbers, level, { committed = false, locked = false, stored = false, reading = false } = {}) {
     const list = element("ul", "tabletop-custom-spell-description");
     const user = content();
-    const values = stored ? { 等級: numbers.characterLevel, 熟練: numbers.proficiencyBonus } : reading ? {} : user.getUserTextValues();
-    if (numbers) Object.assign(values, { 法術DC: numbers.saveDc, 法術命中: numbers.attackBonus });
-    values.法術環階 = level;
+    const values = reading && !stored ? { 法術環階: level } : formulaValues(numbers, level, stored);
     const cast = { values, minimum: spell.level, locked, committed, reading };
     spell.description.split(/\r?\n/).filter(line => line.trim()).forEach(line => {
       const item = element("li");
-      const text = reading ? line : user.substituteUserText(line, values, user.castingContext);
+      const text = reading ? user.describeFormulaText(line, spell)
+        : user.substituteUserText(user.renderFormulaText(line, spell, values, { snapshot: true }), values, user.castingContext);
       globalScope.TabletopMode.appendCustomDiceText(item, text, spell.nameZh, cast);
       list.appendChild(item);
     });
@@ -334,14 +343,15 @@
         }
         const slot = castOptions?.slots.find(item => item.level === Number(slotLevel));
         const method = castOptions?.methods.find(item => item.id === methodId);
-        const effectiveLevel = methodId === "slot" ? slot?.level : method?.effectiveLevel;
-        const ammoBlocker = globalScope.TabletopSpells.getCustomCastAmmoBlocker(spell, { effectiveLevel });
+        const enhancement = metamagic?.read() || null;
+        const baseLevel = methodId === "slot" ? slot?.level || spell.level : method?.effectiveLevel ?? spell.level;
+        const effectiveLevel = baseLevel + (enhancement?.levelBonus || 0);
+        const ammoBlocker = globalScope.TabletopSpells.getCustomCastAmmoBlocker(spell, { effectiveLevel }, spells.getFeatureCastEntry(entry, method));
         if (ammoBlocker) {
           errorMessage = ammoBlocker;
           render();
           return false;
         }
-        const enhancement = metamagic?.read() || null;
         const surge = overchannel?.read() || null;
         const spendError = globalScope.TabletopMetamagic?.getSpendError(enhancement,
           spells.getGrantPointCost(entry, methodId)) || wizard?.getSpendError(surge);
@@ -403,7 +413,7 @@
         || globalScope.TabletopMetamagic.hasUsableOption(spells.getMetamagicContext(entry, { methodId: "cantrip", effectiveLevel: 0, concentration: spell.concentration })));
     const canCastImmediately = spell.level === 0 && !spells.patronControl?.(entry) && !enhanced && !source?.resourceKey && !source?.castWithFeature && !healingTarget && !(spell.concentration && currentId && currentId !== spell.spellId);
     if (canCastImmediately) {
-      const ammoBlocker = globalScope.TabletopSpells.getCustomCastAmmoBlocker(spell);
+      const ammoBlocker = globalScope.TabletopSpells.getCustomCastAmmoBlocker(spell, { effectiveLevel: 0 }, entry);
       if (ammoBlocker) {
         globalScope.AppDialog.notify(ammoBlocker, { tone: "warning" });
         return;
@@ -509,7 +519,8 @@
       globalScope.AppDialog.notify(latestBlocker.reason, { tone: "warning" });
       return false;
     }
-    const ammoBlocker = globalScope.TabletopSpells.getCustomCastAmmoBlocker(spell);
+    const effectiveLevel = spell.level + (enhancement?.levelBonus || 0);
+    const ammoBlocker = globalScope.TabletopSpells.getCustomCastAmmoBlocker(spell, { effectiveLevel, scroll }, { spellId });
     if (ammoBlocker) {
       globalScope.AppDialog.notify(ammoBlocker, { tone: "warning" });
       return false;
@@ -599,13 +610,14 @@
     const fields = {};
     const classInputs = new Map();
     let noClassList;
-    const values = record || { nameZh: "", level: 0, school: "防護", castingTime: "action", castingTimeText: "", ritual: false,
+    const values = record ? content().decodeFormulaWork(record) : { nameZh: "", level: 0, school: "防護", castingTime: "action", castingTimeText: "", ritual: false,
       rangeType: "self", rangeFeet: 10, rangeText: "", verbal: true, somatic: true, material: false, materials: "",
       duration: "instant", durationText: "", concentration: false, description: "", classes: [] };
     let error;
     let classFieldset;
     const workState = content().createWorkStateEditor(record?.workState);
     let resolutionEditor;
+    let formulas;
     let deleteRequested = null;
     let dialogControls = null;
     // 開視窗時的這一筆（儲存時重讀內容庫比對：其他分頁改了或刪了時先問）。
@@ -672,6 +684,8 @@
       renderContent(body, dialog) {
         dialogControls = dialog;
         const form = element("div", "tabletop-action-editor tabletop-custom-spell-editor");
+        formulas = globalScope.UserFormulaEditor.create(form, { draft: values, kind: "spell" });
+        formulas.box.classList.add("tabletop-custom-spell-wide");
         const name = field(form, "nameZh", "法術名稱", null, limits.name);
         name.classList.add("tabletop-custom-spell-wide");
         field(form, "nameEn", "英文名稱（選填）", null, limits.nameEn).classList.add("tabletop-custom-spell-wide");
@@ -788,11 +802,11 @@
         syncClassList();
         classFieldset.append(grid, tools, hint);
         form.appendChild(classFieldset);
-        resolutionEditor = globalScope.TabletopResolutionEditor.create(record?.resolution, { spellLevel: Number(fields.level.value) });
+        resolutionEditor = globalScope.TabletopResolutionEditor.create(values.resolution, { spellLevel: Number(fields.level.value) });
         fields.level.addEventListener("change", () => resolutionEditor.setSpellLevel(Number(fields.level.value)));
         resolutionEditor.element.classList.add("tabletop-custom-spell-wide");
         workState.box.classList.add("tabletop-custom-spell-wide");
-        form.append(workState.box, resolutionEditor.element);
+        form.append(formulas.box, workState.box, resolutionEditor.element);
         if (record) {
           const remove = element("button", "user-content-delete tabletop-custom-spell-wide", "刪除這個法術");
           remove.type = "button";
@@ -826,6 +840,7 @@
         body.appendChild(form);
       },
       async resolveConfirm() {
+        if (!formulas.validate()) return false;
         const next = {};
         for (const [key, input] of Object.entries(fields)) {
           input.removeAttribute("aria-invalid");
@@ -900,7 +915,7 @@
         }
         if (!workState.apply(next)) return false;
         // 清除時也明確傳入空值，避免 saveSpell 沿用舊檔中的效果。
-        const saved = await content().saveSpell({ workState: undefined, ...next }, record?.spellId || "", { restore, expected });
+        const saved = await content().saveSpell({ workState: undefined, ...formulas.save(next) }, record?.spellId || "", { restore, expected });
         if (!saved.ok) {
           if (saved.reason === "builtin" || saved.reason === "duplicate") return fail("nameZh", failureMessage(saved));
           error.textContent = failureMessage(saved);
@@ -926,5 +941,5 @@
     return outcome && typeof outcome === "object" ? "saved" : false;
   }
 
-  globalScope.TabletopCustomSpells = Object.freeze({ getRecord, getTimingLabels, getUsage, getUsageLabels, createDetailBody, castDescription, showDetail, cast, castFromScroll, openEditor });
+  globalScope.TabletopCustomSpells = Object.freeze({ getRecord, getTimingLabels, getUsage, getUsageLabels, createDetailBody, castDescription, formulaValues, showDetail, cast, castFromScroll, openEditor });
 })(window);

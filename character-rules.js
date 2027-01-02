@@ -911,6 +911,13 @@
    * context：{ proficiencyBonus, abilityModifier(屬性 id) }。認不得時為 0。
    */
   function resolveEffectBonusValue(value, context = {}) {
+    if (value?.formula && context.owner) {
+      const result = globalScope.UserContent?.evaluatePassiveFormula?.(value.formula, context.owner, context);
+      if (!result?.ok) return 0;
+      const amount = result.value;
+      if (context.speed) return amount >= 5 && amount <= 60 && amount % 5 === 0 ? amount : 0;
+      return amount >= 1 && amount <= 10 ? amount : 0;
+    }
     if (Number.isInteger(value)) return value;
     if (value === "proficiency") return Number(context.proficiencyBonus) || 0;
     if (value?.progression && context.classId) {
@@ -925,6 +932,7 @@
 
   /** 加值不是固定數字時的說明（「熟練加值」「魅力調整值，至少 +1」）；固定數字是空字串。 */
   function describeEffectBonusValue(value, classId) {
+    if (value?.formula) return "共用公式";
     if (value?.progression && classId) return getClassRules(classId)?.progression?.[value.progression]?.label || "";
     if (value === "proficiency") return "熟練加值";
     if (value && typeof value === "object" && Object.hasOwn(EFFECT_ABILITY_LABELS, value.ability)) {
@@ -964,7 +972,7 @@
    */
   function getActiveEffectBonusList(key, context = {}, sources = getActiveEffectSources()) {
     return getActiveEffectBonusEntries(key, sources).map(entry => ({ name: entry.name, kindLabel: entry.kindLabel, label: entry.label,
-      state: entry.state, value: resolveEffectBonusValue(entry.value?.value, { ...context, classId: entry.source?.classId }),
+      state: entry.state, value: resolveEffectBonusValue(entry.value?.value, { ...context, classId: entry.source?.classId, owner: entry.source?.id, speed: key === "speedBonus" }),
       valueText: describeEffectBonusValue(entry.value?.value, entry.source?.classId), condition: entry.value?.condition || "" }));
   }
 
@@ -1035,7 +1043,7 @@
       const range = targetKey && Array.isArray(entry.value?.[targetKey]) ? entry.value[targetKey] : null;
       if (range ? target === undefined || !range.includes(target) : false) return [];
       return [{ name: entry.name, kindLabel: entry.kindLabel, label: entry.label, state: entry.state,
-        value: resolveEffectBonusValue(entry.value?.value, { ...context, classId: entry.source?.classId }),
+        value: resolveEffectBonusValue(entry.value?.value, { ...context, classId: entry.source?.classId, owner: entry.source?.id, speed: key === "speedBonus" }),
         valueText: describeEffectBonusValue(entry.value?.value, entry.source?.classId), all: !range }];
     });
   }
@@ -1054,7 +1062,7 @@
     return getActiveEffectBonusEntries("attackBonus", sources).map((entry) => {
       const value = entry.value || {};
       const classId = entry.source?.classId;
-      const bonusContext = { ...context, classId: entry.source?.builtin ? classId : "" };
+      const bonusContext = { ...context, owner: entry.source?.id, classId: entry.source?.builtin ? classId : "" };
       return { name: entry.name, kindLabel: entry.kindLabel, label: entry.label, state: entry.state,
         weapons: !entry.state && !entry.source?.builtin && value.weapons === "meleeWeapon" ? "" : value.weapons || "",
         ability: entry.state || entry.source?.builtin ? value.ability || "" : "",
@@ -1652,7 +1660,14 @@
     return { when: restChoice.when, effect: "spellSlots", budget, ...(restChoice.maxSlotLevel ? { maximumSlotLevel: restChoice.maxSlotLevel } : {}) };
   }
 
-  function getUserResourceMaximum(uses, level, proficiency, abilityModifierOf, tableValue) {
+  // 上限和恢復量只能是 0～999 的整數。缺少來源時不建立可用次數，也不當作全部恢復。
+  function userResourceAmount(rule, owner, values) {
+    const result = globalScope.UserContent?.evaluateFormula?.(rule.formula, owner, values);
+    return result?.ok && result.kind === "number" && result.value >= 0 && result.value <= 999 ? result.value : null;
+  }
+
+  function getUserResourceMaximum(uses, level, proficiency, abilityModifierOf, tableValue, formulaContext) {
+    if (uses.kind === "formula") return userResourceAmount(uses, formulaContext?.owner, formulaContext?.values);
     if (uses.kind === "fixed") return uses.count;
     if (uses.kind === "proficiency") return proficiency;
     if (uses.kind === "ability") return Math.max(1, abilityModifierOf(uses.ability));
@@ -1722,12 +1737,22 @@
       const score = Number.parseInt(options.abilityScores?.[ability] ?? getEffectiveAbilityValue(ability), 10);
       return Math.floor(((Number.isInteger(score) ? score : 10) - 10) / 2);
     };
-    const userUses = (uses, sourceLevel) => getUserResourceMaximum(uses, sourceLevel, proficiency, abilityModifierOf);
+    // 兼職時總等級與職業等級分開。試算及匯出可指定屬性，不變更目前角色。
+    const formulaValues = { 等級: level, 熟練: proficiency };
+    for (const [id, name] of Object.entries(EFFECT_ABILITY_LABELS)) {
+      const score = Number.parseInt(options.abilityScores?.[id], 10);
+      if (!Number.isInteger(score)) continue;
+      formulaValues[name + "值"] = score;
+      formulaValues[name] = abilityModifierOf(id);
+      formulaValues[name + "DC"] = 8 + proficiency + formulaValues[name];
+    }
+    const userUses = (uses, sourceLevel, owner, values = formulaValues) =>
+      getUserResourceMaximum(uses, sourceLevel, proficiency, abilityModifierOf, undefined, { owner, values });
     const raceResourceTraits = (getRaceRules(race)?.traits || []).filter(trait => trait.resource && level >= trait.level);
     const raceUses = uses => uses === "proficiencyBonus" ? proficiency : uses;
     raceResourceTraits.filter(trait => !trait.resource.kind).forEach(({ resource }) => {
       const shortRest = resource.recover?.short ?? null;
-      const maximum = resource.userUses ? userUses(resource.userUses, level) : raceUses(resource.uses);
+      const maximum = resource.userUses ? userUses(resource.userUses, level, race) : raceUses(resource.uses);
       if (maximum > 0) addUses(resource.key, resource.label, maximum, recoveryNoteFor(maximum, shortRest), shortRest);
     });
 
@@ -1735,6 +1760,7 @@
     const abilityScores = { wis: options.wisdomScore ?? 10, cha: options.charismaScore ?? 10 };
     for (const { classId, level: classLevel, subclassId } of classEntries) {
       const valueContext = { level: classLevel, proficiencyBonus: proficiency, abilityScores };
+      const classValues = { ...formulaValues, 職業等級: classLevel };
       const first = resources.length;
       const classPools = getClassFeatureRules(classId, subclassId).flatMap(feature => {
         if (classLevel < feature.level) return [];
@@ -1742,19 +1768,30 @@
         return feature.resource ? [{ ...feature.resource, label: feature.resource.label || feature.name }] : [];
       });
       for (const resource of classPools) {
-        const maximum = resource.userUses ? userUses(resource.userUses, classLevel)
+        const amount = value => value?.formula ? userResourceAmount(value, resource.formulaOwner, classValues) : value;
+        const maximum = resource.userUses ? userUses(resource.userUses, classLevel, resource.formulaOwner, classValues)
           : resource.uses?.byLevel ? getValueByLevel(resource.uses.byLevel, classLevel)
           : typeof resource.uses === "number" ? resource.uses : evaluateClassValue(classId, resource.uses, valueContext);
         if (resource.userUses && !(maximum >= 1)) continue;
         let recover = resource.recover;
         for (const [from, entry] of Object.entries(resource.recoverByLevel || {})) if (Number(from) <= classLevel) recover = entry;
-        const shortRest = recover.short ?? null;
+        const shortRest = amount(recover.short ?? null);
+        const longRest = amount(recover.long ?? "all");
+        const unit = resource.kind === "points" ? "點" : "次";
+        const recoveryText = value => value === "all" ? "全回" : value === null ? "公式無法計算，本次不恢復" : value ? "回 " + value + " " + unit : "不恢復";
         const recoveryNote = resource.note ? formatClassResourceNote(classId, resource.note, valueContext)
+          : recover.long?.formula || recover.short?.formula
+            ? "短休" + (recover.short ? recoveryText(shortRest) : "不恢復") + "，長休" + recoveryText(longRest) + "。"
           : recoveryNoteFor(resource.userUses || resource.uses?.byLevel ? maximum : resource.uses, shortRest, resource.kind === "points" ? "點" : "次");
         const label = resource.label;
-        if (resource.kind === "points") addPoints(resource.key, label, maximum, recoveryNote, shortRest);
+        if (resource.kind === "points") addPoints(resource.key, label, maximum, recoveryNote, shortRest, longRest);
         else addUses(resource.key, label, maximum, recoveryNote, shortRest, getClassResourceRestChoice(classId, resource.restChoice, valueContext),
-          Number.isInteger(recover.long) ? recover.long : "all", resource.kind === "counter");
+          longRest, resource.kind === "counter");
+        const spec = resources[resources.length - 1];
+        if (resource.restoreWith) Object.assign(spec, { restoreWith: resource.restoreWith, restoreCost: resource.restoreCost });
+        if (recover.short?.formula || recover.long?.formula) spec.formulaRecovery = {
+          shortRest: Boolean(recover.short?.formula), longRest: Boolean(recover.long?.formula)
+        };
       }
       for (let index = first; index < resources.length; index += 1) resources[index].classId = classId;
     }
@@ -1777,14 +1814,14 @@
     [...new Set(featIds)].forEach(featId => {
       const resource = getFeatRules(featId)?.resource;
       if (!resource) return;
-      const maximum = userUses(resource.uses, level);
-      if (maximum < 1) return;
+      const maximum = userUses(resource.uses, level, featId);
+      if (!(maximum >= 1)) return;
       const shortRest = resource.recover.short === 0 ? null : resource.recover.short;
       const note = recoveryNoteFor(maximum, shortRest) + (resource.recover.initiative ? "擲先攻時也會恢復。" : "");
       addUses(resource.key, resource.label === featId ? getFeatName(featId) : resource.label, maximum, note, shortRest);
     });
     // 選項庫的次數資源（21.37，user-content.js）：角色符合掛的位置的庫；key <庫 ID>-r，用量在跑團 builtInResourceUsage。
-    (globalScope.UserContent?.getOptionLibraryResourceSpecs?.({ proficiency, abilityModifierOf }) || []).forEach(spec => {
+    (globalScope.UserContent?.getOptionLibraryResourceSpecs?.({ proficiency, abilityModifierOf, formulaValues }) || []).forEach(spec => {
       if (spec.points) addPoints(spec.key, spec.label, spec.maximum, spec.note, spec.shortRest, spec.longRest);
       else addUses(spec.key, spec.label, spec.maximum, spec.note, spec.shortRest, null, spec.longRest);
     });

@@ -951,6 +951,7 @@
     const alchemyGroups = kind === "longRest" ? getAlchemyRestContexts(craftedExpiration?.removed || []) : [];
     const alchemyInventory = alchemyGroups.length ? globalScope.Inventory.getState() : null;
     const token = JSON.stringify([options, collectState(), hp, maximumHp, hitDice, hitDiceRemaining, value("con"),
+      specs.map(spec => [spec.key, spec.maximum, spec.recovery]),
       controls.map(id => [id, document.getElementById(id)?.checked, document.getElementById(id)?.disabled]), optionGroups,
       craftedExpiration?.fingerprint, craftedRemovalPreview, craftedRestRecoveries, armorModes, expiringEntities, recoveringEntityCommands,
       alchemyGroups, alchemyInventory]);
@@ -4512,7 +4513,8 @@
   async function prepareDamage(amount, options) {
     let wardCost, damageCost, note = "";
     const ward = combatState.activeStates.length && getStateDefinitions().find(state =>
-      state.wardStatus?.target === "self" && state.wardStatus.remaining && isStateActive(state.id));
+      (!options.wardId || options.wardId === state.id)
+        && state.wardStatus?.target === "self" && state.wardStatus.remaining && isStateActive(state.id));
     if (ward) {
       const hint = options.reaction ? "抵減後再結算反應。" : damageAdjustments(amount, options).length
         ? "抵減後再套用抗性或易傷。" : options.damageNote;

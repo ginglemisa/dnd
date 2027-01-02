@@ -15,7 +15,7 @@ const createUserValidateClasses = ({
     onlyKeys, invalidField, invalidWorkId
   },
   grants: {
-    normalizeCombinedUses, normalizeResource, normalizeWorkFields, GRANT_ITEMS, BUILTIN_TOGGLE_STATES,
+    formulaAmount, formulaRule, normalizeCombinedUses, normalizeResource, normalizeWorkFields, GRANT_ITEMS, BUILTIN_TOGGLE_STATES,
     CUSTOM_WORK_STATE_MAX, CUSTOM_STATE_ENDS_ON, copyStateGrants, normalizeGrants, GRANT_KEYS, isPickGrant,
     normalizeGrantedSpells, hasPlayerPickGrant
   },
@@ -133,11 +133,13 @@ const createUserValidateClasses = ({
 
   // 一項能力的次數資源；不合格回傳 null。table 是整理過的等級表（等於某一欄時要是數字欄）。
   function normalizeSubclassResource(value, feature, table, budget) {
-    const extras = takeExtras(value, ["uses", "recover", "label", "pool"], budget);
+    const extras = takeExtras(value, ["uses", "recover", "label", "pool", "restoreUse"], budget);
     if (!extras || !isPlainObject(value.uses) || !isPlainObject(value.recover)) return null;
     const uses = value.uses;
     let normalizedUses = null;
-    if (isCombinedUses(uses.kind)) {
+    if (formulaRule(uses)) {
+      normalizedUses = { kind: "formula", formula: uses.formula };
+    } else if (isCombinedUses(uses.kind)) {
       normalizedUses = normalizeCombinedUses(uses, table);
     } else if (uses.kind === "table") {
       if (Object.keys(uses).length === 2 && table?.some(column => column.n === uses.column && column.kind === "number")) normalizedUses = { kind: "table", column: uses.column };
@@ -146,8 +148,18 @@ const createUserValidateClasses = ({
     }
     if (!normalizedUses) return null;
     const recover = value.recover;
-    if (Object.keys(recover).some(key => !["short", "byLevel"].includes(key)) || ![0, 1, "all"].includes(recover.short)) return null;
-    const result = { uses: normalizedUses, recover: { short: recover.short } };
+    if (Object.keys(recover).some(key => !["short", "long", "byLevel"].includes(key))
+      || (![0, 1, "all"].includes(recover.short) && !formulaAmount(recover.short))
+      || (recover.long !== undefined && !formulaAmount(recover.long))) return null;
+    const result = { uses: normalizedUses, recover: {
+      short: isPlainObject(recover.short) ? { ...recover.short } : recover.short,
+      ...(recover.long ? { long: { ...recover.long } } : {})
+    } };
+    if (value.restoreUse !== undefined) {
+      const use = normalizeSubclassUse(value.restoreUse, feature, budget, 99);
+      if (value.pool || !use || use.from !== "feature" || use.cost === undefined) return null;
+      result.restoreUse = use;
+    }
     if (recover.byLevel !== undefined) {
       if (!Array.isArray(recover.byLevel) || !recover.byLevel.length || recover.byLevel.length > SUBCLASS_LIMITS.recoverStages) return null;
       const stages = [];
@@ -175,19 +187,21 @@ const createUserValidateClasses = ({
     return { ...result, ...extras };
   }
 
-  function normalizeSubclassUse(use, feature, budget) {
-    const extras = takeExtras(use, ["from", "n", "key", "cost"], budget);
+  function normalizeSubclassUse(use, feature, budget, costLimit = SUBCLASS_LIMITS.poolCost, variable = true) {
+    const extras = takeExtras(use, ["from", "n", "key", "cost", ...(variable ? ["maxCost"] : [])], budget);
     if (!extras || !["self", "feature", "class"].includes(use.from)) return null;
     if ((use.from === "feature") !== (use.n !== undefined) || (use.from === "class") !== (use.key !== undefined)) return null;
     if (use.n !== undefined && (!Number.isInteger(use.n) || use.n === feature.n)) return null;
     if (use.key !== undefined && typeof use.key !== "string") return null;
-    if (use.cost !== undefined && (!Number.isInteger(use.cost) || use.cost < 1 || use.cost > SUBCLASS_LIMITS.poolCost)) return null;
+    if (use.cost !== undefined && !isInt(use.cost, 1, costLimit)) return null;
+    if (variable && use.maxCost !== undefined && (use.cost !== undefined || (!isInt(use.maxCost, 1, 99) && !formulaAmount(use.maxCost)))) return null;
     return { from: use.from, ...(use.n !== undefined ? { n: use.n } : {}), ...(use.key !== undefined ? { key: use.key } : {}),
-      ...(use.cost !== undefined ? { cost: use.cost } : {}), ...extras };
+      ...(use.cost !== undefined ? { cost: use.cost } : {}),
+      ...(variable && use.maxCost !== undefined ? { maxCost: isPlainObject(use.maxCost) ? { ...use.maxCost } : use.maxCost } : {}), ...extras };
   }
 
-  function normalizeFeatureState(value, feature, budget) {
-    const extras = takeExtras(value, ["label", "start", "endsOn", "blocksCasting", "temporaryHp", "keepOnLongRest"], budget);
+  function normalizeFeatureState(value, feature, budget, classState = false) {
+    const extras = takeExtras(value, ["label", "start", "endsOn", "blocksCasting", "temporaryHp", "keepOnLongRest", ...(classState ? ["shieldDie"] : [])], budget);
     if (!extras) return null;
     const label = cleanToggleStateLabel(value.label);
     if (!label) return null;
@@ -197,10 +211,15 @@ const createUserValidateClasses = ({
     if (value.start !== undefined) {
       const start = value.start;
       if (!isPlainObject(start) || Object.keys(start).length !== 1) return null;
-      const use = normalizeSubclassUse(start.use, feature, budget);
+      const use = normalizeSubclassUse(start.use, feature, budget, SUBCLASS_LIMITS.poolCost, classState);
       if (!use) return null;
       normalized.start = { use };
     }
+    if (classState && value.shieldDie !== undefined) {
+      if (![4, 6, 8, 10, 12, 20].includes(value.shieldDie) || !normalized.start?.use.maxCost
+        || normalized.start.use.maxCost > 20 || normalized.keepOnLongRest) return null;
+      normalized.shieldDie = value.shieldDie;
+    } else if (classState && normalized.start?.use.maxCost !== undefined) return null;
     if (value.endsOn !== undefined) {
       const endsOn = value.endsOn;
       if (!Array.isArray(endsOn) || new Set(endsOn).size !== endsOn.length ||
@@ -212,7 +231,9 @@ const createUserValidateClasses = ({
     if (value.temporaryHp !== undefined) {
       const hp = value.temporaryHp;
       if (!isPlainObject(hp)) return null;
-      if (hp.kind === "fixed") {
+      if (classState && formulaRule(hp)) {
+        normalized.temporaryHp = { kind: "formula", formula: hp.formula };
+      } else if (hp.kind === "fixed") {
         if (Object.keys(hp).length !== 2 || !Number.isInteger(hp.value) || hp.value < 1 || hp.value > 50) return null;
         normalized.temporaryHp = { kind: hp.kind, value: hp.value };
       } else {
@@ -277,19 +298,24 @@ const createUserValidateClasses = ({
   const subclassActionUseValid = (subclass, feature, action, customClass) => {
     const changesCost = action.upgrades?.some(row => row.cost !== undefined);
     if (!action.use || action.use.from === "spellSlot") return !changesCost;
+    if (changesCost && action.use.maxCost !== undefined) return false;
     if (action.use.from === "class" && isUserClassId(subclass.class)) {
       if (CLASS_RESOURCE_KEY_PATTERN.exec(action.use.key)?.[1] !== subclass.class) return false;
       if (customClass === null) return true;
     }
     const target = subclassActionTarget(subclass, feature, action.use, customClass);
     if (!target || target.level > action.level) return false;
-    return (action.use.cost === undefined && !changesCost) || target.points;
+    return (action.use.cost === undefined && action.use.maxCost === undefined && !changesCost) || target.points;
   };
 
   // 從清單選 N 項的數量：固定的數字，或照等級表數字欄（那一級的值，往後沿用）；level 是職業等級。還沒有值時 0。
-  function optionSetCount(optionSet, table, level) {
+  function optionSetCount(optionSet, table, level, owner) {
     if (optionSet.mode === "single") return 1;
     if (Number.isInteger(optionSet.count)) return optionSet.count;
+    if (optionSet.count?.formula) {
+      const result = globalScope.UserContent.evaluatePassiveFormula(optionSet.count.formula, owner, { classLevel: level });
+      return result.ok ? Math.min(optionSet.items.length, Math.max(0, result.value)) : 0;
+    }
     const column = (table || []).find(item => item.n === optionSet.count?.column);
     const value = column && level ? tableValueAt(column, level) : null;
     return Number.isInteger(value) ? value : 0;
@@ -322,6 +348,8 @@ const createUserValidateClasses = ({
     } else if (Number.isInteger(value.count)) {
       if (value.count < 1 || value.count > value.items.length) return null;
       result.count = value.count;
+    } else if (formulaAmount(value.count)) {
+      result.count = { formula: value.count.formula };
     } else {
       const count = value.count;
       if (!isPlainObject(count) || Object.keys(count).length !== 1) return null;
@@ -495,7 +523,7 @@ const createUserValidateClasses = ({
       if (item.optionSetSeq !== undefined && (item.optionSet !== undefined || !copySingleOptions(feature, item, budget))) return null;
       if (!copyStateGrants(feature, item, stateIds, budget)) return null;
       if (item.state !== undefined) {
-        const definition = normalizeFeatureState(item.state, item, budget);
+        const definition = normalizeFeatureState(item.state, item, budget, true);
         if (!definition) return null;
         feature.state = definition;
       }
@@ -559,6 +587,7 @@ const createUserValidateClasses = ({
     if (features.reduce((count, feature) => count + (feature.actions?.length || 0), 0) > SUBCLASS_LIMITS.actionsPerSubclass) return null;
     if (features.some(feature => (feature.actions || []).some(action => !subclassActionUseValid(subclass, feature, action, customClass)))) return null;
     if (features.some(feature => !subclassActionUseValid(subclass, feature, { use: feature.state?.start?.use, level: feature.level }, customClass))) return null;
+    if (features.some(feature => !subclassActionUseValid(subclass, feature, { use: feature.resource?.restoreUse, level: feature.level }, customClass))) return null;
     return subclass;
   }
 
@@ -807,7 +836,7 @@ const createUserValidateClasses = ({
       copyFeatureCondition(feature, source);
       if (!copyStateGrants(feature, source, stateIds, budget)) return null;
       if (source.state !== undefined) {
-        const definition = normalizeFeatureState(source.state, feature, budget);
+        const definition = normalizeFeatureState(source.state, feature, budget, true);
         if (!definition || definition.start?.use.from === "class") return null;
         feature.state = definition;
       }
@@ -938,6 +967,7 @@ const createUserValidateClasses = ({
     if (!validModeLinks(features, budget) || optionTotal > SUBCLASS_LIMITS.optionTextTotal || features.reduce((count, feature) => count + feature.text.length, 0) > CLASS_LIMITS.text
       || features.some(feature => feature.actions?.some(action => !subclassActionUseValid(record, feature, action))
         || !subclassActionUseValid(record, feature, { use: feature.state?.start?.use, level: feature.level }))) return null;
+    if (features.some(feature => !subclassActionUseValid(record, feature, { use: feature.resource?.restoreUse, level: feature.level }))) return null;
     return record;
   }
 
