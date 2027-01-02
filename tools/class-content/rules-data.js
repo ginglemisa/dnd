@@ -96,6 +96,7 @@ function classRules(classDef, appendixHtml = []) {
       id: subclass.id,
       name: subclass.name,
       shortName: subclass.shortName,
+      ...(subclass.pdfName ? { pdfName: subclass.pdfName } : {}),
       ...(subclass.spellSourceKey ? { spellSourceKey: subclass.spellSourceKey } : {}),
       ...(subclass.pack === "private" ? { source: "private" } : {}),
       ...(subclass.srd ? { hasSrd: true } : {}),

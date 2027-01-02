@@ -326,16 +326,10 @@ foreach ($match in $scriptTags) {
     }
   }
 
-  # The normal site offers a compact-PDF action when Quick Build finishes.
-  # This build intentionally contains no PDF runtime, so remove that action
-  # instead of leaving a button that can only fail after the user clicks it.
+  # Remove the Quick Build PDF action by its value and its matching help line.
   if ([System.IO.Path]::GetFileName($assetPath).Equals("quick-build.js", [System.StringComparison]::OrdinalIgnoreCase)) {
-    $scriptContent = [System.Text.RegularExpressions.Regex]::Replace(
-      $scriptContent,
-      '\s*\{\s*label:\s*"下載角色卡 PDF"\s*,\s*intent:\s*"primary"\s*,\s*value:\s*"download-compact-pdf"\s*\}\s*,?',
-      '',
-      [System.Text.RegularExpressions.RegexOptions]::IgnoreCase
-    )
+    $scriptContent = $scriptContent -replace '(?m)^[ \t]*\{[^{}]*\bvalue:\s*"download-compact-pdf"[^{}]*\},?[ \t]*\n', ''
+    $scriptContent = $scriptContent -replace '(?m)^[ \t]*<li>下載\s*PDF：[^<\n]*</li>[ \t]*\n', ''
   }
 
   # Keep the PDF prechecks (also used by tabletop mode), but replace the loader
@@ -544,17 +538,24 @@ for (const file of stateScripts) {
   previousStateScript = index;
 }
 // Check the actual embedded scripts after the offline rewrites.
-let dialog;
+let dialog, validation, quickBuild;
 for (const match of html.matchAll(/<script\b[^>]*\bsrc="data:text\/javascript;charset=utf-8;base64,([^"]+)"[^>]*\bdata-offline-source="([^"]+)"/gi)) {
   const source = Buffer.from(match[1], "base64").toString("utf8");
   new vm.Script(source, { filename: match[2] });
   assert(!source.includes("twAnalytics") && !source.includes("resumeHpTracking"), match[2]);
   assert(!source.includes("twd20-url.ginglemisa.workers.dev/api/create") && !source.includes("qrcode-generator.js"), match[2]);
   if (match[2].split("?")[0] === "share-dialog.js") dialog = source;
+  if (match[2].split("?")[0] === "character-validation.js") validation = source;
+  if (match[2].split("?")[0] === "quick-build.js") quickBuild = source;
 }
 
+const completion = quickBuild?.match(/variant:\s*"quick-build-complete"[\s\S]*?confirmLabel:/)?.[0];
+assert(completion && !/pdf/i.test(completion), "offline Quick Build must omit the PDF action and help line");
+assert.match(completion, /value:\s*"share-card"/);
+assert.match(completion, /value:\s*"first-table"/);
 assert(dialog?.includes("const SHARE_OFFLINE_BUILD = true;"), "offline share dialog retained");
 const script = new vm.Script(dialog);
+const profile = vm.runInNewContext(validation + "\n({ CHARACTER_PROFILE_LIMITS, characterProfileLength })");
 const paths = [
   "file:///C:/Characters/twd20.html?analytics=owner",
   "file:///home/player/twd20.html?analytics=owner",
@@ -598,7 +599,14 @@ const paths = [
       SHARE_MODE: false,
       location: { href: `${base}#s2=original`, reload() { reloads++; } },
       history: { replaceState(_state, _title, url) { replaced = url; } },
-      document: { getElementById() { return {}; }, createElement: makeElement, createTextNode: text => text },
+      ...profile,
+      document: {
+        getElementById(id) {
+          const fields = { "character-story": "沿著河岸長大", "character-appearance": "灰眼" };
+          return { value: attach ? fields[id] : "" };
+        },
+        createElement: makeElement, createTextNode: text => text
+      },
       navigator: { clipboard: { async writeText(value) { copied = value; } } },
       TABLETOP_AVATAR_STORAGE_KEY: "dnd.tabletopAvatar.v1",
       isValidTabletopAvatar(value) { return Boolean(value); },
@@ -607,6 +615,8 @@ const paths = [
       collectShareState() { return { str: "17" }; },
       async encodeStateToHash(data) {
         assert.equal(data.str, "17");
+        assert.equal(data["character-appearance"], attach ? "灰眼" : undefined);
+        assert.equal(data["character-story"], undefined, "unchecked story stays out of the URL");
         assert.equal(data.__shareAttachments?.avatar, attach ? "encoded-avatar" : undefined);
         assert.equal(data.__shareAttachments?.journal.entries.length, attach ? 1 : undefined);
         return "#s2=current";
@@ -626,11 +636,13 @@ const paths = [
           if (options.variant === "share-character") {
             await Promise.resolve();
             const checks = elements.filter(element => element.type === "checkbox");
-            assert.equal(checks.length, 2);
-            assert(checks.every(check => !check.checked), "attachments start unchecked");
+            const choices = elements.find(element => element.className === "share-dialog__attachments");
+            assert.equal(choices.hidden, !attach, "hide the entire empty attachment list");
             if (attach) {
+              assert.deepEqual(checks.map(check => check.checked), [true, true, false, false]);
               assert(checks.every(check => !check.disabled));
-              checks.forEach(check => { check.checked = true; });
+              checks[1].checked = false;
+              checks[2].checked = checks[3].checked = true;
             }
             assert(!elements.some(element => element.textContent === "建立短網址"));
             await elements.find(element => element.className === "share-dialog__option").listeners.click();

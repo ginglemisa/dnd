@@ -16,4 +16,4 @@ hints:
     panels: [overview]
     group: ability
     hideWhenIncapacitated: true
-pdf: [警覺(起源), 先攻+熟/換次序]
+pdf: [警覺(起源), "先攻+{proficiency}/換次序"]

@@ -2709,8 +2709,8 @@ document.addEventListener("change", event => {
 // 角色能力視窗的「背景」「種族」頁籤照職業的做法：點快選只換查看的內容，不改角色；看的不是角色目前的背景／種族時，
 // 內容畫成只有文字的版本（#backgroundViewFeatures／#raceViewFeatures，同 toClassViewText：沒有控制項、沒有 ID、(A)(B) 是文字），
 // 角色目前的那一份照舊在 #backgroundFeatures／#raceFeatures（有控制項），只是收著。標題下一行右邊：角色還沒選時「選擇背景：〇〇」
-// （直接設定、跳一句提示），已選、看的是另一個時「更換背景：〇〇」（先確認）；看的就是角色目前的那個時不放。沒有動畫。
-// 換背景／種族照數值頁下拉那條路（committed change：背景選擇記憶、技能自動勾選、入口教學照常）。都只在頁面記憶體，不存檔、不分享。
+// （直接設定、跳一句提示），已選、看的是另一個時「更換背景：〇〇」（先確認）；正在看的就是目前選項時，改成角色介紹入口。
+// 換背景／種族照數值頁下拉那條路（committed change：背景選擇記憶、技能自動勾選、入口教學照常）。瀏覽中的選項只留在頁面記憶體。
 const ORIGIN_VIEW_FIELDS = Object.freeze({
   background: Object.freeze({ label: "背景", panel: "background-features-section", output: "backgroundFeatures", view: "backgroundViewFeatures" }),
   race: Object.freeze({ label: "種族", panel: "race-features-section", output: "raceFeatures", view: "raceViewFeatures" })
@@ -2799,14 +2799,145 @@ async function chooseOriginFromView(field, value, trigger) {
   if (!fromName) window.AppDialog?.notify(`已將${config.label}設為${name}。`);
 }
 
+function createCharacterProfileHint(editor, { recommended, max }) {
+  const hint = document.createElement("div");
+  hint.id = "character-profile-hint";
+  hint.className = "character-profile__hint";
+  const count = document.createElement("span");
+  count.className = "character-profile__count";
+  hint.append(`建議字數 ${recommended} 字以內`, count);
+  editor.setAttribute("aria-describedby", hint.id);
+
+  // 原生 maxlength 依 UTF-16 計數。等輸入法組字完成，再只移除游標前多出的字，保留貼上位置後的原文。
+  let accepted = editor.value;
+  const update = () => {
+    let used = characterProfileLength(editor.value);
+    if (used > max) {
+      const end = editor.selectionStart;
+      const before = Array.from(editor.value.slice(0, end));
+      const keep = before.length - (used - max);
+      if (keep < 0) editor.value = accepted;
+      else editor.setRangeText("", before.slice(0, keep).join("").length, end, "end");
+      used = characterProfileLength(editor.value);
+    }
+    accepted = editor.value;
+    count.textContent = `${used} / ${max}`;
+    count.classList.toggle("is-over-recommended", used > recommended);
+  };
+  editor.addEventListener("input", event => { if (!event.isComposing) update(); });
+  editor.addEventListener("compositionend", update);
+  update();
+  return hint;
+}
+
+// 兩個入口共用同一份角色介紹。只讀已儲存的欄位，編輯時另外開草稿，避免自動儲存收進未確認的文字。
+function openCharacterProfile(field, trigger) {
+  if (readingCharacterRules || browsingCharacterRules) return;
+  const shared = window.SHARE_MODE === true;
+  const owner = shared ? null : window.WorkspaceCharacters?.getActive()?.id;
+  const story = document.getElementById("character-story");
+  const appearance = document.getElementById("character-appearance");
+  let current = field === "background" ? story : appearance;
+  if (shared && !current.value.trim()) return;
+  let draft = null;
+  let saving = false;
+  const name = document.createElement("div");
+  name.className = "character-profile__name";
+  name.textContent = window.TabletopMode?.getCharacterName?.() || "未命名角色";
+  const content = document.createElement("div");
+  content.className = "character-profile__content";
+  content.tabIndex = 0;
+  const heading = document.createElement("h3");
+  heading.setAttribute("aria-live", "polite");
+  const text = document.createElement("div");
+  text.className = "character-profile__text";
+  const actions = document.createElement("div");
+  actions.className = "app-dialog__actions";
+  const button = (label, action, primary = false) => {
+    const control = document.createElement("button");
+    control.type = "button";
+    control.className = `app-dialog__button app-dialog__button--${primary ? "primary" : "secondary"}`;
+    control.textContent = label;
+    control.addEventListener("click", action);
+    return control;
+  };
+  const background = button("故事與性格", () => read(story));
+  const edit = shared ? null : button("修改", beginEdit);
+  const looks = button("外貌", () => read(appearance));
+  if (shared && story.value.trim() && appearance.value.trim()) actions.append(background, looks);
+  function read(page) {
+    current = page;
+    draft = null;
+    heading.textContent = current === story ? "背景故事與性格" : "外貌";
+    text.textContent = current.value || "尚未填寫。按「修改」開始撰寫。";
+    text.classList.toggle("is-empty", !current.value);
+    background.setAttribute("aria-pressed", String(current === story));
+    looks.setAttribute("aria-pressed", String(current === appearance));
+    content.replaceChildren(heading, text);
+    content.scrollTop = 0;
+    if (edit && edit.parentElement !== actions) actions.replaceChildren(background, edit, looks);
+  }
+  function endEdit() {
+    read(current);
+    edit.focus();
+  }
+  function beginEdit() {
+    draft = document.createElement("textarea");
+    draft.dataset.stateTransient = "true";
+    draft.setAttribute("aria-label", heading.textContent);
+    draft.value = current.value;
+    const note = createCharacterProfileHint(draft, CHARACTER_PROFILE_LIMITS[current.id]);
+    const save = button("儲存", async () => {
+      if (current.value === draft.value) return endEdit();
+      if (owner !== window.WorkspaceCharacters?.getActive()?.id) {
+        window.AppDialog.notify("角色已切換。請先複製草稿，再重新開啟角色介紹。", { tone: "error" });
+        return;
+      }
+      saving = save.disabled = cancel.disabled = draft.readOnly = true;
+      try {
+        const result = await runCharacterTransaction(() => {
+          current.value = draft.value;
+          return { ok: true };
+        });
+        if (result.ok) endEdit();
+        else window.AppDialog.notify("角色介紹未儲存，草稿已保留。請重試或先複製文字。", { tone: "error" });
+      } finally {
+        saving = false;
+        if (draft) save.disabled = cancel.disabled = draft.readOnly = false;
+      }
+    }, true);
+    const cancel = button("取消", endEdit);
+    content.replaceChildren(heading, draft, note);
+    actions.replaceChildren(save, cancel);
+    draft.focus();
+  }
+  read(current);
+  window.AppDialog.showContent({
+    title: "角色介紹", headerNote: name, variant: "character-profile", content, trigger,
+    allowNested: true, showActions: false, initialFocus: "content",
+    confirmClose() {
+      if (saving) return false;
+      if (!draft || draft.value === current.value) return true;
+      return window.AppDialog.requestDecision({
+        title: "捨棄未儲存的修改？", message: "關閉後將保留上次儲存的內容。",
+        cancelLabel: "繼續編輯", confirmLabel: "捨棄修改", intent: "danger", trigger: draft
+      });
+    }
+  });
+  // 保持 AppDialog 的固定操作列位置，讓儲存失敗等提示顯示在按鈕上方。
+  if (actions.childElementCount) content.closest(".app-dialog__body").after(actions);
+}
+
 function renderOriginViewRow(field, panel, current, viewed) {
   const config = ORIGIN_VIEW_FIELDS[field];
   const title = panel.querySelector(`:scope > [data-feature-title="${field}"]`);
   let row = panel.querySelector(":scope > .class-view-row");
   const select = document.getElementById(field);
   const option = getOriginOption(field, viewed);
-  const show = Boolean(title) && !title.hidden && Boolean(option) && !option.disabled && viewed !== current
-    && !readingCharacterRules && !browsingCharacterRules && window.SHARE_MODE !== true && !select?.disabled;
+  // 分享時只能讀角色自己的介紹。即使未選背景或種族，對應分頁仍可閱讀收到的文字。
+  const show = title && !readingCharacterRules && !browsingCharacterRules && (window.SHARE_MODE
+    ? current === viewed && document.getElementById(field === "background" ? "character-story" : "character-appearance")?.value.trim()
+    : !title.hidden && option && !option.disabled && !select?.disabled);
   if (!show) {
     row?.remove();
     title?.classList.remove("has-class-view-row");
@@ -2817,13 +2948,23 @@ function renderOriginViewRow(field, panel, current, viewed) {
     row.className = "class-view-row";
     title.after(row);
   }
-  const plainName = getOriginPlainName(field, option);
-  const button = createClassViewButton(current ? `更換${config.label}：${plainName}` : `選擇${config.label}：${plainName}`, {
-    accent: true,
-    label: current ? `把角色的${config.label}換成${plainName}` : `選擇${plainName}作為角色的${config.label}`
-  });
-  button.dataset.originViewAction = current ? "change" : "choose";
-  button.addEventListener("click", () => { void chooseOriginFromView(field, viewed, button); });
+  let button;
+  if (current === viewed) {
+    // 存檔失敗還原角色會重畫這一列，保留原入口讓視窗關閉後焦點能回來。
+    if (row.querySelector('[data-origin-view-action="profile"]')) return;
+    button = createClassViewButton(field === "background" ? "背景故事與性格" : "外貌", { accent: true });
+    button.dataset.originViewAction = "profile";
+    button.setAttribute("aria-haspopup", "dialog");
+    button.addEventListener("click", () => openCharacterProfile(field, button));
+  } else {
+    const plainName = getOriginPlainName(field, option);
+    button = createClassViewButton(current ? `更換${config.label}：${plainName}` : `選擇${config.label}：${plainName}`, {
+      accent: true,
+      label: current ? `把角色的${config.label}換成${plainName}` : `選擇${plainName}作為角色的${config.label}`
+    });
+    button.dataset.originViewAction = current ? "change" : "choose";
+    button.addEventListener("click", () => { void chooseOriginFromView(field, viewed, button); });
+  }
   row.replaceChildren(Object.assign(document.createElement("span"), { className: "class-view-row__subclass" }), button);
   title.classList.add("has-class-view-row");
 }

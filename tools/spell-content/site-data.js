@@ -148,6 +148,7 @@ function spellText(spell) {
       school: header["學派"],
       castingTime: header["施法時間"],
       range: header["射程"],
+      ...(site.pdfAttackNote ? { pdfAttackNote: site.pdfAttackNote } : {}),
       components: header["成分"],
       ...(site.material ? { material: site.material } : {}),
       duration: header["持續時間"]

@@ -100,6 +100,17 @@ async function copyShareUrl() {
   shareDialogPending = true;
   try {
     const state = collectShareState();
+    // 文字跟角色一起取快照。分享視窗內可逐項取消，重試時只帶仍有勾選的內容。
+    const profiles = [
+      ["character-appearance", "附上外貌描述"],
+      ["character-story", "附上背景故事與性格"]
+    ].flatMap(([id, label]) => {
+      const value = document.getElementById(id).value;
+      if (!value?.trim()) return [];
+      const { recommended } = CHARACTER_PROFILE_LIMITS[id];
+      const available = characterProfileLength(value) <= recommended;
+      return [{ id, value, available, label: available ? label : `${label}（超過分享上限 ${recommended} 字）` }];
+    });
     const avatarSource = window.dndStorage.getItem(TABLETOP_AVATAR_STORAGE_KEY);
     const owner = window.WorkspaceCharacters.getActive()?.id;
     let preparedAvatar;
@@ -120,21 +131,24 @@ async function copyShareUrl() {
       renderContent(body, dialog) {
         const attachments = document.createElement("div");
         attachments.className = "share-dialog__attachments";
-        const addChoice = (text, available) => {
+        const addChoice = (text, available, checked = false) => {
           const label = document.createElement("label");
           const check = document.createElement("input");
           check.type = "checkbox";
+          check.checked = checked;
           check.disabled = !available;
           check.dataset.stateTransient = "true";
           const name = document.createElement("span");
           name.textContent = text;
           label.append(check, name);
           attachments.appendChild(label);
-          return { check, name, available };
+          return { label, check, name, available };
         };
+        const profileChoices = profiles.map(({ id, value, label, available }) =>
+          ({ id, value, ...addChoice(label, available, available) }));
         const avatar = addChoice("附上角色頭像", isValidTabletopAvatar(avatarSource));
         const journal = addChoice("附上整本冒險日誌", false);
-        const choices = [avatar, journal];
+        const choices = [...profileChoices, avatar, journal];
         const options = document.createElement("div");
         options.className = "share-dialog__options";
         options.setAttribute("role", "group");
@@ -147,6 +161,9 @@ async function copyShareUrl() {
         exportCharacter.addEventListener("click", () => dialog.close({ exportCharacter: true, includeJournal: journal.check.checked }));
         let busy = false;
         const updateControls = () => {
+          avatar.label.hidden = !avatar.available;
+          journal.label.hidden = !journal.available;
+          attachments.hidden = !profileChoices.length && !avatar.available && !journal.available;
           choices.forEach(choice => { choice.check.disabled = busy || !choice.available; });
           cards.forEach(card => { card.button.disabled = busy || Boolean(card.unavailable); });
         };
@@ -157,6 +174,10 @@ async function copyShareUrl() {
         };
         for (const { check } of choices) check.addEventListener("change", clearError);
         const prepareSnapshot = async () => {
+          const snapshot = { ...state };
+          for (const { id, value, check, available } of profileChoices) {
+            if (available && check.checked) snapshot[id] = value;
+          }
           const extras = {};
           if (avatar.check.checked) {
             try {
@@ -175,8 +196,8 @@ async function copyShareUrl() {
               throw Object.assign(new Error("無法取得冒險日誌。你可以重試，或取消勾選日誌後再分享。"), { code: "share_attachment" });
             }
           }
-          validateCharacterState(state);
-          const snapshot = Object.keys(extras).length ? { ...state, __shareAttachments: extras } : state;
+          validateCharacterState(snapshot);
+          if (Object.keys(extras).length) snapshot.__shareAttachments = extras;
           assertCharacterJsonSize(JSON.stringify(snapshot));
           return snapshot;
         };
@@ -300,12 +321,13 @@ async function copyShareUrl() {
         status.setAttribute("role", "status");
         status.setAttribute("aria-live", "polite");
         status.hidden = true;
+        updateControls();
         body.append(attachments, options, status, exportCharacter, privacy);
         if (owner) {
           window.AdventureJournal.countPages(owner).then(count => {
             if (closed) return;
             journal.available = count > 0;
-            journal.name.textContent = count ? `附上整本冒險日誌（${count} 頁）` : "附上整本冒險日誌（尚無頁面）";
+            if (count) journal.name.textContent = `附上整本冒險日誌（${count} 頁）`;
             updateControls();
           }, () => {
             if (closed) return;

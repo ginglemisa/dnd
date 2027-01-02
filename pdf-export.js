@@ -7,6 +7,7 @@
       verticalPadding: settings.verticalPadding,
       lineHeightFactor: settings.lineHeightFactor,
       fieldLineHeightFactors: Object.freeze({ ...(settings.fieldLineHeightFactors || {}) }),
+      singleLineFontSizes: Object.freeze({ ...settings.singleLineFontSizes }),
       widthOnlyFitFields: Object.freeze([...(settings.widthOnlyFitFields || [])]),
       truncateAtMinimumFields: Object.freeze({ ...(settings.truncateAtMinimumFields || {}) }),
       centeredFields: Object.freeze([...(settings.centeredFields || [])]),
@@ -49,10 +50,10 @@
   const OFFICIAL_SPELL_ROW_SUFFIXES = Array.from('123456789abcdefghijklmnopqrstu');
   const OFFICIAL_SPELL_NOTE_FIELDS = OFFICIAL_SPELL_ROW_SUFFIXES.map((suffix) => `spnt-${suffix}`);
   const OFFICIAL_WEAPON_NOTE_FIELDS = Array.from({ length: 6 }, (_, index) => `note${index + 1}`);
+  const OFFICIAL_NOTE_FIELDS = [...OFFICIAL_WEAPON_NOTE_FIELDS, ...OFFICIAL_SPELL_NOTE_FIELDS];
   const OFFICIAL_MEASURED_WRAP_FIELDS = Object.freeze([
-    'class-a-1', 'class-a-2', 'speice-trat', 'feat-trat', 'wp_pro', 'tool_pro', 'Lang', 'Equip',
-    ...OFFICIAL_WEAPON_NOTE_FIELDS,
-    ...OFFICIAL_SPELL_NOTE_FIELDS
+    'class-a-1', 'class-a-2', 'speice-trat', 'feat-trat', 'wp_pro', 'tool_pro', 'Lang', 'Equip', 'BG_AND_PER', 'APP',
+    ...OFFICIAL_NOTE_FIELDS
   ]);
 
   function createOfficialPdfLayoutSettings(overrides = {}) {
@@ -68,8 +69,9 @@
         'speice-trat': 7,
         'feat-trat': 7,
         Equip: 7,
-        ...Object.fromEntries(OFFICIAL_SPELL_NOTE_FIELDS.map((fieldName) => [fieldName, 5.5])),
-        ...Object.fromEntries(OFFICIAL_WEAPON_NOTE_FIELDS.map((fieldName) => [fieldName, 5.5]))
+        BG_AND_PER: 8,
+        APP: 8,
+        ...Object.fromEntries(OFFICIAL_NOTE_FIELDS.map((fieldName) => [fieldName, 5.5]))
       },
       horizontalPadding: 4,
       verticalPadding: 2,
@@ -96,6 +98,9 @@
         Ali: 10,
         Lang: 9,
         Equip: 9,
+        MI1: 10, MI2: 10, MI3: 10,
+        BG_AND_PER: 10,
+        APP: 9,
         wp_pro: 9,
         tool_pro: 9,
         'class-a-1': 9,
@@ -132,7 +137,7 @@
       measuredWrapFields: OFFICIAL_MEASURED_WRAP_FIELDS,
       listWrapFields: ['Equip'],
       editableFixedMultilineFields: ['speice-trat', 'feat-trat', 'class-a-1'],
-      editableScrollableFields: ['class-a-2', 'wp_pro', 'tool_pro', 'Lang', 'Equip'],
+      editableScrollableFields: ['class-a-2', 'wp_pro', 'tool_pro', 'Lang', 'Equip', 'BG_AND_PER', 'APP'],
       // The appearance box's image button; its CJK prefix is stored in an
       // encoding that decodes differently across readers.
       avatarFieldSuffix: '_af_image',
@@ -220,8 +225,8 @@
       // 可編輯版的無襯線字基線較低，稍微上移，避免文字壓到標籤底線。
       fieldAdjustments: {
         weaponsProficiency1: WEAPON_PROFICIENCY_BOUNDS,
-        // 三職含兩位數等級與 /... 在 8 pt 需要 57.84 pt，左右各借 0.5 pt 留白。
-        Subclass1: { dy: 1.5, dx: -0.5, width: 62 }, Class1: { dy: 1.5 },
+        // 三職含兩位數等級、三個雙字子職加 /... 在 8 pt 分別需 57.84、64.08 pt。
+        Subclass1: { dy: 1.5, dx: -0.5, width: 62 }, Class1: { dy: 1.5, dx: -0.5, width: 69 },
         Specie1: { dy: 1.5 }, Background2: { dy: 1.5 },
         alignment1: { dy: 1.5 }, language1: { dy: 1.5 },
         proficiencyBonus1: { dy: 0.5 },
@@ -258,7 +263,7 @@
       },
       fixedFontSizes: {
         Name2: 12,
-        proficiencyBonus1: 8,
+        proficiencyBonus1: 8.5,
         classFeatures1: 9.2,
         classFeatures2: 9.2,
         specie_features1: 8.8,
@@ -329,13 +334,17 @@
       ],
       fieldAdjustments: {
         weaponsProficiency1: WEAPON_PROFICIENCY_BOUNDS,
+        // 宋體在 8 pt 的三職與三子職（含 /...）各需約 59.6、65.64 pt。
+        Subclass1: { dx: -1, width: 63 }, Class1: { dx: -0.5, width: 69 },
         Name1: { expandLeft: 8, width: 140.47 }
       },
       spellRows: { count: SPELL_ROW_COUNT, fontSize: 11, alignment: 'right' },
       spellNotes: { fontSizes: [16, 13, 10], truncateAtMinimum: true }
     }),
     'official-editable': createOfficialPdfLayoutSettings({ keepDrawnSizeFields: OFFICIAL_MEASURED_WRAP_FIELDS }),
-    'official-compact': createOfficialPdfLayoutSettings()
+    'official-compact': createOfficialPdfLayoutSettings({
+      singleLineFontSizes: Object.fromEntries(OFFICIAL_NOTE_FIELDS.map(name => [name, 9]))
+    })
   });
 
   const SHARED_PDF_SOURCE_PATH = '5e_char_sheet.pdf';
@@ -817,9 +826,9 @@
     const fontBytes = await getCjkFontBytes(profile.fontPath);
     if (!fontBytes) throw new Error('字型載入失敗');
     const cjkFont = await pdfDoc.embedFont(fontBytes, { subset: profile.subsetFont });
-    // 空白橫式角色卡可能沒有任何文字。fontkit 無法寫出空的 CFF 子集，
+    // 空白角色卡可能沒有任何文字。fontkit 無法寫出空的 CFF 子集，
     // 預先收錄空格即可讓空白卡照常完成匯出，不會在頁面畫出額外文字。
-    if (profile.layoutId === 'compact') cjkFont.encodeText(' ');
+    if (profile.subsetFont) cjkFont.encodeText(' ');
     return { font: cjkFont, fontName: cjkFont?.name || '', fontPath: profile.fontPath };
   }
 
@@ -1129,6 +1138,17 @@
         return;
       }
       const preferredSize = appearanceFontSizes[fieldName] || getPreferredFontSize(fieldName, field, layoutSettings);
+      // 直式列印版的短備註用單行基線垂直置中。若需縮得比原字級更小，仍按多行排版。
+      const singleLineSize = layoutSettings.singleLineFontSizes[fieldName];
+      if (singleLineSize && field.getText() && !/[\r\n]/.test(field.getText())) {
+        const size = getWidthFittedFontSize(field, cjkFont, singleLineSize, layoutSettings);
+        if (size >= preferredSize) {
+          field.disableMultiline();
+          field.setFontSize(size);
+          field.defaultUpdateAppearances(cjkFont);
+          return;
+        }
+      }
       const { fontSize, lines, overflow } = layoutMeasuredWrapField(field, cjkFont, preferredSize, layoutSettings);
       const wrappedText = lines.join('\n');
       // 直式以 1.15 倍字高估算，pdf-lib 預設則隔 1.2 倍才畫下一行。
@@ -1160,6 +1180,28 @@
         );
       }
     });
+  }
+
+  // 列印版先用滿左欄的正常字級行數。兩欄都放不下時，將右欄的筆記計入分欄，
+  // 讓後續的字級調整與詳頁溢位檢查使用相同的分行。
+  function arrangeCompactClassFeatures(form, font, payload, details, profile, portrait) {
+    if (!details.classSummary?.length) return;
+    const layout = getPdfLayoutSettings(profile);
+    const names = portrait ? ['class-a-1', 'class-a-2'] : ['classFeatures1', 'classFeatures2'];
+    const fields = names.map(name => form.getTextField(name));
+    const width = Math.min(...fields.map(field => getMeasuredWrapWidth(field, layout)));
+    const height = Math.min(...fields.map(field => getTextFieldRectangle(field).height)) - 6;
+    const size = getPreferredFontSize(names[0], fields[0], layout);
+    // 直式使用正常初繪行距，避免末行碰到左下角的斜框。橫式與 fitLandscapeClassFeatures 相同。
+    const leading = portrait ? font.heightAtSize(size) * 1.2 : size * 1.25;
+    const wrap = text => wrapPdfTextToWidth(text, value => font.widthOfTextAtSize(value, size), width);
+    const lines = wrap(normalizePdfOutputText(details.classSummary.join('\n'), profile));
+    const notes = normalizePdfOutputText(details.notes || '', profile).replace(/\r/g, '').replace(/\t/g, ' ');
+    const count = lines.length + (notes ? wrap(notes).length : 0);
+    let split = Math.max(Math.floor(height / leading), Math.ceil(count / 2));
+    if (split < lines.length && /^【.+】$/u.test(lines[split - 1])) split--;
+    payload[names[0]] = lines.slice(0, split).join('\n');
+    payload[names[1]] = [...lines.slice(split), notes].filter(Boolean).join('\n');
   }
 
   // 橫式角色紙的特性欄預設只放得下十行。高等兼職兩欄要用相同的行距，
@@ -1202,14 +1244,33 @@
     return shortened ? `${shortened}${suffix}` : suffix;
   }
 
+  // 同調欄一列一件。太長時在原欄留下提示，完整名稱隨裝備一起量測、續印，
+  // 即使不附物品詳情，紙本也能對回同調狀態。
+  function fitAttunedNames(form, font, layout, payload, portrait) {
+    const full = [];
+    for (let n = 1; n <= 3; n++) {
+      const field = (portrait ? 'MI' : 'attunedItem') + n;
+      const name = payload[field];
+      if (!name) continue;
+      const width = getMeasuredWrapWidth(form.getTextField(field), layout);
+      const preview = truncateTextToWidth(name, font, 7, width);
+      if (preview !== name) {
+        payload[field] = preview;
+        full.push(`同調 ${n}：${name}`);
+      }
+    }
+    const gear = portrait ? 'Equip' : 'equipment1';
+    if (full.length) payload[gear] = [...full, payload[gear]].filter(Boolean).join('\n');
+  }
+
   // 職業、子職欄（橫式 Class1／Subclass1、官方直式 class／sub；四種版面同一套，使用者 12-02）：先降字級，最低 8 pt，之後不再降；
-  // 8 pt 還放不下時截斷，在放得下的最後一個字後面寫半形「...」（「...」本身也在框內）。兼職時的簡寫在 pdf-field-map.js。
+  // 8 pt 還放不下時，先保留完整的職業／子職和 /...。單一長名仍可在字尾截短。
   const CLASS_NAME_FIELDS = Object.freeze(['Class1', 'Subclass1', 'class', 'sub']);
   const CLASS_NAME_MIN_FONT_SIZE = 8;
   // 這一次匯出在 8 pt 截斷過的職業、子職欄（fitPayloadTextFields 開頭清空；可編輯版的外觀字級讀它）。
   const truncatedClassNameFields = new Set();
 
-  function fitClassNameField(field, cjkFont, preferredSize, layoutSettings) {
+  function fitClassNameField(field, cjkFont, preferredSize, layoutSettings, parts) {
     const text = (field.getText?.() || '').replace(/\r?\n/g, ' ').trim();
     const rectangle = getTextFieldRectangle(field);
     const preferred = Math.max(CLASS_NAME_MIN_FONT_SIZE, preferredSize || CLASS_NAME_MIN_FONT_SIZE);
@@ -1223,7 +1284,18 @@
     const fitted = Math.floor(Math.min(preferred, maxByWidth, maxByHeight) * 10 + 1e-6) / 10;
     if (fitted >= CLASS_NAME_MIN_FONT_SIZE) return fitted;
     if (cjkFont.widthOfTextAtSize(text, CLASS_NAME_MIN_FONT_SIZE) > usableWidth) {
-      field.setText(truncateTextToWidth(text, cjkFont, CLASS_NAME_MIN_FONT_SIZE, usableWidth, '...'));
+      let shortened;
+      if (parts?.length > 1) {
+        for (let n = parts.length - 1; n > 0; n--) {
+          const group = parts.slice(0, n).join('/') + '/...';
+          if (cjkFont.widthOfTextAtSize(group, CLASS_NAME_MIN_FONT_SIZE) <= usableWidth) {
+            shortened = group;
+            break;
+          }
+        }
+        if (!shortened) shortened = truncateTextToWidth(parts[0] + '/...', cjkFont, CLASS_NAME_MIN_FONT_SIZE, usableWidth, '/...');
+      }
+      field.setText(shortened || truncateTextToWidth(text, cjkFont, CLASS_NAME_MIN_FONT_SIZE, usableWidth, '...'));
       truncatedClassNameFields.add(field.getName());
     }
     return CLASS_NAME_MIN_FONT_SIZE;
@@ -1438,7 +1510,7 @@
     });
   }
 
-  function fitPayloadTextFields(form, payload, cjkFont, layoutSettings) {
+  function fitPayloadTextFields(form, payload, cjkFont, layoutSettings, classNameParts) {
     truncatedClassNameFields.clear();
     Object.entries(payload).forEach(([fieldName, value]) => {
       if (typeof value === 'boolean') return;
@@ -1452,7 +1524,7 @@
         const preferredSize = getPreferredFontSize(fieldName, field, layoutSettings);
         const matchingRule = getMatchingPatternFontRule(fieldName, layoutSettings);
         const fontSize = CLASS_NAME_FIELDS.includes(fieldName)
-          ? fitClassNameField(field, cjkFont, preferredSize, layoutSettings)
+          ? fitClassNameField(field, cjkFont, preferredSize, layoutSettings, classNameParts?.[fieldName])
           : layoutSettings.fixedFontSizes[fieldName] || matchingRule?.fixed
           ? preferredSize
           : layoutSettings.widthOnlyFitFields.includes(fieldName)
@@ -1610,13 +1682,30 @@
   const DETAIL_TOP = 539;
   const DETAIL_BOTTOM = 32;
   const DETAIL_SECTION_HEIGHT = 25;
-  const SPELL_ROWS_PER_PAGE = 25;
+  const SPELL_ROW_HEIGHT = 19.25;
+  const SPELL_HEADER_HEIGHT = 23;
   const SPELL_COLUMNS = [
     ['sp-level-', '環', 27], ['sp-name-', '法術名稱', 135], ['sp-source-', '來源', 121],
     ['sp-cast-time-', '施法時間', 71], ['sp-range-', '射程', 82],
     ['sp-c-', '專注', 32, true], ['sp-r-', '儀式', 32, true], ['sp-m-', '材料', 32, true],
     ['note', '學派、持續時間與備註', 266]
   ];
+
+  // 橫式直接排在特性後。直式只有原欄放不下的項目列全文，兩段分別記錄起頁。
+  function appendCharacterProfile(sections, fields, measure, reserve) {
+    const items = [];
+    for (const [field, title] of [['APP', '外貌'], ['BG_AND_PER', '背景故事與性格']]) {
+      const text = fields?.[field];
+      if (!text) continue;
+      if (measure) {
+        const fitted = measure(field, text);
+        if (!fitted.overflow) continue;
+        reserve(field, 'profile', '全文', fitted.lines);
+      }
+      items.push({ title, text, guideField: field });
+    }
+    if (items.length) sections.push({ kind: 'profile', title: '角色介紹', items });
+  }
 
   function paginateDetails(sections, font, editable, previousPages, portrait = false) {
     const columns = portrait ? 2 : 3;
@@ -1662,8 +1751,9 @@
         do {
           const required = bodyHeight(lines);
           const whole = titleHeight + 5 + required + DETAIL_SECTION_HEIGHT;
+          // 角色介紹優先利用職業特性後的餘白，可跨欄接續；一般規則盡量整筆放在同一欄。
           if (space() < Math.min(2, lines.length) * bodyLine
-            || (required > space() && whole <= columnTop - DETAIL_BOTTOM)) {
+            || (section.kind !== 'profile' && required > space() && whole <= columnTop - DETAIL_BOTTOM)) {
             nextColumn();
             heading = true;
           }
@@ -1763,8 +1853,9 @@
       const rows = list => Math.max(2, list.length > 4 && portrait ? Math.ceil(list.length / 2) : list.length);
       const pact = i === 0 ? details.pact : null;
       const height = list => list.length ? 50 + rows(list) * 21 : 0;
-      pages.push({ jobs, magic, pact, offset: i,
-        height: height(jobs) + height(magic) + (jobs.length && magic.length ? 10 : 0) + (pact ? 42 : 0) });
+      const tables = portrait ? height(jobs) + height(magic) + (jobs.length && magic.length ? 10 : 0)
+        : Math.max(height(jobs), height(magic));
+      pages.push({ jobs, magic, pact, offset: i, height: tables + (pact ? 42 : 0) });
     }
     return pages;
   }
@@ -1811,20 +1902,24 @@
         const left = x + 6 + w*c;
         if (c) line(left, start-24, left, start-h+5, 0.95, 0.16);
         let cell = left;
-        labels.forEach((heading, j) => {
+        const cells = labels.map((heading, j) => {
           const span = w * ratios[j] / 100;
           text(heading, cell, start-34, 8.55, span, 0.26);
           if (j) line(cell, start-26, cell, start-h+6);
-          for (let k = 0; k < count; k++) {
-            const n = c*count + k;
-            const y = start-44-k*21;
-            if (!j) line(left+2, y, left+w-2, y);
+          const x = cell + 1;
+          cell += span;
+          return { x, span };
+        });
+        for (let k = 0; k < count; k++) {
+          const n = c*count + k;
+          const y = start-44-k*21;
+          line(left+2, y, left+w-2, y);
+          cells.forEach(({ x, span }, j) => {
             const v = rows[n]?.[j] || '';
             const size = Math.min(10, (span - 6) / (font.widthOfTextAtSize(v, 1) || 1));
-            addText(page, id + '-' + (offset+n+1) + '-' + (j+1), v, cell+1, y, span-2, 20, size, false, true);
-          }
-          cell += span;
-        });
+            addText(page, id + '-' + (offset+n+1) + '-' + (j+1), v, x, y, span-2, 20, size, false, true);
+          });
+        }
       }
       return start - h;
     };
@@ -1843,21 +1938,93 @@
         else form.createCheckBox('pact-spent-' + (j+1)).addToPage(page, { x, y: y-21, width: 10, height: 10, borderWidth: 0.8 });
       }
       text('短休或長休後恢復', 276, y-16, 9, 120, 0.3);
-      y -= 32;
     }
-    if (!portrait) {
-      const noteTop = y - 32;
-      text('職業與施法筆記', 22, noteTop+12, 10, 80);
-      for (let j = 0; j < 2; j++) {
-        const x = 22 + j*408;
-        if (compact) for (let b = noteTop-20; b > 35; b -= 21) line(x,b,x+390,b);
-        else addText(page, 'overview-notes-' + (offset+j+1), '', x, noteTop, 390, noteTop-34, 10, true);
+  }
+
+  // 橫式兩表並排，從較低的表底（含契約法術位）接續。後續整頁可放 25 列。
+  function planLandscapeFronts(details, profile) {
+    const fronts = planOverviews(details, profile, false).map(overview => ({ overview }));
+    for (let i = 0; i < details.spells.length;) {
+      let sheet = fronts.at(-1);
+      if (!sheet || sheet.first) {
+        sheet = {};
+        fronts.push(sheet);
       }
+      const top = DETAIL_TOP - (sheet.overview ? sheet.overview.height + 10 : 0);
+      const capacity = Math.floor((top - SPELL_HEADER_HEIGHT - DETAIL_BOTTOM) / SPELL_ROW_HEIGHT);
+      const count = Math.min(capacity, details.spells.length - i);
+      // 合頁保留兩列給玩家添寫，再將剩餘空間留作筆記。空白列不另開頁。
+      const rows = sheet.overview ? Math.min(capacity, count + 2) : capacity;
+      Object.assign(sheet, { top, first: SPELL_ROW_COUNT + i + 1, count, rows });
+      i += count;
     }
+    return fronts;
+  }
+
+  // 橫式專長標題略寬時，以 0.2 pt 為單位微調該行，其餘文字維持原字級。
+  function compactFeatSize(font, text, width, preferred) {
+    return Math.min(preferred, Math.floor(width / font.widthOfTextAtSize(text, 1) * 5) / 5);
+  }
+
+  function arrangeCompactLandscapeFeats(form, font, payload, details, profile) {
+    if (!details.featLines) return;
+    const layout = getPdfLayoutSettings(profile);
+    const field = form.getTextField('feats1');
+    const width = getMeasuredWrapWidth(field, layout);
+    const preferred = layout.fixedFontSizes.feats1;
+    const capacity = Math.floor((getTextFieldRectangle(field).height - 4) / (font.heightAtSize(preferred) * 1.2));
+    const wrap = lines => lines.map(value => {
+      const text = normalizePdfOutputText(value, profile);
+      if (!text.includes('\n') && compactFeatSize(font, text, width, preferred) >= 8) return [text];
+      return wrapPdfTextToWidth(text, line => font.widthOfTextAtSize(line, preferred), width);
+    });
+    let groups = wrap(details.featLines.detailed);
+    if (groups.flat().length > capacity) groups = wrap(details.featLines.brief);
+    let count = groups.flat().length;
+    details.featsOverflow = count > capacity;
+    // 附頁指引預留一行，最後一筆要能完整印出。
+    if (details.featsOverflow) {
+      while (groups.length && count >= capacity) count -= groups.pop().length;
+    }
+    payload.feats1 = groups.flat().join('\n');
+  }
+
+  function drawCompactLandscapeValues(form, font, layout) {
+    const { degrees, drawText, grayscale } = globalScope.PDFLib;
+    const text = (value, size, x, y) => drawText(font.encodeText(value), {
+      font: font.name, size, x, y, color: grayscale(0), rotate: degrees(0), xSkew: degrees(0), ySkew: degrees(0)
+    });
+    const feats = form.getTextField('feats1');
+    const lines = (feats.getText() || '').split('\n');
+    const preferred = layout.fixedFontSizes.feats1;
+    const width = getMeasuredWrapWidth(feats, layout);
+    if (lines.some(line => font.widthOfTextAtSize(line, preferred) > width)) {
+      const rect = getTextFieldRectangle(feats);
+      const leading = font.heightAtSize(preferred) * 1.2;
+      feats.updateAppearances(font, () => lines.flatMap((line, i) => {
+        const size = compactFeatSize(font, line, width, preferred);
+        return text(line, size, (rect.width - font.widthOfTextAtSize(line, size)) / 2, rect.height - 2 - (i + 1) * leading);
+      }));
+    }
+    // 正負號和兩位數分開量測，字面中心對齊，整組置中。一般一位數維持範本外觀。
+    const initiative = form.getTextField('initiative1');
+    const match = /^([+−-])(\d{2,})$/u.exec(initiative.getText() || '');
+    if (!match) return;
+    const [, sign, digits] = match;
+    const rect = getTextFieldRectangle(initiative);
+    const unitWidth = font.widthOfTextAtSize(sign, 0.65) + font.widthOfTextAtSize(digits, 1);
+    const size = Math.min(20, getMeasuredWrapWidth(initiative, layout) / unitWidth);
+    const x = (rect.width - unitWidth * size) / 2;
+    const y = rect.height / 2;
+    initiative.updateAppearances(font, () => [
+      ...text(sign, size * 0.65, x, y - size * 0.65 * (sign === '-' ? 0.28 : 0.36)),
+      ...text(digits, size, x + font.widthOfTextAtSize(sign, size * 0.65), y - size * 0.37)
+    ]);
   }
 
   function planLandscapePages(form, font, payload, details, profile) {
     const { sections, spells, notes, classSummary } = details;
+    appendCharacterProfile(sections, details.characterProfile);
     const overflow = [];
     const layout = getPdfLayoutSettings(profile);
     const normalize = text => normalizePdfOutputText(text || '', profile);
@@ -1906,7 +2073,7 @@
       const damage = `dmg_type_${slot}`;
       const note = `wp-note-${slot}`;
       if (!payload[name] && !payload[damage] && !payload[note]) continue;
-      const title = payload[name] || `攻擊 ${slot}`;
+      const title = details.fullAttackNames?.[name] || payload[name] || `攻擊 ${slot}`;
       const damageSize = layout.truncateAtMinimumFields[damage] || layout.minFontSize;
       if (payload[damage] && font.widthOfTextAtSize(payload[damage], damageSize)
         > getMeasuredWrapWidth(form.getTextField(damage), layout) + 1e-6) {
@@ -1917,7 +2084,7 @@
       const nameSize = layout.truncateAtMinimumFields[name] || layout.minFontSize;
       if (payload[note] && font.widthOfTextAtSize(payload[note], noteSize) > noteWidth) {
         overflow.push({ title: `${title} ｜ 備註`, text: payload[note], guideField: note });
-      } else if (payload[name] && font.widthOfTextAtSize(title, nameSize) > getMeasuredWrapWidth(form.getTextField(name), layout)) {
+      } else if (payload[name] && font.widthOfTextAtSize(payload[name], nameSize) > getMeasuredWrapWidth(form.getTextField(name), layout)) {
         const full = [title, payload[note]].filter(Boolean).join('  ');
         if (font.widthOfTextAtSize(full, noteSize) <= noteWidth) payload[note] = full;
         else overflow.push({ title: `攻擊 ${slot} ｜ 名稱`, text: title });
@@ -1958,15 +2125,10 @@
         item.text = normalize(item.text);
       }
     }
-    const overviews = planOverviews(details, profile, false);
-    // 第 2 頁已列出前 20 筆法術，續表從第 3 頁接續。所有詳頁指引
-    // 和表單欄位順序都依「法術續表、職業總覽、特性與補充」排列。
-    const spellPages = Math.ceil(spells.length / SPELL_ROWS_PER_PAGE);
-    const beforeDetails = 2 + spellPages + overviews.length;
-    const { pages, firstPage } = paginateDetails(sections, font, !profile.flattenForm, beforeDetails);
-    if (spellPages) firstPage.spells = 3;
-    if (overviews.length) firstPage.overview = 3 + spellPages;
-    if (pages.length) firstPage.details = beforeDetails + 1;
+    const fronts = planLandscapeFronts(details, profile);
+    const { pages, firstPage } = paginateDetails(sections, font, !profile.flattenForm, 2 + fronts.length);
+    if (spells.length) firstPage.spells = 3 + fronts.findIndex(sheet => sheet.first);
+    if (fronts[0]?.overview) firstPage.overview = 3;
     const attackGuides = {};
     for (const item of overflow) {
       if (item.field) payload[item.field] = `${item.title}見第 ${firstPage.notes} 頁起`;
@@ -1985,7 +2147,7 @@
       const summary = classSummary.flatMap(line => wrapSummary(normalize(line))).slice(0, 2 * limit - 1);
       const split = Math.ceil(summary.length / 2);
       payload.classFeatures1 = summary.slice(0, split).join('\n');
-      payload.classFeatures2 = [...summary.slice(split), '完整特性與筆記見第 ' + (beforeDetails + 1) + ' 頁起'].join('\n');
+      payload.classFeatures2 = [...summary.slice(split), '完整特性與筆記見第 ' + (firstPage.class || firstPage.notes) + ' 頁起'].join('\n');
     }
     if (details.featsOverflow && firstPage.feats) {
       payload.feats1 = [...payload.feats1.split('\n').slice(0, 9), `詳見第${firstPage.feats}頁`].join('\n');
@@ -1993,13 +2155,13 @@
     if (details.raceSummary && details.raceSummary !== payload.specie_features1 && firstPage.race) {
       payload.specie_features1 = [...normalize(details.raceSummary).split('\n').slice(0, 9), `詳見第${firstPage.race}頁`].join('\n');
     }
-    return { pages, firstPage, spells, spellPages, overviews, attackGuides, compact: profile.flattenForm };
+    return { pages, firstPage, spells, fronts, attackGuides, compact: profile.flattenForm };
   }
 
   function appendLandscapePages(pdfDoc, form, font, plan, characterName, fontAlias) {
-    const { pages, spells, spellPages, firstPage, compact } = plan;
+    const { pages, spells, fronts, firstPage, compact } = plan;
     const { PDFName, grayscale } = globalScope.PDFLib;
-    const total = 2 + spellPages + plan.overviews.length + pages.length + plan.wildPages.length;
+    const total = 2 + fronts.length + pages.length + plan.wildPages.length + plan.magicPages.length;
     const ink = grayscale(0.09);
     const muted = grayscale(0.32);
     const lineColor = grayscale(0.75);
@@ -2028,25 +2190,22 @@
     };
     const addText = supplementTextWriter(pdfDoc, form, font, compact, fontAlias);
     if (firstPage.spells) label(pdfDoc.getPage(1), `法術續表見第 ${firstPage.spells} 頁起`, 218, 581, 9, muted);
-    for (let index = 0; index < spellPages; index++) {
-      const first = SPELL_ROW_COUNT + index * SPELL_ROWS_PER_PAGE + 1;
-      const last = Math.min(first + SPELL_ROWS_PER_PAGE - 1, SPELL_ROW_COUNT + spells.length);
-      const range = compact ? `${first}～${last}` : `${first}–${last}`;
-      const page = addPage('05', '法術續表', `第 ${range} 列`);
-      const rowHeight = 19.25;
-      const bottom = 516 - SPELL_ROWS_PER_PAGE * rowHeight;
-      page.drawRectangle({ x: 22, y: 516, width: 798, height: 23, color: grayscale(0.91) });
+    const drawSpells = (page, { top: header, first, rows }) => {
+      const rowHeight = SPELL_ROW_HEIGHT;
+      const start = header - SPELL_HEADER_HEIGHT;
+      const bottom = start - rows * rowHeight;
+      page.drawRectangle({ x: 22, y: start, width: 798, height: SPELL_HEADER_HEIGHT, color: grayscale(0.91) });
       let x = 22;
       for (const [prefix, title, width, check] of SPELL_COLUMNS) {
         const offset = check || prefix === 'sp-level-' ? (width - font.widthOfTextAtSize(title, 9)) / 2 : 5;
-        label(page, title, x + offset, 523, 9);
-        if (x > 22) rule(page, x, 539, x, bottom);
+        label(page, title, x + offset, start + 7, 9);
+        if (x > 22) rule(page, x, header, x, bottom);
         x += width;
       }
-      for (let i = 0; i < SPELL_ROWS_PER_PAGE; i++) {
+      for (let i = 0; i < rows; i++) {
         const row = first + i;
         const fields = spells[row - SPELL_ROW_COUNT - 1] || {};
-        const top = 516 - rowHeight * i;
+        const top = start - rowHeight * i;
         rule(page, 22, top - rowHeight, 820, top - rowHeight);
         x = 22;
         for (const [prefix, , width, check] of SPELL_COLUMNS) {
@@ -2071,21 +2230,35 @@
           x += width;
         }
       }
+      return bottom;
+    };
+    for (const sheet of fronts) {
+      const { overview, first, count } = sheet;
+      const range = count > 1 ? first + (compact ? '～' : '–') + (first + count - 1) : first;
+      const subtitle = first ? (overview ? '法術續表　' : '') + '第 ' + range + ' 列' : '兼職與其他施法來源';
+      const page = addPage('05', overview ? '職業與施法' : '法術續表', subtitle);
+      if (overview) drawOverview(page, font, form, addText, overview, DETAIL_TOP, compact, false);
+      const bottom = first ? drawSpells(page, sheet) : DETAIL_TOP - overview.height;
+      const noteTop = bottom - 32;
+      if (!overview || noteTop < 56) continue;
+      label(page, '職業與施法筆記', 27, noteTop + 9, 10);
+      for (let j = 0; j < 2; j++) {
+        const x = 22 + j * 408;
+        if (compact) for (let b = noteTop - 20; b > 35; b -= 21) rule(page, x, b, x + 390, b);
+        else addText(page, 'overview-notes-' + (overview.offset + j + 1), '', x, noteTop, 390, noteTop - 34, 10, true);
+      }
     }
-    for (const overview of plan.overviews) {
-      const page = addPage('06', '職業與施法', '兼職與其他施法來源');
-      drawOverview(page, font, form, addText, overview, 539, compact, false);
-    }
-    if (pages.length || plan.overviews.length) {
-      const refs = [firstPage.overview && '職業  ' + firstPage.overview, firstPage.details && '特性  ' + firstPage.details,
-        firstPage.race && '種族  ' + firstPage.race, firstPage.feats && '專長  ' + firstPage.feats,
-        firstPage.notes && '補充  ' + firstPage.notes].filter(Boolean);
-      const index = refs.join('  /  ');
-      label(template, index, 813, 581, Math.min(8, 164 / font.widthOfTextAtSize(index, 1)), muted, true);
+    if (pages.length || firstPage.overview) {
+      const refs = [['overview', '職業'], ['race', '種族'], ['background', '背景'], ['feats', '專長'],
+        ['class', '特性'], ['profile', '介紹'], ['notes', '補充']].filter(([kind]) => firstPage[kind]);
+      let index = refs.map(([kind, title]) => title + ' ' + firstPage[kind]).join(' / ');
+      // 索引較多時先收掉空格，避免為了加入「介紹」把頁碼縮得太小。
+      if (font.widthOfTextAtSize(index, 7) > 164) index = index.replace(/ /g, '');
+      if (index) label(template, index, 813, 581, Math.min(8, 164 / font.widthOfTextAtSize(index, 1)), muted, true);
     }
     let id = 0;
-    for (const blocks of pages) {
-      const page = addPage('06', '特性與能力', '角色詳頁');
+    const drawDetails = (blocks, magic = false) => {
+      const page = magic ? addPage('08', '魔法物品詳情', '物品欄與裝備') : addPage('06', '特性與能力', '角色詳頁');
       for (const x of [285, 557]) rule(page, x, 538, x, 36);
       for (const block of blocks) {
         const x = 22 + block.column * 272;
@@ -2096,7 +2269,7 @@
           if (compact) {
             for (let y = top - 35; y > DETAIL_BOTTOM; y -= 22) rule(page, x + 2, y, x + DETAIL_COLUMN_WIDTH, y);
           } else {
-            addText(page, `memo-${block.column + 1}`, '', x + 2, top - 16, DETAIL_COLUMN_WIDTH - 2,
+            addText(page, `${magic ? 'magic-' : ''}memo-${block.column + 1}`, '', x + 2, top - 16, DETAIL_COLUMN_WIDTH - 2,
               top - 16 - DETAIL_BOTTOM, DETAIL_BODY_SIZE, true);
           }
           continue;
@@ -2108,21 +2281,23 @@
           label(page, block.section, x + 9, top - 14, size);
           continue;
         }
-        id++;
+        const key = (magic ? 'magic-item-' : 'detail-') + ++id;
         page.drawRectangle({ x: x + 1, y: top - 11, width: 4, height: 4, color: ink });
-        addText(page, `detail-${id}-title`, block.title, x + 9, top, DETAIL_COLUMN_WIDTH - 9, block.titleHeight,
+        addText(page, key + '-title', block.title, x + 9, top, DETAIL_COLUMN_WIDTH - 9, block.titleHeight,
           DETAIL_TITLE_SIZE, block.title.includes('\n'));
-        if (block.height) addText(page, `detail-${id}-text`, block.text, x + 2, top - block.titleHeight,
+        if (block.height) addText(page, key + '-text', block.text, x + 2, top - block.titleHeight,
           DETAIL_COLUMN_WIDTH - 2, block.height, DETAIL_BODY_SIZE, true);
       }
-    }
+    };
+    for (const blocks of pages) drawDetails(blocks);
     if (plan.wildPages.length) {
-      const createPage = heading => {
-        const page = addPage('07', heading, '已知野獸形態');
+      const createPage = (heading, section) => {
+        const page = addPage('07', heading, section);
         return { page, ...sheetLines(page, font) };
       };
       appendWildShapePages(pdfDoc, form, font, plan.wildPages, fontAlias, false, compact, createPage);
     }
+    for (const blocks of plan.magicPages) drawDetails(blocks, true);
   }
 
   const PORTRAIT_SPELL_COLUMNS = [
@@ -2150,6 +2325,7 @@
       appearanceSizes[field] = size;
       refs.push({ field, kind, label, lines });
     };
+    appendCharacterProfile(details.sections, payload, measure, reserve);
     for (const [field, kind, title, full] of [
       ['class-a-1', 'class', '職業能力', payload['class-a-1']],
       ['class-a-2', 'class', '職業能力', payload['class-a-2']],
@@ -2188,7 +2364,7 @@
       original('spt-'+suffix, '法術第 ' + (i+1) + ' 列施法時間');
       original(i ? 'spr-'+suffix : 'spr1', '法術第 ' + (i+1) + ' 列射程');
     });
-    for (const [idx, name] of [...OFFICIAL_WEAPON_NOTE_FIELDS, ...OFFICIAL_SPELL_NOTE_FIELDS].entries()) {
+    for (const [idx, name] of OFFICIAL_NOTE_FIELDS.entries()) {
       if (!payload[name] || !measure(name, payload[name]).overflow) continue;
       const label = idx < 6 ? '攻擊 ' + (idx + 1) : '法術第 ' + (idx - 5) + ' 列';
       extra.push({ title: label + '備註', text: payload[name], guideField: name });
@@ -2267,7 +2443,7 @@
       // 補充資料可能跨頁。欄題已有同頁的「詳見」時，末行留給摘要或筆記。
       const dest = firstPage[ref.field] || firstPage[ref.kind];
       if (!dest) continue;
-      if (ref.kind === 'notes' || dest !== firstPage[ref.kind]) {
+      if (ref.kind === 'profile' || ref.kind === 'notes' || dest !== firstPage[ref.kind]) {
         const guide = ref.label + '見第 ' + dest + ' 頁';
         while (ref.lines.length && measure(ref.field, [...ref.lines, guide].join('\n')).overflow) ref.lines.pop();
         ref.lines.push(guide);
@@ -2280,7 +2456,7 @@
   function appendPortraitPages(pdfDoc, form, font, plan, name, fontAlias) {
     const { compact, fronts, pages, firstPage } = plan;
     const { PDFName, grayscale } = globalScope.PDFLib;
-    const total = 2 + fronts.length + pages.length + plan.wildPages.length;
+    const total = 2 + fronts.length + pages.length + plan.wildPages.length + plan.magicPages.length;
     const addText = supplementTextWriter(pdfDoc, form, font, compact, fontAlias);
     // 原稿的欄題右側留白，只加列印用頁碼，不移動原有欄位。
     const guide = (n, right, y, label, dest) => {
@@ -2396,8 +2572,8 @@
       if (sheet.y >= 104) notes(drawing,22,sheet.y,568,sheet.y-35,'portrait-notes-'+pdfDoc.getPageCount());
     }
     let id = 0;
-    for (const blocks of pages) {
-      const drawing = createPage('特性與補充資料');
+    const drawDetails = (blocks, magic = false) => {
+      const drawing = createPage(magic ? '魔法物品詳情' : '特性與補充資料');
       const { page, frame, line, text } = drawing;
       for (let c = 0; c < 2; c++) {
         const x = 22 + 290*c;
@@ -2407,29 +2583,29 @@
         for (const b of column) {
           const top = b.top;
           if (b.memo) {
-            notes(drawing,x,top,278,top-32,'portrait-memo-'+(c+1));
+            notes(drawing,x,top,278,top-32,(magic ? 'magic-memo-' : 'portrait-memo-')+(c+1));
           } else if (b.section) {
             text(b.section, x+8, top-8, 11.2, 262);
             line(x+5, top-19, x+273, top-19, 0.85, 0.15);
           } else {
-            id++;
-            addText(page, 'detail-'+id+'-title', b.title, x+9, top, 257, b.titleHeight, DETAIL_TITLE_SIZE, b.title.includes('\n'));
-            if (b.height) addText(page, 'detail-'+id+'-text', b.text, x+9, top-b.titleHeight, 260, b.height, DETAIL_BODY_SIZE, true);
+            const key = (magic ? 'magic-item-' : 'detail-') + ++id;
+            addText(page, key+'-title', b.title, x+9, top, 257, b.titleHeight, DETAIL_TITLE_SIZE, b.title.includes('\n'));
+            if (b.height) addText(page, key+'-text', b.text, x+9, top-b.titleHeight, 260, b.height, DETAIL_BODY_SIZE, true);
             const bottom = top-b.titleHeight-b.height-1;
             if (bottom > 44) line(x+9, bottom, x+269, bottom, 0.45, 0.72);
           }
         }
       }
-    }
+    };
+    for (const blocks of pages) drawDetails(blocks);
     if (plan.wildPages.length) {
       appendWildShapePages(pdfDoc, form, font, plan.wildPages, fontAlias, true, compact, createPage);
     }
+    for (const blocks of plan.magicPages) drawDetails(blocks, true);
   }
 
-  // 野獸資料卡是圖鑑原值。動作沿用跑團清單的完整命中、傷害與附帶效果，
-  // 不從攻擊按鈕的摘要推算，也不把野獸生命值寫進角色欄位。
-  function planWildShapePages(state, font, portrait, details, profile) {
-    if (!details?.wildShapes?.length) return [];
+  // 各變身能力分開排頁，夥伴獨立一頁。同頁共用四格框架、續卡及紙本筆記。
+  function planWildShapePages(font, portrait, details, profile) {
     const catalog = globalScope.BestiaryCatalog;
     const width = portrait ? 278 : 393;
     const height = portrait ? 325 : 234;
@@ -2437,21 +2613,17 @@
     const signed = n => Number.isFinite(n) && n >= 0 ? '+' + n : String(n);
     const measure = (text, size) => font.widthOfTextAtSize(text, size);
     const wrap = (text, size) => wrapPdfTextToWidth(normalize(text), value => measure(value, size), width - 23);
-    const level = globalScope.getCharacterClassLevel?.('druid', state, { blank: 0 });
-    const hours = level && globalScope.getDruidWildShapeRules?.(level)?.hours;
-    const info = hours ? '最長 ' + hours + ' 小時' : '已知形態';
     const pages = [];
+    const ability = score => score == null ? '' : score + ' (' + signed(globalScope.calculateAbilityModifier(score)) + ')';
     const modes = { bonus: '附贈動作', reaction: '反應', legendary: '傳奇動作' };
-    for (const [shapeIndex, shape] of details.wildShapes.entries()) {
+    // 形態使用圖鑑原值及跑團的完整動作，保留角色的生命值、生命骰和心智三屬性。
+    function shapeCard(shape, shapeIndex) {
       const beast = catalog?.getTabletopViewForPlay(shape.key);
       const source = catalog?.getForTabletop(shape.key);
       const name = normalize(shape.label);
       const type = normalize([beast?.size_type, 'CR ' + shape.cr].filter(Boolean).join('　'));
       const ac = beast ? 'AC ' + beast.ac : '';
-      const physical = ['str', 'dex', 'con'].map(key => {
-        const score = beast?.abilities[key];
-        return score == null ? '' : score + ' (' + signed(globalScope.calculateAbilityModifier(score)) + ')';
-      });
+      const abilities = ['str', 'dex', 'con'].map(key => ability(beast?.abilities[key]));
       const longName = measure(name, 8.5) > width - 169;
       const longType = measure(type, 8.5) > 96;
       const stats = [longName && name, longType && type].filter(Boolean);
@@ -2476,12 +2648,17 @@
         const traits = beast.traits.split('\n').filter(line => line !== '語言：無' && line !== '—').join('\n');
         if (traits) groups.push({ id: 'traits', title: '特性', body: traits });
       } else {
-        stats.push('找不到野獸資料，請確認來源。');
+        stats.push('形態資料暫缺，請確認來源後再使用。');
       }
       groups.unshift({ id: 'stats', title: '', body: stats.join('\n') });
+      return { name: longName ? '形態 ' + (shapeIndex + 1) : name, type: longType ? 'CR ' + shape.cr : type,
+        ac, abilities, groups };
+    }
+
+    function placeCard(sheet, { name, type, ac, abilities, groups }) {
       // 四格共用尺寸，依實際字型量行。一般形態以一格為限，超過最小字級能容納的
       // 行數就改用正常字級續卡，保留名稱、攻防與原本段落順序。
-      const available = height - 53;
+      const available = height - 33 - (abilities?.length || 0) / 3 * 20;
       const sizes = [9.5, 9, 8.5, 8];
       const leading = size => size * (profile.flattenForm ? 1.35 : 1.45);
       const overhead = group => group.title ? 17 : 3;
@@ -2494,13 +2671,16 @@
           break;
         }
       }
+      // 動作整段剛好能單獨放一格時，先試能否與數值同格，避免第一格只印兩行數值。
+      if (!layout && groups[1]?.id === 'actions') {
+        layout = layouts.slice(1).find(candidate =>
+          candidate.blocks.slice(0, 2).reduce((h, block) => h + overhead(block) + block.rows.length * candidate.line, 0) <= available);
+      }
       const { size, line, blocks } = layout || layouts[1];
       let part = 0, remaining = 0, card;
       const newCard = () => {
-        if (!pages.length || pages.at(-1).cards.length === 4) pages.push({ width, height, info, cards: [] });
-        const label = longName ? '形態 ' + (shapeIndex + 1) : name;
-        card = { name: label + (part++ ? '（續）' : ''), type: longType ? 'CR ' + shape.cr : type,
-          ac, physical, size, line, groups: [] };
+        if (pages.at(-1)?.sheet !== sheet || pages.at(-1).cards.length === 4) pages.push({ width, height, sheet, cards: [] });
+        card = { name: name + (part++ ? '（續）' : ''), type, ac, abilities, size, line, groups: [] };
         pages.at(-1).cards.push(card);
         remaining = available;
       };
@@ -2519,6 +2699,23 @@
         }
       }
     }
+    for (const group of details.shapeGroups || []) {
+      const title = normalize(group.title);
+      const short = !portrait && measure(title, 15) > 116;
+      const sheet = { title: short ? '已知形態' : title, section: short ? title : group.note ? '已知形態' : '已知野獸形態',
+        info: '最長 ' + group.hours + ' 小時',
+        note: normalize(group.note || '以下為野獸原值。變形保留角色生命值、生命骰與智力、感知、魅力。技能與豁免取變形後角色與野獸較高值。') };
+      group.forms.forEach((shape, i) => placeCard(sheet, shapeCard(shape, i)));
+    }
+    const companion = details.companion;
+    if (companion) {
+      const sheet = { title: normalize(companion.title), section: '夥伴資料卡', info: normalize(companion.info), note: normalize(companion.note) };
+      for (const card of companion.cards) {
+        placeCard(sheet, { name: normalize(card.name), type: normalize(card.type), ac: 'AC ' + card.ac, abilities: card.scores.map(ability),
+          groups: [{ id: 'stats', title: '', body: card.stats }, { id: 'actions', title: normalize(card.action), body: card.actions }] });
+      }
+      placeCard(sheet, { name: '共通指令', groups: [{ id: 'commands', title: '', body: companion.commands.join('\n') }] });
+    }
     return pages;
   }
 
@@ -2527,13 +2724,12 @@
     const gray = globalScope.PDFLib.grayscale;
     const top = portrait ? 723 : 539;
     let index = 0;
-    for (const { width, height, cards, info } of pages) {
-      const { page, frame, line, text } = createPage('荒野形態');
+    for (const { width, height, cards, sheet } of pages) {
+      const { page, frame, line, text } = createPage(sheet.title, sheet.section);
       const span = width * 2 + 12;
-      text(info, 22, top - 8, 9.3, 72);
+      text(sheet.info, 22, top - 8, 9.3, 72);
       line(96, top - 2, 96, top - 14, 0.7, 0.25);
-      text('以下為野獸原值。變形保留角色生命值、生命骰與智力、感知、魅力。技能與豁免取變形後角色與野獸較高值。',
-        99, top - 8, 9.1, span - 77, 0.22);
+      text(sheet.note, 99, top - 8, 9.1, span - 77, 0.22);
       for (let i = 0; i < 4; i++) {
         const card = cards[i];
         const x = 22 + i % 2 * (width + 12);
@@ -2549,20 +2745,27 @@
           const size = Math.min(preferred, (w - 5) / (font.widthOfTextAtSize(value || '', 1) || 1));
           addText(page, id + key, value || '', left, y - 3 - row, w, 18, size, false, true);
         };
-        field('name', card?.name, x + 8, width - 161, 11.5);
-        field('type', card?.type, x + width - 150, 102, 9.2);
-        field('ac', card?.ac, x + width - 45, 38, 10);
-        for (const offset of [151, 46]) line(x + width - offset, y - 5, x + width - offset, y - 19, 0.55, 0.45);
+        const commands = card && !card.abilities;
+        field('name', card?.name, x + 8, width - (commands ? 16 : 161), 11.5);
+        if (!commands) {
+          field('type', card?.type, x + width - 150, 102, 9.2);
+          field('ac', card?.ac, x + width - 45, 38, 10);
+          for (const offset of [151, 46]) line(x + width - offset, y - 5, x + width - offset, y - 19, 0.55, 0.45);
+        }
         line(x + 5, y - 23, x + width - 5, y - 23, 0.75, 0.2);
         const col = (width - 12) / 3;
-        ['str', 'dex', 'con'].forEach((ability, k) => {
-          const left = x + 6 + k * col;
-          if (k) line(left, y - 25, left, y - 41, 0.5, 0.65);
-          text(['力量', '敏捷', '體質'][k], left, y - 33, 8.6, col * 0.4, 0.28);
-          field(ability, card?.physical[k], left + col * 0.4, col * 0.6, 9.7, 21);
-        });
-        line(x + 5, y - 43, x + width - 5, y - 43, 0.62, 0.35);
-        let cursor = y - 46;
+        let cursor = y - 26;
+        const count = commands ? 0 : card?.abilities.length || 3;
+        for (let k = 0; k < count; k++) {
+          const left = x + 6 + k % 3 * col;
+          if (k % 3) line(left, cursor + 1, left, cursor - 15, 0.5, 0.65);
+          text(['力量', '敏捷', '體質', '智力', '感知', '魅力'][k], left, cursor - 7, 8.6, col * 0.4, 0.28);
+          field(['str', 'dex', 'con', 'int', 'wis', 'cha'][k], card?.abilities[k], left + col * 0.4, col * 0.6, 9.7, y - cursor - 5);
+          if (k % 3 === 2) {
+            line(x + 5, cursor - 17, x + width - 5, cursor - 17, 0.62, 0.35);
+            cursor -= 20;
+          }
+        }
         const caption = value => {
           const w = font.widthOfTextAtSize(value, 9) + 8;
           text(value, x + 6, cursor - 6, 9, w, 0.16);
@@ -2622,6 +2825,7 @@
       ...raceChoiceOptions,
       includeSpellbook: exportOptions.includeSpellbook !== false,
       weaponDamageTypeNotes: exportOptions.weaponDamageTypeNotes || {},
+      temporaryWeaponBonuses: exportOptions.temporaryWeaponBonuses,
       userGrants: exportOptions.userGrants || null,
       // 效果來源的速度加值（第 7 步，pdf-launcher.js 帶入；條件由速度的算式判斷）。
       effectSpeedBonuses: exportOptions.effectSpeedBonuses,
@@ -2639,17 +2843,48 @@
     });
     const layoutSettings = getPdfLayoutSettings(profile);
     const fontEmbedResult = await embedCjkFont(pdfDoc, profile);
+    fitAttunedNames(form, fontEmbedResult.font, layoutSettings, payload, portrait);
     if (profile.layoutId === 'compact') {
       // 先為傷害留足空間，才能依備註欄的實際剩餘寬度決定是否需要詳頁。
       expandCompactDamageFields(form, fontEmbedResult.font, layoutSettings, payload);
     }
+    if (profile.flattenForm) {
+      arrangeCompactClassFeatures(form, fontEmbedResult.font, payload, landscapeDetails, profile, portrait);
+      if (!portrait) arrangeCompactLandscapeFeats(form, fontEmbedResult.font, payload, landscapeDetails, profile);
+    }
     const planPages = portrait ? planPortraitPages : planLandscapePages;
-    // 職業與子職欄仍用原有的簡稱。直式生命骰組合太長時，完整骰式改看逐職列表。
-    if (portrait && landscapeDetails.hasOverview && payload['max-hd']
+    // 首頁欄位若需要截短，即使只有一個自訂子職也要能查到全名。
+    const { classNameParts } = landscapeDetails;
+    for (const name of CLASS_NAME_FIELDS) {
+      if (!payload[name]) continue;
+      if (classNameParts?.[name]) classNameParts[name] = classNameParts[name].map(part => normalizePdfOutputText(part, profile));
+      const width = layoutSettings.fieldAdjustments[name]?.width || getTextFieldRectangle(form.getTextField(name)).width;
+      if (landscapeDetails.classes?.length && fontEmbedResult.font.widthOfTextAtSize(payload[name], CLASS_NAME_MIN_FONT_SIZE)
+        > width - layoutSettings.horizontalPadding) landscapeDetails.hasOverview = true;
+    }
+    // 直式的總骰式若放不下，依實際版面改指向總覽或同頁的職業能力。
+    if (portrait && payload['max-hd']
       && fontEmbedResult.font.widthOfTextAtSize(payload['max-hd'], layoutSettings.minFontSize)
-        > getMeasuredWrapWidth(form.getTextField('max-hd'), layoutSettings)) payload['max-hd'] = '見第3頁';
+        > getMeasuredWrapWidth(form.getTextField('max-hd'), layoutSettings)) {
+      payload['max-hd'] = landscapeDetails.hasOverview ? '見第3頁' : '見職業能力';
+    }
     const pagePlan = planPages(form, fontEmbedResult.font, payload, landscapeDetails, profile);
-    pagePlan.wildPages = planWildShapePages(state, fontEmbedResult.font, portrait, landscapeDetails, profile);
+    // 非野獸的公開圖鑑預設只載入索引。未開過圖鑑也要能印出完整形態。
+    const catalog = globalScope.BestiaryCatalog;
+    if (catalog?.load && landscapeDetails.shapeGroups?.some(group => group.forms.some(form => !catalog.getForTabletop(form.key)))) {
+      try { await catalog.load(); } catch { /* 缺少資料的卡片顯示提示，其他形態照常輸出。 */ }
+    }
+    pagePlan.wildPages = planWildShapePages(fontEmbedResult.font, portrait, landscapeDetails, profile);
+    pagePlan.magicPages = [];
+    if (exportOptions.includeMagicItems === true) {
+      const items = await globalScope.PDF_FIELD_MAP.buildMagicItemDetails(state);
+      if (items.length) {
+        const section = { kind: 'magic', title: '魔法物品', items: items.map(item => ({
+          title: normalizePdfOutputText(item.title, profile), text: normalizePdfOutputText(item.text, profile)
+        })) };
+        pagePlan.magicPages = paginateDetails([section], fontEmbedResult.font, !profile.flattenForm, 0, portrait).pages;
+      }
+    }
     const missingFields = applyPayloadToForm(form, payload);
 
     if (missingFields.length > 0) {
@@ -2684,7 +2919,7 @@
     if (!englishNameMeasurement.fits) {
       throw new Error('英文名超出 Name2 欄位在 12 pt 可容納的寬度，請縮短後再試。');
     }
-    fitPayloadTextFields(form, payload, fontEmbedResult.font, layoutSettings);
+    fitPayloadTextFields(form, payload, fontEmbedResult.font, layoutSettings, classNameParts);
     if (profile.flattenForm) markAllTextFieldsDirtyForFlattening(form);
     form.updateFieldAppearances(fontEmbedResult.font);
     normalizeProblematicFieldDA(
@@ -2699,6 +2934,7 @@
     }
     if (sheetTemplate === 'third-party') {
       fitLandscapeClassFeatures(form, fontEmbedResult.font, layoutSettings);
+      if (profile.flattenForm) drawCompactLandscapeValues(form, fontEmbedResult.font, layoutSettings);
     }
     applyMeasuredWrapAppearances(
       form,

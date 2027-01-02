@@ -2,6 +2,16 @@
 const TABLETOP_ACTION_PREFERENCES_STORAGE_KEY = "dnd.tabletopActionPreferences.v1";
 const TABLETOP_AVATAR_STORAGE_KEY = "dnd.tabletopAvatar.v1";
 const TABLETOP_AVATAR_MAX_LENGTH = 1024 * 1024;
+const CHARACTER_PROFILE_LIMITS = Object.freeze({
+  "character-appearance": Object.freeze({ recommended: 75, max: 800 }),
+  "character-story": Object.freeze({ recommended: 300, max: 3200 })
+});
+
+// 編輯、存檔和分享共用同一種算法。罕用漢字算一字，JSON 換行與 textarea 一致。
+function characterProfileLength(value) {
+  return Array.from(value.replace(/\r\n/g, "\n")).length;
+}
+
 function isValidTabletopAvatar(value) {
   return typeof value === "string" && value.length <= TABLETOP_AVATAR_MAX_LENGTH
     && /^data:image\/(?:webp|png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(value);
@@ -178,6 +188,12 @@ function validateCharacterState(data, { library } = {}) {
           throw new TypeError("自創職業法術書格式不正確");
         }
         if (depth === 0 && key === "magic-item-acquire" && typeof child !== "boolean") throw new TypeError("魔法物品開關格式不正確");
+        if (depth === 0 && Object.hasOwn(CHARACTER_PROFILE_LIMITS, key)) {
+          const label = key === "character-story" ? "背景故事與性格" : "外貌";
+          const { max } = CHARACTER_PROFILE_LIMITS[key];
+          if (typeof child !== "string") throw new TypeError(`角色介紹的「${label}」必須是文字。`);
+          if (child.length > 2 * max || characterProfileLength(child) > max) throw new RangeError(`「${label}」最多 ${max} 字。`);
+        }
         if (depth === 0 && key === "droppedHands" && !isValidDroppedHands(child)) throw new TypeError("昏迷掉落紀錄格式不正確");
         if (depth === 0 && key === "companion" && (!child || typeof child !== "object" || Array.isArray(child) || typeof child.form !== "string" || child.form.length > 64
             || typeof child.name !== "string" || child.name.length > 60 || typeof child.damageType !== "string"

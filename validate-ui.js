@@ -1734,7 +1734,7 @@ async function verifyPdf(page, fieldsOnly) {
     entry.castAbility = "cha";
     const chosen = buildPdfFieldPayload(state, { spellCastingRows: [{ racial: true, ability: "cha", attack: "+3", saveDc: "11", modifier: "+1" }] });
     return [pending["sp-name-1"], pending.toHit1 || "", chosen.spell_cast_attri1, chosen.toHit1];
-  }), ["火焰箭", "", "", "+3"], "非施法主職留白，未選血統屬性不套用體質命中，選定後使用血統的命中");
+  }), ["火焰箭", "", "魅力", "+3"], "非施法主職未選血統屬性不套用體質命中，選定後主欄與攻擊列使用血統數值");
   assert.deepEqual(await page.evaluate(() => {
     const state = { class: "cleric", level: "7", wis: "16", "cleric-blessed-strikes-potent-spellcasting": true,
       "spell-save-dc": "16", __multiclass: { enabled: true, classes: [{ classId: "bard", level: 6, subclassId: "lore" }] } };
@@ -1901,8 +1901,9 @@ async function verifyPdf(page, fieldsOnly) {
       for (const sheetTemplate of ["official", undefined]) {
         const payload = buildPdfFieldPayload({ level: "4", "feat-0": feat }, sheetTemplate ? { sheetTemplate } : {});
         const lines = payload[sheetTemplate ? "feat-trat" : "feats1"];
-        // 每一行都完整（沒有被折成兩行）。
-        if (!lines.startsWith(`${title}\n`) || !getFeatText(feat).pdf.every(line => lines.split("\n").includes(line.replace("{proficiency}", "2")))) {
+        // 4 級熟練加值為 2，廢物新生的總價上限為 20 金。逐行比較，連順序、折行都要一致。
+        const expected = getFeatText(feat).pdf.map(line => line.replace("{proficiency}", "2").replace("{proficiencyTimesTen}", "20")).join("\n");
+        if (!lines.startsWith(`${title}\n`) || lines !== expected) {
           throw new Error(`PDF original feat lines (${sheetTemplate || "default"}): ${feat}: ${lines}`);
         }
       }
@@ -2384,8 +2385,8 @@ async function verifyPdf(page, fieldsOnly) {
       }
       if (value("originFeat1") !== "強韌體魄" || value("originFeat2") !== "熟習") throw new Error("Landscape starting feats in source order");
       // 法師的升級專長刻意與背景同名，仍須保留升級來源的標題與效果。
-      const levelFeat = hasLevelFeat ? "強韌體魄(起源)\nHP上限+等級×2\n" : "";
-      if (value("feats1") !== `HP上限+等級×2\n擇3技/工具熟練\n${levelFeat}警覺(起源)\n先攻+熟/換次序`) {
+      const levelFeat = hasLevelFeat ? "強韌體魄(起源)\nHP上限+8\n" : "";
+      if (value("feats1") !== `HP上限+${hasLevelFeat ? 8 : 2}\n擇3技/工具熟練\n${levelFeat}警覺(起源)\n先攻+2/換次序`) {
         throw new Error(`Landscape starting feat effects and other feat titles: ${value("feats1")}`);
       }
       const items = landscapeState.__inventory.items.filter(item => item.attuned).map(item => Inventory.getLabel(item, { plain: true }));
@@ -2553,7 +2554,8 @@ async function verifyPdf(page, fieldsOnly) {
           }
           const order = form.getFields().map(field => field.getName());
           if (order.indexOf("wild-1-name") < order.indexOf("detail-1-title")
-            || (count > 20 && order.indexOf("sp-name-21") > order.indexOf("job-1-1"))) throw new Error("續頁表單順序錯誤");
+            || order.indexOf("job-1-1") < 0
+            || (count > 20 && order.indexOf("sp-name-21") < order.indexOf("job-1-1"))) throw new Error("續頁表單順序錯誤");
           if (result.missingFields.length || entries.some(({ spellId }, i) => text(`sp-name-${i + 1}`) !== SpellCatalog.getSpell(spellId).nameZh)) {
             throw new Error(`Landscape spell rows missing or out of order: ${count}`);
           }
@@ -2604,22 +2606,26 @@ async function verifyPdf(page, fieldsOnly) {
 
           const compact = await exportLandscapeCompact(state);
           const firstSpellPage = compact.findIndex((text, index) => index >= 2 && text.includes("法術續表"));
+          // 種族與專長先排，職業索引要指向德魯伊特性真正出現的頁面。
+          const firstClassPage = compact.findIndex((text, index) => index >= 5 && text.includes("德魯伊10級")) + 1;
           if (firstSpellPage !== 2 || !compact[1].includes("法術續表見第3頁")
             || compact.slice(2, 5).some(text => !text.includes("法術續表"))
-            || !compact[5].includes("職業與施法") || !compact[6].includes("特性與能力")
-            || !compact[0].includes("職業6") || !compact[0].includes("特性7")) {
-            throw new Error("橫式法術續表需從第 3 頁連續三頁，再接職業總覽和特性詳頁");
+            || !compact[2].includes("職業與施法") || !compact[5].includes("特性與能力")
+            || !compact[5].includes("種族特性") || !compact[0].includes("職業3") || !compact[0].includes("種族6")
+            || !firstClassPage || !compact[0].includes("特性" + firstClassPage)) {
+            throw new Error(`橫式總覽與法術續表應從第 3 頁接續，特性詳頁從第 6 頁開始，職業特性從第 ${firstClassPage} 頁開始，首頁索引為 ${compact[0]}`);
           }
           const wildPage = compact.at(-1);
           if (["荒野形態", "狼", "咬擊", "群攻", "巨蜘蛛", "蛛網", "攀爬", "AC14"].some(word => !wildPage.includes(word))) {
             throw new Error("列印版末頁缺少荒野形態野獸卡");
           }
-          const printed = compact.slice(6, -1).join("");
+          const printed = compact.slice(5, -1).join("");
           if (phrases.some(phrase => !printed.includes(phrase)) || !printed.includes("偵測魔法*") || printed.match(/旅程第\d+天/gu)?.join("\n") !== notes) {
             throw new Error("Compact detail pages lost character information, spellbook entries or notes");
           }
+          // 兩職兩施法列的總覽下方可排 19 列，後續整頁各 25 列。
           if (!compact[firstSpellPage].includes("免費1/短休") || entries.slice(20).some(({ spellId }, i) =>
-            !compact[firstSpellPage + Math.floor(i / 25)].includes(SpellCatalog.getSpell(spellId).nameZh))) {
+            !compact[firstSpellPage + (i < 19 ? 0 : 1 + Math.floor((i - 19) / 25))].includes(SpellCatalog.getSpell(spellId).nameZh))) {
             throw new Error("Compact spell table lost a row or its free-use note");
           }
         }
@@ -3505,6 +3511,87 @@ async function verifyShareDialog(browser, url) {
   } finally { await page.close(); }
 }
 
+async function verifySharedProfile(browser, url) {
+  const page = await newUiPage(browser, { viewport: { width: 320, height: 640 }, reducedMotion: "reduce" });
+  const dialog = page.getByRole("dialog", { name: "分享角色卡", exact: true });
+  const look = dialog.getByRole("checkbox", { name: /附上外貌描述/ });
+  const story = dialog.getByRole("checkbox", { name: /附上背景故事與性格/ });
+  const open = async (appearance, background) => {
+    await page.evaluate(([a, b]) => {
+      applyStateObject({ race: "dwarf", background: "soldier", "character-appearance": a, "character-story": b });
+      void copyShareUrl();
+    }, [appearance, background]);
+    await dialog.waitFor();
+  };
+  const checkFullLink = async (appearance, background) => {
+    await dialog.getByRole("button", { name: /建立完整資料網址/ }).click();
+    const link = page.getByRole("textbox", { name: "分享連結", exact: true });
+    const address = new URL(await link.inputValue());
+    address.searchParams.set("analytics", "owner");
+    await page.keyboard.press("Escape");
+    await link.waitFor({ state: "detached" });
+    const recipient = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+    try {
+      await recipient.goto(address.href);
+      await recipient.locator("#save-shared-character-btn").waitFor();
+      assert.deepEqual(await recipient.evaluate(() => {
+        const state = collectStateObject();
+        return [state["character-appearance"], state["character-story"]];
+      }), [appearance, background]);
+      await recipient.evaluate(tab => openCharacterFeatures(tab), appearance ? "race" : "background");
+      const entries = recipient.locator('[data-origin-view-action="profile"]');
+      assert.equal(await entries.count(), Number(Boolean(appearance)) + Number(Boolean(background)));
+      await entries.filter({ visible: true }).click();
+      const profile = recipient.locator('.app-dialog[data-variant="character-profile"]');
+      const text = profile.locator(".character-profile__text");
+      assert.equal(await text.textContent(), appearance || background);
+      assert.equal(await profile.locator("textarea").count(), 0);
+      const controls = profile.locator(".app-dialog__actions button");
+      if (appearance && background) {
+        assert.deepEqual(await controls.allTextContents(), ["故事與性格", "外貌"]);
+        await controls.first().click();
+        assert.equal(await text.textContent(), background);
+      } else assert.equal(await controls.count(), 0);
+    } finally { await recipient.close(); }
+  };
+  try {
+    await gotoWorkspaceSheet(page, url);
+    await open("   ", "\n　");
+    assert.equal(await dialog.getByRole("checkbox").count(), 0);
+    assert.ok(await dialog.locator(".share-dialog__attachments").isHidden());
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+
+    const appearance = "𠮷".repeat(75), background = "岸".repeat(300);
+    await open(appearance, background);
+    assert.deepEqual(await dialog.locator(".share-dialog__attachments label:visible").allTextContents(),
+      ["附上外貌描述", "附上背景故事與性格"]);
+    assert.ok(await look.isChecked() && await story.isChecked());
+    await checkFullLink(appearance, background);
+
+    await open(appearance + "。", background);
+    assert.ok(await look.isDisabled() && !await look.isChecked() && await story.isChecked());
+    assert.match(await dialog.innerText(), /超過分享上限 75 字/);
+    await checkFullLink("", background);
+
+    await open(appearance, background + "。");
+    assert.ok(await story.isDisabled() && !await story.isChecked() && await look.isChecked());
+    assert.match(await dialog.innerText(), /超過分享上限 300 字/);
+    assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await checkFullLink(appearance, "");
+
+    await open(appearance, background);
+    await story.uncheck();
+    await checkFullLink(appearance, "");
+    assert.equal(await page.evaluate(() => collectStateObject()["character-story"]), background);
+    for (const extra of [{ "character-appearance": appearance + "。" },
+      { "character-story": background + "。", __shareAttachments: {} }]) {
+      await assert.rejects(page.evaluate(fields => parseSharedCharacterStateJson(
+        JSON.stringify({ ...collectShareState(), ...fields })), extra), /超過分享上限/);
+    }
+  } finally { await page.close(); }
+}
+
 async function verifyShareAttachments(browser, url) {
   const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
   const recipient = await newUiPage(browser, { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
@@ -3584,31 +3671,45 @@ async function verifyShareAttachments(browser, url) {
     await page.evaluate(() => {
       window.getShortShareUnavailableReason = () => "";
       window.sentShares = [];
+      document.getElementById("character-appearance").value = "銀白短髮";
+      document.getElementById("character-story").value = "旅行中的醫師";
       window.ShortShare = { ...window.ShortShare, async create(snapshot) {
         sentShares.push(snapshot);
         throw Object.assign(new Error("oversize"), { code: "compressed_share_too_large" });
       } };
     });
     await open();
+    await book.waitFor();
+    assert.deepEqual(await chooser.locator(".share-dialog__attachments label:visible").allTextContents(),
+      ["附上外貌描述", "附上背景故事與性格", "附上角色頭像", "附上整本冒險日誌（2 頁）"]);
+    const look = chooser.getByRole("checkbox", { name: "附上外貌描述" });
+    const story = chooser.getByRole("checkbox", { name: "附上背景故事與性格" });
+    await look.uncheck();
+    await story.uncheck();
     await chooser.getByRole("button", { name: /建立短網址/ }).click();
     const plainExport = chooser.getByRole("button", { name: "匯出純角色資料", exact: true });
     await plainExport.waitFor();
     assert.match(await plainExport.getAttribute("class"), /app-dialog__button--primary/);
+    await look.check();
+    await story.check();
     await portrait.check();
     await book.check();
     await chooser.getByRole("button", { name: /建立短網址/ }).click();
     await chooser.getByRole("status").getByText(/短網址容量/).waitFor();
     assert.ok(await portrait.isChecked() && await book.isChecked(), "overflow keeps both choices");
     await chooser.getByRole("button", { name: "匯出角色備份（含冒險日誌）", exact: true }).waitFor();
+    await look.uncheck();
     await full.click();
     const fullUrl = await link.inputValue();
     const sent = await page.evaluate(() => {
       const snapshot = sentShares[1];
       const { avatar, journal } = snapshot.__shareAttachments;
       return { avatar, journal, bytes: atob(avatar.split(",")[1]).length, snapshot,
-        hasDefaultAttachments: Object.hasOwn(sentShares[0], "__shareAttachments") };
+        hasDefaultAttachments: ["__shareAttachments", "character-appearance", "character-story"].some(id => Object.hasOwn(sentShares[0], id)) };
     });
     assert.equal(sent.hasDefaultAttachments, false);
+    assert.equal(sent.snapshot["character-appearance"], "銀白短髮");
+    assert.equal(sent.snapshot["character-story"], "旅行中的醫師");
     assert.match(sent.avatar, /^data:image\/(?:webp|jpeg);base64,/);
     assert.ok(sent.bytes <= 64 * 1024, "the noisy PNG is reduced to the sharing byte limit");
     const fallback = await page.evaluate(async source => {
@@ -3652,9 +3753,12 @@ async function verifyShareAttachments(browser, url) {
     shortUrl.hash = "#share=Abc1234";
     await recipient.goto(sharedUrl(shortUrl));
     await recipient.locator("#save-shared-character-btn").waitFor();
+    assert.equal(await recipient.locator("#character-appearance").inputValue(), "銀白短髮");
     assert.deepEqual(await recipient.evaluate(() => WorkspaceApp.getSharedJournal()), sent.journal);
     await recipient.goto(sharedUrl(fullUrl));
     await recipient.locator("#save-shared-character-btn").waitFor();
+    assert.equal(await recipient.locator("#character-appearance").inputValue(), "", "重試後取消的文字不能帶進完整網址");
+    assert.equal(await recipient.locator("#character-story").inputValue(), "旅行中的醫師");
     await verifyPreview(recipient, true);
     await clickMenuEntry(recipient, "#adventure-journal-btn");
     const sharedBook = recipient.getByRole("dialog", { name: "冒險日誌", exact: true });
@@ -3670,6 +3774,7 @@ async function verifyShareAttachments(browser, url) {
       exported.getByRole("button", { name: "角色備份（含冒險日誌）", exact: true }).click()]);
     const backup = JSON.parse(await fs.promises.readFile(await download.path(), "utf8"));
     assert.equal(backup.character.settings["dnd.tabletopAvatar.v1"], sent.avatar);
+    assert.equal(backup.character.state["character-story"], "旅行中的醫師");
     assert.deepEqual(backup.journal, sent.journal);
     await recipient.locator("#save-shared-character-btn").click();
     const save = recipient.getByRole("dialog", { name: "另存為我的角色", exact: true });
@@ -5068,6 +5173,136 @@ async function verifyClassRitualAnimation(browser, url) {
     assert.equal(await page.getByRole("button", { name: "成為法師", exact: true }).isVisible(), true);
     await page.getByRole("button", { name: "取消", exact: true }).click();
     console.log("Class ritual animation: plays, confirm works mid-animation, tap skips, closing stops it, unsupported browsers skip it.");
+  } finally {
+    await page.close();
+  }
+}
+
+async function verifyCharacterProfile(browser, url) {
+  const page = await newUiPage(browser, { viewport: { width: 320, height: 640 }, reducedMotion: "reduce" });
+  const features = page.locator("#character-features-modal");
+  const profile = page.locator('.app-dialog[data-variant="character-profile"]');
+  const draft = profile.locator("textarea");
+  const click = label => profile.getByRole("button", { name: label, exact: true }).click();
+  const state = () => page.evaluate(() => {
+    const data = collectStateObject();
+    return [data["character-story"], data["character-appearance"]];
+  });
+  const story = "船長的願望\n  <b>守住海峽</b>";
+  const appearance = "灰眼，戴一頂藍帽。";
+  const checkLimit = async (recommended, max) => {
+    const hint = profile.locator(".character-profile__hint");
+    const count = hint.locator(".character-profile__count");
+    assert.ok((await hint.textContent()).startsWith(`建議字數 ${recommended} 字以內`));
+    assert.equal(await count.textContent(), `0 / ${max}`);
+    const within = "船".repeat(recommended - 1) + "𠀡";
+    await draft.fill(within);
+    assert.equal(await count.textContent(), `${recommended} / ${max}`);
+    const normal = await count.evaluate(el => getComputedStyle(el).color);
+    await page.keyboard.insertText("長");
+    assert.equal(await count.textContent(), `${recommended + 1} / ${max}`);
+    assert.notEqual(await count.evaluate(el => getComputedStyle(el).color), normal);
+    await draft.fill("海".repeat(max - 2) + "岸");
+    await draft.evaluate(el => el.setSelectionRange(0, 0));
+    await page.keyboard.insertText("𠀡多");
+    assert.equal(await draft.inputValue(), "𠀡" + "海".repeat(max - 2) + "岸", "貼上不拆開罕用漢字或截掉原文");
+    assert.equal(await count.textContent(), `${max} / ${max}`);
+    await draft.evaluate(el => el.setSelectionRange(0, 2));
+    await page.keyboard.insertText("甲乙");
+    assert.equal(await draft.inputValue(), "甲" + "海".repeat(max - 2) + "岸", "上限仍可取代選取文字");
+    await page.keyboard.insertText("丙");
+    assert.equal(await draft.inputValue(), "甲" + "海".repeat(max - 2) + "岸", "達到上限後停止新增");
+    const composing = await draft.evaluate(el => {
+      el.setRangeText("帆船", 0, 1, "end");
+      el.dispatchEvent(new InputEvent("input", { bubbles: true, isComposing: true, inputType: "insertCompositionText" }));
+      const pending = el.value.startsWith("帆船");
+      el.dispatchEvent(new CompositionEvent("compositionend", { data: "帆船" }));
+      return pending;
+    });
+    assert.ok(composing, "輸入法組字中不截斷");
+    assert.equal(await draft.inputValue(), "帆" + "海".repeat(max - 2) + "岸", "組字結束才套用上限");
+    assert.ok(await hint.evaluate(el => el.scrollWidth <= el.clientWidth));
+  };
+  try {
+    await gotoWorkspaceSheet(page, url);
+    await page.evaluate(() => { applyStateObject({ race: "dwarf" }); openCharacterFeatures("background"); });
+    await features.locator('[data-feature-picker="background"] [data-picker-value="soldier"]').click();
+    await features.locator('[data-origin-view-action="choose"]:visible').click();
+    const entry = features.getByRole("button", { name: "背景故事與性格", exact: true });
+    await entry.click();
+    assert.deepEqual(await state(), ["", ""]);
+    assert.equal(await draft.count(), 0);
+    assert.deepEqual(await profile.locator(".app-dialog__actions button").allTextContents(), ["故事與性格", "修改", "外貌"]);
+    assert.ok(await profile.locator(".app-dialog__actions").evaluate(el =>
+      el.scrollWidth <= el.clientWidth && new Set([...el.children].map(button => button.offsetTop)).size === 1));
+    await click("修改");
+    assert.deepEqual(await profile.locator(".app-dialog__actions button").allTextContents(), ["儲存", "取消"]);
+    await checkLimit(300, 3200);
+    await draft.fill(story);
+    assert.deepEqual(await state(), ["", ""], "草稿不進角色存檔");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "繼續編輯" }).click();
+    assert.equal(await draft.inputValue(), story);
+    await profile.getByRole("button", { name: "儲存", exact: true }).evaluate(button => {
+      const original = saveAllFields;
+      try {
+        saveAllFields = () => false;
+        button.click();
+      } finally {
+        saveAllFields = original;
+      }
+    });
+    await page.waitForFunction(() => document.querySelector('.app-dialog[data-variant="character-profile"] textarea')?.readOnly === false);
+    assert.equal(await draft.inputValue(), story, "存檔失敗仍能修改和重試");
+    assert.deepEqual(await state(), ["", ""], "存檔失敗還原先前內容");
+    await click("儲存");
+    await draft.waitFor({ state: "detached" });
+    assert.equal(await profile.locator(".character-profile__text").textContent(), story);
+    assert.equal(await profile.locator(".character-profile__text b").count(), 0);
+    await click("外貌");
+    await click("修改");
+    await checkLimit(75, 800);
+    await draft.fill("這是草稿");
+    await click("取消");
+    assert.deepEqual(await state(), [story, ""]);
+    await page.keyboard.press("Escape");
+    assert.equal(await entry.evaluate(el => el === document.activeElement), true);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await features.locator('[data-feature-tab="race"]').click();
+    await features.getByRole("button", { name: "外貌", exact: true }).click();
+    assert.equal(await profile.locator("h3").textContent(), "外貌");
+    await click("修改");
+    await draft.fill(appearance);
+    await click("儲存");
+    await draft.waitFor({ state: "detached" });
+    await click("故事與性格");
+    assert.equal(await profile.locator(".character-profile__text").textContent(), story);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await reloadWorkspaceSheet(page);
+    assert.deepEqual(await state(), [story, appearance]);
+    await page.locator("#background").selectOption("criminal");
+    await page.locator("#race").selectOption("elf");
+    assert.deepEqual(await state(), [story, appearance], "背景及種族改選不清空角色介紹");
+    const { saved, shared } = await page.evaluate(() => ({
+      saved: JSON.parse(collectJsonExportText().text), shared: collectShareState()
+    }));
+    assert.deepEqual([saved["character-story"], saved["character-appearance"]], [story, appearance]);
+    assert.ok(!Object.hasOwn(shared, "character-story") && !Object.hasOwn(shared, "character-appearance"));
+    await page.evaluate(() => applyStateObject({ background: "soldier", race: "dwarf" }));
+    assert.deepEqual(await state(), ["", ""], "舊檔無介紹時不帶入前一位角色的文字");
+    await page.evaluate(data => applyStateObject(data), saved);
+    assert.deepEqual(await state(), [story, appearance]);
+    await assert.rejects(page.evaluate(() => applyStateObject({ "character-story": {} })), /角色介紹/);
+    await assert.rejects(page.evaluate(() => applyStateObject({ "character-appearance": null })), /外貌/);
+    await assert.rejects(page.evaluate(() => applyStateObject({ "character-story": "海".repeat(3201) })), /背景故事與性格.*3200/);
+    await assert.rejects(page.evaluate(() => applyStateObject({ "character-appearance": "𠀡".repeat(801) })), /外貌.*800/);
+    await page.evaluate(() => validateCharacterState({
+      "character-story": "海\r\n".repeat(1600), "character-appearance": "𠀡".repeat(800)
+    }));
+    assert.deepEqual(await state(), [story, appearance]);
+    await page.evaluate(() => openCharacterFeatures("background", null, { browseOnly: true, background: "criminal" }));
+    assert.equal(await features.locator('[data-origin-view-action="profile"]').count(), 0, "純查閱不開放角色編輯");
   } finally {
     await page.close();
   }
@@ -11394,7 +11629,7 @@ async function verifyPdfClassNameFit(page) {
     assert.equal(result.three[mode][0].split("|")[0], "戰10/法1/牧1", mode);
     assert.equal(result.four[mode][0].split("|")[0], "戰5/法3/牧3/...", mode);
     assert.equal(result.five[mode][0].split("|")[0], "戰10/法1/牧1/...", mode);
-    assert.match(result.four[mode][1].split("|")[0], /\.\.\.$/u, mode);
+    assert.equal(result.four[mode][1].split("|")[0], "勇士/塑能/生命/...", mode);
   }
   console.log("PDF class and subclass fields: full names for one class, first three abbreviations and /... from the fourth class (third-party compact and editable) passed.");
 }
@@ -21588,6 +21823,17 @@ async function verifyJsonImportTransaction(browser, url) {
     const failed = page.getByRole("dialog", { name: "匯入失敗", exact: true });
     await failed.getByRole("button", { name: "知道了", exact: true }).click();
     assert.deepEqual(await original(), before, "preflight cannot commit a malformed role");
+    for (const [field, length, reason] of [
+      ["character-appearance", 801, /外貌.*800/],
+      ["character-story", 3201, /背景故事與性格.*3200/]
+    ]) {
+      await upload({ ...incoming, [field]: "林".repeat(length) });
+      assert.match(await failed.innerText(), reason);
+      await failed.getByRole("button", { name: "知道了", exact: true }).click();
+      assert.equal(await active(), originId);
+      assert.equal((await records()).length, 1);
+      assert.deepEqual(await original(), before, "角色介紹超長時拒絕匯入，保留原角色");
+    }
     await page.evaluate(() => {
       const add = IDBObjectStore.prototype.add;
       window.finishFailedFixture = () => { IDBObjectStore.prototype.add = add; };
@@ -22585,7 +22831,7 @@ function listChecks(sections) {
     verifyMulticlassProficienciesAndHp, verifyMulticlassClassOptions, verifyMulticlassC7Data, verifyMulticlassHitDice,
     verifyLevelTenPersistence, verifyManualStatsRestore, verifyCharacterDataSafety, verifyFieldDetailsIntro, verifyFirstLoadDefaults,
     verifySubclassSelection, verifySubclassAppend, verifyClassPicks, verifyClassOptionMemory, verifyBackgroundChoiceMemory,
-    verifyBackgroundSkillAutoTick, verifyAutoCalculatedChecks, verifyInventoryPersistence, verifyPrivateMagicItemPersistence, verifyUserFeatPersistence
+    verifyBackgroundSkillAutoTick, verifyCharacterProfile, verifyAutoCalculatedChecks, verifyInventoryPersistence, verifyPrivateMagicItemPersistence, verifyUserFeatPersistence
   );
   if (all || sections.has("--data-only") || sections.has("--library-limits-only")) add(
     verifyUserLibraryMigrations, verifyUserLibraryImport, verifyWorkspaceLibraryLimitOverview, verifyWorkspaceLibraryDeletion,
@@ -22611,7 +22857,7 @@ function listChecks(sections) {
   // 角色表單、動態欄位與技能的針對性重跑，這些案例也全部包含在 --data-only。
   if (sections.has("--class-picks-only")) add(verifyClassPicks);
   if (sections.has("--character-fields-only")) add(
-    verifySaveFormat, verifyManualStatsRestore, verifyMulticlassProficienciesAndHp, verifyClassOptionMemory, verifyBackgroundSkillAutoTick,
+    verifySaveFormat, verifyManualStatsRestore, verifyMulticlassProficienciesAndHp, verifyClassOptionMemory, verifyBackgroundSkillAutoTick, verifyCharacterProfile,
     verifyAutoCalculatedChecks, verifyShareReadonlyMode
   );
   if (all || sections.has("--data-only") || sections.has("--character-safety-only")) add(verifyAutosaveTiming, verifyExitCopy, verifyPageReturn);
@@ -22647,7 +22893,7 @@ function listChecks(sections) {
     verifyMulticlassSaveFormat, verifyMulticlassSheetUi, verifyMulticlassProficienciesAndHp, verifyMulticlassClassOptions,
     verifyMulticlassHitDice, verifyClassViewRow, verifyMulticlassC7Data
   );
-  if (all || sections.has("--share-only") || sections.has("--dialogs-only")) add(verifyShareAttachments);
+  if (all || sections.has("--share-only") || sections.has("--dialogs-only")) add(verifySharedProfile, verifyShareAttachments);
   if (all || sections.has("--data-only") || sections.has("--share-only")) add(
     verifyShareReadonlyMode, verifyUserFeatShare, verifyUserFixedBonusSavePaths, verifyUserFeatGrantLine, verifyUserSubclassShare,
     verifyUserSubclassOptionsShare, verifyUserClassOptionsShare, verifyOptionLibrariesShare, verifyUserItemsShare,

@@ -955,7 +955,7 @@
         "type": "string",
         "minLength": 1
       },
-      "description": "PDF 專長欄的各行。第一行是空間不夠時只列的標題，其餘行可用 {proficiency} 填入熟練加值。省略時只有一行「名稱(類別)」。傳奇恩惠省略類別。"
+      "description": "PDF 專長欄的各行。第一行是空間不夠時只列的標題，其餘行可用 {proficiency}、{proficiencyTimesTen}、{doubleLevel} 分別填入熟練加值、熟練加值的十倍、角色總等級的兩倍。省略時只有一行「名稱(類別)」。傳奇恩惠省略類別。"
     }
   }
 }

@@ -59,6 +59,10 @@ function applyStateObjectNow(data) {
   if (!Object.hasOwn(data, "shillelaghWeaponHand")) data = { ...data, shillelaghWeaponHand: "auto" };
   // 異獸之友的夥伴（5b）：舊資料、分享省略時沒有這個欄位，補成空的，不留著上一個角色的值。
   if (!Object.hasOwn(data, "beastCompanion")) data = { ...data, beastCompanion: "" };
+  // 舊角色或分享連結未附介紹時，不沿用前一張角色的私人文字。
+  for (const id of ["character-story", "character-appearance"]) {
+    if (!Object.hasOwn(data, id)) data = { ...data, [id]: "" };
+  }
   // 徒手與武藝一一對應：讀檔時照職業對換（非武僧的「武藝」變「徒手」、武僧的「徒手」變「武藝」），是裝備欄位讀檔不轉換的唯一例外。
   // 兼職（C7）：兼職的武僧也是「武藝」（同角色卡的 isMonkClassSelected()）。
   const unarmedChoice = stateHasClass(data, "monk") ? MONK_UNARMED_NAME : UNARMED_STRIKE_NAME;

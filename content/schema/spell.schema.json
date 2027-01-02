@@ -205,6 +205,7 @@
         "trigger": { "$ref": "#/definitions/textBlock/properties/trigger" },
         "body": { "type": "string", "minLength": 1, "description": "網站版說明：以「- 」開頭的分行條列（前置兩個空白為巢狀）。不含標頭，標頭由規則欄位產生。" },
         "tabletop": { "type": "string", "minLength": 1, "description": "跑團版說明（跑團動作分頁與跑團法術詳情）；省略時用 body。" },
+        "pdfAttackNote": { "$ref": "#/definitions/line", "description": "傷害戲法印在 PDF 攻擊欄的附帶效果短註。射程、攻擊方式、豁免與傷害由規則資料提供。" },
         "summon": { "$ref": "#/definitions/summon" },
         "hitDiceHealing": { "const": true, "description": "選用至多等於施法環階的生命骰治療自己。" },
         "fullHealing": {

@@ -156,7 +156,7 @@
   <link rel="stylesheet" href="css/tokens.css?v=20261230-d20-menu">
   <link rel="stylesheet" href="css/base.css?v=20261230-d20-menu">
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261231-proficiency">
-  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261231-proficiency">
+  <link rel="stylesheet" href="css/sheet-equipment.css?v=20270105-profile">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261227-casting">
   <link rel="stylesheet" href="css/utility.css?v=20261230-d20-menu">
   <link rel="stylesheet" href="css/menu.css?v=20261231-proficiency">
@@ -1126,6 +1126,9 @@
 <!-- Keep the original controls mounted while the details dialog is closed. -->
 </div>
 <div id="character-features-mount" hidden>
+  <!-- 角色的介紹文字不隨背景或種族切換。視窗裡的編輯草稿只在儲存時寫回這兩欄。 -->
+  <textarea id="character-story" data-character-field></textarea>
+  <textarea id="character-appearance" data-character-field></textarea>
 <div id="character-features" class="character-features">
   <div class="character-features-nav">
   <div class="condition-reference-tabs character-features-tabs" role="tablist" aria-label="角色能力分類">
@@ -1774,7 +1777,7 @@
   <script src="sheet-utils.js?v=20261213-rules"></script>
   <script src="feat-ui.js?v=20261229-mm-play"></script>
   <script src="spell-sources.js?v=20261227-casting"></script>
-  <script src="class-features-ui.js?v=20261230-d20-menu"></script>
+  <script src="class-features-ui.js?v=20270105-profile"></script>
   <script src="sheet-character.js?v=20261231-proficiency"></script>
   <script src="sheet-proficiencies.js?v=20261223-class-options"></script>
   <script src="sheet-features.js?v=20261227-translations"></script>
@@ -1799,29 +1802,29 @@
 <script src="magic-item-shop.js?v=20261229-treasure" defer></script>
 
   <script src="sheet-checks.js?v=20261231-proficiency"></script>
-<script src="pdf-launcher.js?v=20270103-pdf-precheck"></script>
+<script src="pdf-launcher.js?v=20270105-profile"></script>
 
   <script src="sheet-equipment.js?v=20261229-pdf"></script>
-  <script src="sheet-weapon-rules.js?v=20261227-casting"></script>
+  <script src="sheet-weapon-rules.js?v=20270105-martial-arts"></script>
   <script src="sheet-loadout.js?v=20261227-d20-2"></script>
   <script src="sheet-attacks.js?v=20261227-casting"></script>
 <script src="sheet-spells.js?v=20261229-books"></script>
 <script src="rule-tips.js?v=20261213-rules"></script>
   <script src="sheet-menu.js?v=20261230-d20-menu"></script>
   <script src="character-migrations.js?v=20261213-rules"></script>
-  <script src="character-validation.js?v=20261227-casting"></script>
+  <script src="character-validation.js?v=20270105-profile"></script>
   <script src="character-storage.js?v=20261225-notices"></script>
   <script src="character-fields.js?v=20261213-rules"></script>
   <script src="character-state.js?v=20261230-d20-menu"></script>
-  <script src="share-state.js?v=20261229-dmg-fix"></script>
-  <script src="character-restore.js?v=20261230-d20-menu"></script>
-  <script src="share-dialog.js?v=20261230-d20-menu"></script>
+  <script src="share-state.js?v=20270105-profile"></script>
+  <script src="character-restore.js?v=20270101-profile"></script>
+  <script src="share-dialog.js?v=20270105-profile"></script>
   <script src="character-json.js?v=20261230-d20-menu"></script>
   <script src="character-autosave.js?v=20261231-tab-sync"></script>
   <script src="character-tab-lock.js?v=20261225-notices"></script>
   <script src="character-import.js?v=20261213-rules"></script>
   <script src="sheet-money.js?v=20261213-rules"></script>
-  <script src="sheet-init.js?v=20261231-tab-sync"></script>
+  <script src="sheet-init.js?v=20270105-pdf-items"></script>
 </main>
 
 <div id="tabletop-condition-modal" class="tabletop-condition-modal" aria-hidden="true" inert hidden>

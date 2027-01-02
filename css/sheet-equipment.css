@@ -722,6 +722,84 @@
   text-align: right;
 }
 
+.app-dialog[data-variant="character-profile"] .app-dialog__surface {
+  width: min(100%, 43.75rem);
+  height: min(90vh, 42rem);
+  height: min(90dvh, 42rem);
+}
+.app-dialog[data-variant="character-profile"] .app-dialog__body {
+  flex: 1;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+  padding: 0;
+  scrollbar-gutter: auto;
+}
+.character-profile__name,
+.character-profile__hint,
+.character-profile__text.is-empty {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+.character-profile__hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
+}
+.character-profile__count {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.character-profile__count.is-over-recommended {
+  color: #a44505;
+  font-weight: 800;
+}
+:where(html[data-theme="dark"]) .character-profile__count.is-over-recommended {
+  color: #ffb27a;
+}
+.character-profile__content {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  padding: 1rem;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.character-profile__content h3 {
+  margin: 0;
+  font-size: var(--fs-lg);
+}
+.character-profile__text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.8;
+}
+.character-profile__content textarea {
+  flex: 1;
+  min-height: 6rem;
+  margin: 0;
+  resize: vertical;
+  line-height: 1.8;
+  font-size: max(var(--ios-control-font-floor), var(--fs-base));
+}
+.app-dialog[data-variant="character-profile"] .app-dialog__actions {
+  gap: 0.4rem;
+  padding-inline: 0.75rem;
+}
+.app-dialog[data-variant="character-profile"] .app-dialog__actions button {
+  flex: 1;
+  min-width: 0;
+  padding-inline: 0.25rem;
+}
+.app-dialog[data-variant="character-profile"] .app-dialog__actions [aria-pressed="true"] {
+  border-color: var(--accent-strong);
+  box-shadow: inset 0 -3px var(--accent-strong);
+  color: var(--accent-strong);
+  font-weight: 800;
+}
+
 /* 看的不是起始職業時：起始職業的內容（有控制項）收起來，改顯示只有文字的版本；「補齊職業選項」視窗借走 #classFeatures 時不受影響。 */
 .character-feature-panel[data-class-view-other] > :is(#classCreationInfo, #classFeatures, #classFeaturesHigh),
 .character-feature-panel:not([data-class-view-other]) > .class-view-output,

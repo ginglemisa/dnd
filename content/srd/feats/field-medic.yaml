@@ -24,4 +24,4 @@ hints:
     text: 以法術或照護恢復 HP 時，恢復骰擲出 1 可重擲一次。
     panels: [overview, spells]
     group: ability
-pdf: [醫療兵(起源), 醫療包耗生命骰, "+熟/療1可重擲"]
+pdf: [醫療兵(起源), 醫療包耗生命骰, "+{proficiency}/療1可重擲"]
