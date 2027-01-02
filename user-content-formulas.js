@@ -84,7 +84,7 @@ const UserFormulas = (() => {
     const dice = a.dice.concat(op === "+" ? b.dice : b.dice.map(item => ({ ...item, sign: -item.sign })));
     if (dice.reduce((total, die) => total + (die.count ?? 1), 0) > 100) fail("骰式最多 100 顆骰子。");
     const n = a.n === null || b.n === null ? null : a.n * b.d + (op === "+" ? 1n : -1n) * b.n * a.d;
-    return { n, d: a.d * b.d, dice };
+    return { n, d: a.d * b.d, dice, hasConstant: Boolean(!a.dice.length || !b.dice.length || a.hasConstant || b.hasConstant) };
   }
   function die(count, sides) {
     if (count !== null && (!Number.isInteger(count) || count < 1 || count > 100)) fail("骰數須為 1～100 的整數。");
@@ -169,6 +169,19 @@ const UserFormulas = (() => {
   }
 
   // 主職公式引用的是主職的成長表。即使子職有同名欄位，也不可拿來填主職的值。
+  // 內建職業既有 API 保留骰子明細和「+ 0」。外部來源只由職業資料的 resolveName 提供。
+  function classValue(expr, resolveName) {
+    const value = parse(String(expr), key => {
+      const resolved = resolveName(key);
+      if (typeof resolved === "number") return number(resolved);
+      return { n: BigInt(resolved.constant), d: 1n, dice: resolved.dice.map(item => ({ ...item, sign: 1 })),
+        hasConstant: resolved.hasConstant };
+    });
+    if (!value.dice.length) return Number(value.n);
+    if (value.dice.some(item => item.sign < 0)) fail("內建職業的骰式不能減去骰子。");
+    return { dice: value.dice.map(({ count, sides }) => ({ count, sides })), constant: Number(value.n), hasConstant: Boolean(value.hasConstant) };
+  }
+
   function tableValue(item, level) {
     const rows = item.values || [];
     let raw = null;
@@ -191,7 +204,7 @@ const UserFormulas = (() => {
       const allowed = fromParent ? options.parentNames || names : names;
       if (!field && (!validName(key) || (allowed && !own(allowed, key)))) fail("不認得數值名稱「{" + key + "}」。");
       const context = fromParent && options.parentValues ? options.parentValues : values;
-      const raw = field && ((fromParent && !options.parentValues) || !own(context, label))
+      const raw = checkOnly ? null : field && ((fromParent && !options.parentValues) || !own(context, label))
         ? tableValue(field, context?.職業等級) : own(context, label) ? context[label] : null;
       if (raw === null || raw === undefined) {
         missing ||= "缺少「{" + label + "}」的數值。";
@@ -241,7 +254,11 @@ const UserFormulas = (() => {
       }
       if (checkOnly) return { ok: true, kind: type };
       if (missing) return { ok: false, error: missing, missing: true };
-      return { ok: true, kind: type, value: format(value) };
+      const result = { ok: true, kind: type, value: format(value) };
+      if (options.withAverage && type === "dice") {
+        result.average = Math.floor(value.dice.reduce((total, item) => total + item.sign * item.count * (item.sides + 1) / 2, Number(value.n)));
+      }
+      return result;
     } catch (error) {
       return { ok: false, error: error.message };
     }
@@ -268,5 +285,5 @@ const UserFormulas = (() => {
     return "";
   }
 
-  return Object.freeze({ limits, evaluate, validate, encode, decode, dependencies, isExpression });
+  return Object.freeze({ limits, evaluate, classValue, validate, encode, decode, dependencies, isExpression });
 })();

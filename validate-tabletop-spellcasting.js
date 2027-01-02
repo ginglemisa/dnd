@@ -378,7 +378,7 @@ assertSameValues(candidatesWithoutOutcome, [
 
 const rulesSandbox = { window: { SpellCatalog: catalog } };
 // character-rules.js reads class mechanics (spell slots) from the generated class content (npm run build).
-loadScripts(rulesSandbox, "core-rules.generated.js", "class-content.generated.js", "character-rules.js");
+loadScripts(rulesSandbox, "core-rules.generated.js", "class-content.generated.js", "user-content-formulas.js", "character-rules.js");
 {
   const sandbox = { SpellCatalog: catalog, getMissionCantripChoices: () => [] };
   const { getClassRules, evaluateClassValue } = rulesSandbox.window;
@@ -1167,7 +1167,7 @@ assert.throws(() => buildRolls("fire-bolt"), /Missing spell attack bonus/);
   });
   const sandbox = { SpellCatalog: changed };
   sandbox.window = sandbox;
-  loadScripts(sandbox, ...tabletopScripts, "core-rules.generated.js", "class-content.generated.js", "character-rules.js", "pdf-field-map.js");
+  loadScripts(sandbox, ...tabletopScripts, "core-rules.generated.js", "class-content.generated.js", "user-content-formulas.js", "character-rules.js", "pdf-field-map.js");
   const effects = sandbox.TabletopMode.getPersistentSpellEffects();
   assert.deepEqual(Array.from(effects, effect => effect.stateKey), ["mageArmorActive", "barkskinActive", "longstriderActive", "shillelaghActive"]);
   assert.equal(effects[2].summary, "速度增加 15 呎；持續 1 小時，到期請手動解除，長休後自動結束。");
