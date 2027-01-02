@@ -124,7 +124,7 @@ const createUserValidateCommon = ({
 
   function normalizeResolutionField(value, spellLevel) {
     if (value.resolution === undefined) return {};
-    const resolution = globalScope.TabletopResolution?.normalize?.(value.resolution, spellLevel);
+    const resolution = globalScope.TabletopResolution?.normalizeUser?.(value.resolution, spellLevel);
     return resolution ? { resolution } : null;
   }
 

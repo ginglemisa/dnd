@@ -123,7 +123,7 @@
     return !globalScope.TabletopMode?.getDruidForm?.() || getAutomaticResourceSpecs().some(spec => spec.key === key);
   }
 
-  function createStoredUseRow({ key, label, note, maximum, counter }) {
+  function createStoredUseRow({ key, label, note, maximum, counter, restoreWith, restoreCost }) {
     if (!key || maximum < 1) return null;
     const readSpent = () => Math.min(
       maximum,
@@ -151,6 +151,19 @@
       slot.appendChild(mirror);
       controls.appendChild(slot);
       if (index === folded) controls.append(`×${folded}`);
+    }
+    if (restoreWith && spent > 0) {
+      const actions = globalScope.TabletopActions;
+      const read = () => actions.getActionResourceState({ resourceKey: key });
+      const recovery = actions.resourceRecoveryAction(read(), restoreWith, read, key, restoreCost);
+      if (recovery) {
+        const button = createElement("button", "tabletop-compact-button", "花 " + restoreCost + " 點恢復 1 次");
+        button.type = "button";
+        button.disabled = recovery.button.disabled;
+        button.setAttribute("aria-label", recovery.button.ariaLabel);
+        button.addEventListener("click", () => recovery.button.run(button));
+        row.firstElementChild.append(button, createElement("p", "", recovery.status));
+      }
     }
     return row;
   }
@@ -543,10 +556,10 @@
         if (divineLockout > 1) summary.appendChild(createElement("li", "", `神聖干預：高等神聖干預還要等 ${divineLockout} 次長休，這次長休不恢復（之後剩 ${divineLockout - 1} 次）。`));
         else if (divineLockout === 1) summary.appendChild(createElement("li", "", "神聖干預：高等神聖干預的等待在這次長休結束，神聖干預恢復。"));
       } else {
-        const recovered = context.specs.filter(spec => spec.recovery?.shortRest);
+        const recovered = context.specs.filter(spec => spec.recovery?.shortRest && !spec.formulaRecovery?.shortRest);
         for (const spec of recovered) summary.appendChild(createElement("li", "",
           `${spec.label}：${spec.recovery.shortRest === "all" ? "全回" : `恢復 ${spec.recovery.shortRest} ${spec.kind === "points" ? "點" : "次"}`}。`));
-        if (!recovered.length) summary.appendChild(createElement("li", "", "沒有短休會恢復的能力。"));
+        if (!recovered.length && !context.specs.some(spec => spec.formulaRecovery?.shortRest)) summary.appendChild(createElement("li", "", "沒有短休會恢復的能力。"));
         if (context.shortRestExhaustion) summary.appendChild(createElement("li", "", `力竭減 ${context.shortRestExhaustion}。`));
       }
       const ending = globalScope.TabletopMode.getStatesEndingAtRest(kind);
@@ -567,6 +580,13 @@
       if (isLong && grantsInspiration(context.race)) summary.appendChild(createElement("li", "", "獲得英雄激勵。"));
       const restHints = globalScope.TabletopMode.getRestHints(kind);
       const companionHint = restHints.find(item => item.featId === "最佳旅伴");
+      for (const spec of context.specs.filter(entry => entry.formulaRecovery?.[kind])) {
+        const amount = spec.recovery[kind];
+        const before = Math.max(0, spec.maximum - globalScope.TabletopMode.getBuiltInResourceSpent(spec.key));
+        const after = Math.min(spec.maximum, before + (amount || 0));
+        summary.appendChild(createElement("li", "", spec.label + "：" + (amount === null ? "公式無法計算，本次不恢復。"
+          : "恢復 " + (after - before) + (spec.kind === "points" ? " 點" : " 次") + "（" + before + " → " + after + "）。")));
+      }
       // 魔法物品寫明短休或長休恢復的次數池（Inventory.recoverRestCharges 在完成時恢復）。
       const restPools = isLong ? ["shortRest", "longRest"] : ["shortRest"];
       const inventory = globalScope.Inventory;

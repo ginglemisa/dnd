@@ -758,7 +758,7 @@
       if (result.ok && result.previous) globalScope.AppDialog.notify(`改為裝備${label}（原本是${result.previous}）。`, { tone: "info" });
     }, `${entry.ammo ? "卸下" : "裝備"}${label}`);
     toggle.setAttribute("aria-pressed", String(Boolean(entry.ammo)));
-    return actionRow(text, toggle);
+    return actionRow(entry.ammo ? text : `裝備後，${text}`, toggle);
   }
 
   // 可變形的物品（王者權杖）：目前形態下拉，裝備中切換時主手的傷害、屬性與精通跟著改。分享模式只顯示目前形態。

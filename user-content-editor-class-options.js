@@ -70,7 +70,7 @@ const createUserEditorClassOptions = ({
     if (!existing && classOptionsOfKind(optionKind).length >= CLASS_OPTION_ADD_LIMITS[optionKind]) return false;
     const definition = CLASS_OPTION_KINDS[optionKind];
     const invocation = optionKind === "invocation";
-    const draft = existing ? copyState(existing) : { kind: optionKind, name: "", text: "", ...(invocation ? {} : { cost: 1 }) };
+    const draft = existing ? globalScope.UserContent.decodeFormulaWork(existing) : { kind: optionKind, name: "", text: "", ...(invocation ? {} : { cost: 1 }) };
     const base = existing ? copyState(existing) : null;
     let fieldSequence = 0;
     const nextIndex = () => ++fieldSequence;
@@ -104,7 +104,9 @@ const createUserEditorClassOptions = ({
     const nameCounter = counter(fields.name, () => LIMITS.name + nameAllowance);
     const nameField = labeled("名稱", fields.name, nameCounter.output);
     nameField.appendChild(element("p", "user-content-note", `不能和官方或其他自創的${definition.label}同名。`));
-    content.append(nameField, englishNameField(fields, draft));
+    const formulas = globalScope.UserFormulaEditor.create(content, { draft, kind: "classOption",
+      getContext: level => classOptionNameContext(optionKind, level) });
+    content.append(nameField, englishNameField(fields, draft), formulas.box);
 
     if (invocation) {
       // 先決條件：契術師等級、需要的祈喚（內建或其他自訂）。
@@ -233,8 +235,9 @@ const createUserEditorClassOptions = ({
         const diceCounter = counter(dice, () => DICE_TEMPLATE_MAX_LENGTH);
         const preview = element("p", "user-content-note user-content-dice-preview");
         preview.setAttribute("aria-live", "polite");
-        const updatePreview = () => { preview.textContent = dicePreviewText(dice.value.trim(), editorContext()); };
+        const updatePreview = () => { if (!globalScope.UserFormulaEditor.dicePreview(dice, preview)) preview.textContent = dicePreviewText(dice.value.trim(), editorContext()); };
         dice.addEventListener("input", updatePreview);
+        dice.addEventListener("formula-preview", updatePreview);
         updatePreview();
         const diceField = labeled("骰式（選填）", dice, diceCounter.output);
         attachNameTips(diceField, dice, { kind: "dice", context: editorContext });
@@ -271,10 +274,12 @@ const createUserEditorClassOptions = ({
       const preview = element("p", "user-content-note user-content-dice-preview");
       preview.setAttribute("aria-live", "polite");
       const updatePreview = () => {
+        if (globalScope.UserFormulaEditor.dicePreview(fields.dice, preview)) return;
         const template = fields.dice.value.trim();
         preview.textContent = template ? dicePreviewText(template, editorContext()) : "沒填時只扣點、不擲骰。";
       };
       fields.dice.addEventListener("input", updatePreview);
+      fields.dice.addEventListener("formula-preview", updatePreview);
       updatePreview();
       const diceField = labeled("骰式（選填）", fields.dice, diceCounter.output);
       attachNameTips(diceField, fields.dice, { kind: "dice", context: editorContext });
@@ -299,7 +304,7 @@ const createUserEditorClassOptions = ({
     content.appendChild(summaryLine);
 
     const snapshot = () => JSON.stringify([actionRows.map(row => row.n),
-      Array.from(content.querySelectorAll("input, select, textarea"), control => [control.id, control.type === "checkbox" || control.type === "radio" ? control.checked : control.value])]);
+      Array.from(content.querySelectorAll(":is(input, select, textarea):not([data-formula-trial])"), control => [control.id, control.type === "checkbox" || control.type === "radio" ? control.checked : control.value])]);
     const initialSnapshot = snapshot();
 
     // 錯誤：照子職編輯視窗（紅框、欄位下方一行；空白的必填只標紅框與計數；摘要「有 N 個欄位要修正」）。
@@ -353,6 +358,7 @@ const createUserEditorClassOptions = ({
     const fail = message => showErrors([{ message }]);
 
     function readDraft() {
+      if (!formulas.validate()) return false;
       const errors = [];
       const flag = (message, input, silent = false) => {
         if (!errors.some(error => error.input === input)) errors.push({ message, input, silent });
@@ -395,7 +401,7 @@ const createUserEditorClassOptions = ({
           if (!label) flag("按鈕名稱不能只有空白。", row.label, !row.label.value.length);
           const diceText = stripControls(row.dice.value).trim();
           if (diceText) {
-            const parsed = parseDiceTemplate(diceText, context);
+            const parsed = globalScope.UserFormulaEditor.diceCheck(row.dice) || parseDiceTemplate(diceText, context);
             if (!parsed.ok) flag(parsed.error, row.dice);
           }
           return { n: row.n, mode: row.mode.value, label, ...(diceText ? { dice: diceText } : {}),
@@ -408,13 +414,13 @@ const createUserEditorClassOptions = ({
         Object.assign(option, readResolutionField(useResolutionEditor, flag));
         const diceText = stripControls(fields.dice.value).trim();
         if (diceText) {
-          const parsed = parseDiceTemplate(diceText, context);
+          const parsed = globalScope.UserFormulaEditor.diceCheck(fields.dice) || parseDiceTemplate(diceText, context);
           if (!parsed.ok) flag(parsed.error, fields.dice);
           else option.dice = diceText;
         }
       }
       if (errors.length) return showErrors(errors);
-      return normalizeClassOption(option) || fail(`${definition.label}資料不正確，請檢查各欄位。`);
+      return normalizeClassOption(formulas.save(option)) || fail(`${definition.label}資料不正確，請檢查各欄位。`);
     }
 
     const compareWithBase = (options = session.state.classOptions || []) => {

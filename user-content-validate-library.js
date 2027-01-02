@@ -23,11 +23,11 @@ const createUserValidateLibrary = ({
     normalizeTabletopHint, tabletopHints, normalizeRawKind
   },
   grants: {
-    normalizeCombinedUses, normalizeResource, normalizeWorkFields, GRANT_TEXT_NAMES, BUILTIN_STATE_IDS,
+    formulaRule, normalizeCombinedUses, normalizeResource, normalizeWorkFields, GRANT_TEXT_NAMES, BUILTIN_STATE_IDS,
     copyStateGrants, normalizeGrants, upgradeLegacyGrants, normalizeGrantedSpellPayment, normalizeGrantedSpells,
     hasPlayerPickGrant
   },
-  templates: { parseDiceTemplate, textNameInfo, classOptionNameContext, libraryDiceSyntaxOk },
+  templates,
   classValidation: {
     validModeLinks, copySingleOptions, SUBCLASS_CLASS_RESOURCES, classSubclassResource, normalizeSubclassTable, normalizeSubclassResource,
     normalizeFeatureState, normalizeSubclass, classCanCast, classEquipmentRuleIsFixed, normalizeClass
@@ -37,6 +37,7 @@ const createUserValidateLibrary = ({
   getCharacterClasses,
   getCatalogs
 }) => {
+  const { parseDiceTemplate, textNameInfo, classOptionNameContext, libraryDiceSyntaxOk } = templates;
   // ── 選擇（選填，最多 3 組）：只存資料，角色卡先不顯示、不能代入（2026-11-25 使用者決定，之後再決定怎麼用） ──
   // 專長、之後的子職能力與種族特質共用這個形狀：
   //   { id: "g" 加 4 碼（穩定）, label: 組名, kind, count, from?: [...]（傷害類型、職業：只開放其中幾項；沒有就是全部）,
@@ -134,7 +135,8 @@ const createUserValidateLibrary = ({
     let normalizedUses = null;
     if (uses.kind === "fixed" && Object.keys(uses).length === 2 && Number.isInteger(uses.count) && uses.count >= 1 && uses.count <= RESOURCE_MAX_USES) {
       normalizedUses = { kind: "fixed", count: uses.count };
-    } else if (uses.kind === "proficiency" && Object.keys(uses).length === 1) normalizedUses = { kind: "proficiency" };
+    } else if (formulaRule(uses)) normalizedUses = { kind: "formula", formula: uses.formula };
+    else if (uses.kind === "proficiency" && Object.keys(uses).length === 1) normalizedUses = { kind: "proficiency" };
     else normalizedUses = normalizeCombinedUses(uses);
     if (!normalizedUses || Object.keys(value.recover).length !== 1 || ![0, "all"].includes(value.recover.short)) return null;
     const resource = { uses: normalizedUses, recover: { short: value.recover.short } };
@@ -867,7 +869,7 @@ const createUserValidateLibrary = ({
     return inspectVersion(value, source => validateLibrary(source, value.version < 10));
   }
 
-  function validateLibrary(source, legacyHints) {
+  function validateLibrary(source, legacyHints, encoded = false) {
     const invalid = { status: "invalid", library: null };
     // 仍在第一件不合格的作品停止。path 保留作品位置，issues 是該作品內的相對欄位。
     const issues = [];
@@ -1046,6 +1048,10 @@ const createUserValidateLibrary = ({
         if (itemIndex >= 0) return { ...invalid, path: `classes[${index}].features[${featureIndex}].optionSet.items[${itemIndex}].template` };
       }
     }
+    const formulas = UserFormulaLinks.inspect(library, KINDS, templates);
+    if (formulas.issues) return { ...invalid, ...formulas };
+    // 名稱換成編號可能變長，補回主職也會改到既有的子職。用原驗證器核對轉換後整庫的各欄與合計額度。
+    if (formulas.changed) return encoded ? invalid : validateLibrary({ ...library, ...extras }, false, true);
     return { status: "ok", library: { ...library, ...extras } };
   }
 

@@ -81,11 +81,21 @@ const createUserContentTemplates = ({
    * 自訂子職的骰式另外認得 context.names 的名稱（4b）：骰子類單獨一項是 { sign, kind: "diceName", name }。
    * 編輯視窗與 normalize 共用；全形＋、−、－先換成半形，空白忽略，d 大小寫都可以。
    */
-  function parseDiceTemplate(text, context = null) {
+  const isFormulaDice = UserFormulas.isFormulaDice;
+  function parseDiceTemplate(text, context = null, selectable = false) {
     const fail = error => ({ ok: false, error, terms: [] });
     const extra = isPlainObject(context?.names) ? context.names : {};
     const extraInfo = name => Object.hasOwn(extra, name) ? extra[name] : null;
     if (typeof text !== "string") return fail(DICE_MESSAGES.characters);
+    // 作品可能尚未整份讀完，引用的來源及型別由整庫驗證統一檢查。
+    if (isFormulaDice(text, selectable)) {
+      if (text.length > UserFormulas.limits.expr) return fail("公式最多 " + UserFormulas.limits.expr + " 字。");
+      if (!/[〔{｛]/u.test(text)) {
+        const result = UserFormulas.evaluate(text, { kind: "dice", checkOnly: true });
+        if (!result.ok) return fail(result.error);
+      }
+      return { ok: true, terms: [{ kind: "formula", expr: text, work: context?.work }] };
+    }
     if (text.length > DICE_TEMPLATE_MAX_LENGTH) return fail(DICE_MESSAGES.tooLong);
     const source = toHalfWidth(text).replace(/\s+/gu, "");
     if (!source) return fail(DICE_MESSAGES.firstTerm);
@@ -173,6 +183,12 @@ const createUserContentTemplates = ({
    * - 總骰數超過 100 或常數超過 999：ok false、reason "tooMany"。
    */
   function resolveDiceTemplate(terms, values) {
+    if (terms[0]?.kind === "formula") {
+      const { expr, work } = terms[0];
+      const result = work ? globalScope.UserContent.evaluateFormula(expr, work, values) : UserFormulas.evaluate(expr, { values });
+      return result.ok && result.kind === "dice" ? { ok: true, expression: result.value, note: "", skipped: [] }
+        : { ok: false, reason: "missing", name: result.error || "需要骰式", skipped: [] };
+    }
     const notes = new Map();
     const skipped = [];
     const dice = [];
@@ -327,6 +343,7 @@ const createUserContentTemplates = ({
 
   /** 角色卡顯示：名稱換成文字（「感知調整值」），不認得的照原文。context：子職的名稱（subclassNameContext）。 */
   function describeUserText(text, context = null) {
+    if (context?.work && text?.includes?.("〔")) text = globalScope.UserContent.describeFormulaText(text, context.work);
     return String(text ?? "").replace(TEXT_NAME_PATTERN, (whole, sign, space, name, die) => nameInfo(name, context)
       ? `${sign}${space}${nameInfo(name, context).word}${die || ""}` : whole);
   }
@@ -336,6 +353,7 @@ const createUserContentTemplates = ({
    * 子職的骰子類名稱（context）寫成「1d8」，跑團可以點來擲；緊接 d數字（拿骰子當骰數）時照原文。
    */
   function substituteUserText(text, values, context = null) {
+    if (context?.work && text?.includes?.("〔")) text = globalScope.UserContent.renderFormulaText(text, context.work, values);
     return String(text ?? "").replace(TEXT_NAME_PATTERN, (whole, sign, space, name, die) => {
       const info = nameInfo(name, context);
       if (!info) return whole;
@@ -369,6 +387,7 @@ const createUserContentTemplates = ({
   function libraryDiceSyntaxOk(template) {
     if (typeof template !== "string") return false;
     const text = template.trim();
+    if (isFormulaDice(text)) return parseDiceTemplate(text).ok;
     if (!text || text.length > DICE_TEMPLATE_MAX_LENGTH) return false;
     const probe = toHalfWidth(text).replace(/\s+/gu, "").replace(/\{[^{}]{1,12}\}(?=[dD])/gu, "1").replace(/\d*\{[^{}]{1,12}\}/gu, "1d4");
     return parseDiceTemplate(probe).ok;
@@ -448,7 +467,20 @@ const createUserContentTemplates = ({
     });
     return { names, values, classTitle: displayName };
   }
-  const contextForSubclass = (subclass, classLevel) => subclass ? subclassNameContext(subclass.class, subclass.table || [], classLevel) : null;
+  // 驗證匯入檔時不得向本機借用同 ID 的自創子職。只有內建子職需要查職業目錄。
+  function builtinSubclassClassId(id) {
+    if (!id || id.startsWith("user-")) return "";
+    return globalScope.getCharacterClassCatalog?.().find(rule => rule.subclasses?.some(sub => sub.id === id))?.id || "";
+  }
+  function formulaNames(classId, kind, work) {
+    const names = { ...TEXT_NAMES, ...Object.fromEntries(Object.entries(NAME_ALIASES).map(([alias, key]) => [alias, TEXT_NAMES[key]])) };
+    if (classId || (kind === "optionLibraries" && work.attach?.kind === "subclass")) {
+      Object.assign(names, subclassNameContext(classId, work.table, null).names);
+    }
+    if (kind === "spells" || kind === "creatures") Object.assign(names, castingContext.names);
+    return names;
+  }
+  const contextForSubclass = (subclass, classLevel) => subclass ? { ...subclassNameContext(subclass.class, subclass.table || [], classLevel), work: subclass } : null;
 
   // 每次顯示從原文重算。只覆蓋有填的欄位，保留原動作的 key、資源與選項條件。
   function resolveActionUpgrades(action, level, text) {
@@ -469,6 +501,6 @@ const createUserContentTemplates = ({
     diceValueText, DICE_MESSAGES, toHalfWidth, parseDiceTemplate, signedNumber, plainNumber, resolveDiceTemplate,
     describeSkippedDice, textNameInfo, nameInfo, describeUserText, substituteUserText, classOptionNameContext,
     libraryDiceSyntaxOk, parseTableCell, tableColumnKind, tableValueAt, tableColumnMax, tableLabelProblem,
-    characterClassLevel, subclassNameContext, contextForSubclass, resolveActionUpgrades
+    formulaNames, builtinSubclassClassId, NAME_ALIASES, characterClassLevel, subclassNameContext, contextForSubclass, resolveActionUpgrades
   });
 };

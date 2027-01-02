@@ -72,6 +72,7 @@ const createUserEditorFields = ({
   // 字數提示：「已輸入／上限」（超過上限時變紅，骰式欄位不截斷、照打）。
   // 輸入框 → 字數提示（必填欄位空白時變警示色，並由 aria-describedby 指過來）。
   const counters = new WeakMap();
+  const refreshCounters = new WeakMap();
 
   function counter(input, limit) {
     const output = element("span", "user-content-counter");
@@ -79,11 +80,13 @@ const createUserEditorFields = ({
     if (input.id) output.id = `${input.id}-counter`;
     counters.set(input, output);
     const update = () => {
-      const max = limit();
+      const max = input.dataset.formulaField === "dice" && globalScope.UserFormulaEditor.isFormulaDice(input)
+        ? UserFormulas.limits.expr : limit();
       output.textContent = `${input.value.length}／${max}`;
       output.classList.toggle("user-content-counter--full", input.value.length >= max);
     };
     input.addEventListener("input", update);
+    refreshCounters.set(input, update);
     update();
     return { output, update };
   }
@@ -214,14 +217,14 @@ const createUserEditorFields = ({
   // grantKeys()：這個作品（或這項能力）目前加了哪些給予；給予選的值只列這幾項。自訂專長、子職、自創法術、跑團自訂按鈕共用，之後種族、物品沿用。
   let openNameTip = null;
   function closeNameTips() {
-    if (!openNameTip) return false;
+    if (!openNameTip) return globalScope.UserFormulaEditor?.closeTips?.() || false;
     openNameTip.close();
     return true;
   }
   const NAME_TIP_GRANT_NAMES = Object.freeze({ saves: "豁免", languages: "語言", resistances: "抗性", advantage: "優勢", disadvantage: "劣勢" });
   // 灰字：說明照跑團顯示的樣子（textNameInfo 的 signed），骰式照骰式說明（DICE_TEMPLATE_NAMES 的 signed）。
   // context（自訂子職，4b）：多兩組，「〔職業名〕」（{職業等級}＋這個職業的特性表欄位）與「等級表」（編輯中的欄名）；按鈕名稱沒有。
-  function nameTipGroups(kind, grantKeys, values, context = null) {
+  function nameTipGroups(kind, grantKeys, values, context = null, selectable = false) {
     const shown = name => {
       const value = values[name];
       if (isDiceValue(value)) return diceValueText(value);
@@ -233,7 +236,8 @@ const createUserEditorFields = ({
     const grants = Object.entries(NAME_TIP_GRANT_NAMES).filter(([key]) => grantKeys().includes(key)).map(([, name]) => ({ name }));
     const grantGroup = grants.length ? [{ title: "已設定的效果", chips: grants }] : [];
     if (kind === "label") return grantGroup;
-    const extraNames = group => Object.entries(context?.names || {}).filter(([, info]) => info.group === group).map(([name]) => name);
+    const extraNames = group => Object.entries(context?.names || {})
+      .filter(([name, info]) => info.group === group && !(selectable && name === "本次消耗")).map(([name]) => name);
     const subclassGroups = [
       ...(extraNames("class").length ? [{ title: context.classTitle || "職業", chips: chips(extraNames("class")) }] : []),
       ...(extraNames("table").length ? [{ title: "等級成長表", chips: chips(extraNames("table")) }] : [])
@@ -329,6 +333,8 @@ const createUserEditorFields = ({
     let head = field.querySelector(".user-content-field__head");
     const labelElement = head?.matches("label") ? head : head?.querySelector("label");
     if (!head || !labelElement) return null;
+    if (kind !== "label") globalScope.UserFormulaEditor.mark(input, kind === "dice" ? "dice" : "text", label || labelElement.textContent);
+    if (kind === "dice") refreshCounters.get(input)?.();
     if (head === labelElement) {
       head = element("div", "user-content-field__head");
       labelElement.replaceWith(head);
@@ -373,7 +379,7 @@ const createUserEditorFields = ({
     };
     const render = () => {
       const extra = (() => { try { return context(); } catch { return null; } })();
-      const values = (() => { try { return getUserTextValues(extra); } catch { return {}; } })();
+      const values = (() => { try { return globalScope.UserFormulaEditor.context(input).values || getUserTextValues(extra); } catch { return {}; } })();
       panel.replaceChildren(element("p", "user-name-tips__lead", kind === "label" ? "點一下插入，會換成這裡選的值。" : "點一下插入，跑團時會變成灰色的數字。"));
       if (kind === "spell" || kind === "creature") {
         panel.replaceChildren(element("p", "user-name-tips__lead", "點一下插入。施法時會填入本次環階和施法者的數值。"), creatureNameGroup(insert));
@@ -394,7 +400,8 @@ const createUserEditorFields = ({
         panel.prepend(pick);
       }
       if (kind !== "label") panel.appendChild(element("p", "user-name-tips__example", nameTipExample(values)));
-      const groups = nameTipGroups(kind, grantKeys, values, extra);
+      if (kind !== "label") globalScope.UserFormulaEditor.choices(panel, input, { close: () => handle.close() });
+      const groups = nameTipGroups(kind, grantKeys, values, extra, Boolean(input.closest("[data-formula-spend=true]")));
       if (kind === "label" && !groups.length) panel.appendChild(element("p", "user-name-tips__lead", "請先設定自動套用的效果，再插入對應的名稱。"));
       groups.forEach(group => {
         const box = element("div", "user-name-tips__group");

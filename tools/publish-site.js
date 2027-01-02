@@ -6,7 +6,7 @@ const { PRIVATE_OUTPUT_NAME, PRIVATE_STUB } = require("./class-content/site-data
 
 // 不在首頁或 PWA 延遲載入清單內的公開檔案。分享用 QR Code 及 AL 返回腳本只走網路。
 const extras = [
-  "CNAME", "LICENSE.txt", "llms.txt", "robots.txt", "sitemap.xml", "og-image.jpg",
+  "CNAME", "LICENSE.txt", "robots.txt", "sitemap.xml", "og-image.jpg",
   "index.html", "manifest.webmanifest", "twd20.html", "ddals1.html", "info-pages.css",
   "qrcode-generator.js", "al-return.js",
   "images/apple-touch-icon.png", "images/icon-192.png", "images/icon-512.png",

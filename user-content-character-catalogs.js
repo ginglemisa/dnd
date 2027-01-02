@@ -14,7 +14,7 @@ const createUserCharacterCatalogs = ({
   templates: { describeUserText, substituteUserText, canonicalName, nameInfo, castingContext, toHalfWidth },
   classValidation: { classCanCast },
   creatureValidation: {
-    CREATURE_KEYS, CREATURE_ENTRY_KEYS, creatureLabels, creatureDiceAverage
+    CREATURE_KEYS, CREATURE_ENTRY_KEYS, creatureLabels, creatureDiceAverage, usesFormula
   },
   itemValidation: {
     NEW_WEAPON_CATEGORIES, NEW_WEAPON_KINDS, NEW_WEAPON_DAMAGE_TYPES, NEW_WEAPON_PROPERTIES, NEW_ARMOR_CATEGORIES,
@@ -60,7 +60,7 @@ const createUserCharacterCatalogs = ({
         concentration: spell.concentration, ritual: spell.ritual, hasMaterial: spell.material },
       desc: [`學派: ${header.school}`, `施法時間: ${header.castingTime}`, `射程: ${header.range}`, `成分: ${header.components}`,
         ...(spell.material ? [`材料: ${spell.materials}`] : []), `持續時間: ${header.duration}`, "",
-        ...spell.description.split("\n").filter(line => line.trim()).map(line => `- ${describeUserText(line, castingContext)}`)].join("\n")
+        ...UserFormulas.decode(spell.description, spell).split("\n").filter(line => line.trim()).map(line => `- ${describeUserText(line, castingContext)}`)].join("\n")
     };
   }
 
@@ -133,7 +133,7 @@ const createUserCharacterCatalogs = ({
   function raceResourceRule(race, trait) {
     const resource = trait.resource;
     return { key: `${raceTraitId(race, trait)}-r`, label: resource.label || trait.name,
-      ...(isCombinedUses(resource.uses.kind) ? { userUses: { ...resource.uses } }
+      ...(isCombinedUses(resource.uses.kind) || resource.uses.kind === "formula" ? { userUses: { ...resource.uses } }
         : { uses: resource.uses.kind === "fixed" ? resource.uses.count : "proficiencyBonus" }),
       ...(resource.recover.short === "all" ? { recover: { short: "all" } } : {}) };
   }
@@ -207,6 +207,7 @@ const createUserCharacterCatalogs = ({
     race.traits.forEach(trait => {
       const rule = trait.resource?.uses;
       const uses = !rule ? [] : rule.kind === "fixed" ? [`限用${rule.count}次`] : rule.kind === "proficiency" ? ["限用{proficiency}次"]
+        : rule.kind === "formula" ? ["次數：" + UserFormulas.decode(rule.formula, race)]
         : [`次數：${ABILITY_LABELS[rule.ability]}調整值＋${rule.kind === "abilityFixed" ? rule.bonus : "等級成長表數字"}${rule.minimum ? `（至少 ${rule.minimum}）` : ""}`];
       lines.push(...gated(trait, [trait.name, ...uses]));
       for (const option of trait.optionSet?.items || []) {
@@ -219,7 +220,7 @@ const createUserCharacterCatalogs = ({
     return lines;
   }
 
-  const raceTraitText = (trait, picks = []) => textBlocks(describeUserText(fillGrantNames(trait.text, trait.grants, picks)))
+  const raceTraitText = (race, trait, picks = []) => textBlocks(describeUserText(fillGrantNames(trait.text, trait.grants, picks), { work: race }))
     .filter(block => block.kind !== "spacer").map(block => plainInline(block.text)).join("\n");
 
   // 首頁的名稱和抗性可能被截短。詳頁依匯出時的選項重建，沿用角色卡對失效或超額選項的判斷。
@@ -227,14 +228,14 @@ const createUserCharacterCatalogs = ({
     const trait = race.traits.find(item => raceTraitId(race, item) === id);
     if (!trait) return "";
     const state = subclassOptionState(race, trait, id, level, picks.options || []);
-    const lines = [raceTraitText(trait, [picks]), ...raceResistances(trait)];
+    const lines = [raceTraitText(race, trait, [picks]), ...raceResistances(trait)];
     const grants = cleanPicks(trait.grants, picks);
     for (const group of subclassPickGroups(trait)) {
       const labels = grants[group.key].map(value => group.options.find(option => option.value === value)?.label).filter(Boolean);
       if (labels.length) lines.push(`已選${group.label}：${labels.join("、")}`);
     }
     for (const { item } of effectiveSubclassOptions(state)) {
-      lines.push(`已選：${item.name}`, raceTraitText(item), ...raceResistances(item));
+      lines.push(`已選：${item.name}`, raceTraitText(race, item), ...raceResistances(item));
     }
     return lines.filter(Boolean).join("\n");
   }
@@ -245,7 +246,7 @@ const createUserCharacterCatalogs = ({
     const actions = {};
     race.traits.forEach(trait => {
       const id = raceTraitId(race, trait);
-      traits[id] = raceTraitText(trait);
+      traits[id] = raceTraitText(race, trait);
       (trait.actions || []).forEach(action => {
         Object.defineProperty(actions, `${id}-a${action.n}`, { enumerable: true, get: () => ({ text: renderUserFeatureTabletopText(id, trait.text) }) });
       });
@@ -557,9 +558,12 @@ const createUserCharacterCatalogs = ({
     const collect = (value, prose = false) => {
       if (typeof value === "string") {
         const source = prose ? value : toHalfWidth(value).replace(/\s/gu, "");
-        for (const match of source.matchAll(/\{([^{}\n]{1,17})\}/gu)) {
-          if (!nameInfo(match[1], castingContext)) continue;
-          names.add(canonicalName(match[1]));
+        const variables = usesFormula(source) ? UserFormulas.dependencies(source, { work: creature })
+          : Array.from(source.matchAll(/\{([^{}\n]{1,17})\}/gu), match => match[1]);
+        if (!prose && usesFormula(source)) card.summon = true;
+        for (const name of variables) {
+          if (!nameInfo(name, castingContext)) continue;
+          names.add(canonicalName(name));
           if (!prose) card.summon = true;
         }
       } else if (value && typeof value === "object") {
@@ -571,6 +575,11 @@ const createUserCharacterCatalogs = ({
       }
     };
     collect(card);
+    // 共用公式在掃描後才附上，未引用的定義不會使固定能力的野獸失去變形資格。
+    if (creature.formulaSeq) {
+      card.formulaSeq = creature.formulaSeq;
+      card.formulas = copyState(creature.formulas || []);
+    }
     if (card.cr === "none" || card.initiative === "shared") card.summon = true;
     if (card.cr === "none") names.add("熟練");
     if (names.size) card.castNames = [...names];
@@ -585,18 +594,8 @@ const createUserCharacterCatalogs = ({
 
   // ── {生物名稱}（21.28 第 9 項）：說明裡寫怪物資料或自創生物的名稱，角色卡與跑團變成可點開資料卡的名稱（BestiaryViewer.linkCreatureNames）。
   // 名稱指的是誰：怪物資料優先（BestiaryCatalog.findByName）。改名不會自動改其他作品的文字；編輯視窗列出這台裝置上寫到舊名稱的地方。
-  const CREATURE_REFERENCE_KINDS = Object.freeze({ feats: "專長", classes: "職業", subclasses: "子職", races: "種族", spells: "法術", creatures: "生物" });
-  function stringsOf(value, out = []) {
-    if (typeof value === "string") out.push(value);
-    else if (Array.isArray(value)) value.forEach(item => stringsOf(item, out));
-    else if (value && typeof value === "object") {
-      for (const [key, item] of Object.entries(value)) {
-        if (key !== "nameEn") stringsOf(item, out);
-      }
-    }
-    return out;
-  }
-
+  const CREATURE_REFERENCE_KINDS = Object.freeze({ feats: "專長", classes: "職業", subclasses: "子職", races: "種族",
+    spells: "法術", creatures: "生物", items: "物品", optionLibraries: "選項庫" });
   function userRuleReferenceIds(library) {
     // 舊庫可能有同名法術，保留所有同名作品，讓分享與備份還原後仍照法術目錄的順序解析。
     const spellsByName = new Map();
@@ -615,18 +614,16 @@ const createUserCharacterCatalogs = ({
   // 寫到 {name} 的作品與跑團自訂按鈕：[「專長「霧中契約」」…]（library 預設是記憶體裡的內容庫；exceptId 略過那一隻生物自己）。
   function creatureNameReferences(name, { exceptId = "", library = session.state } = {}) {
     const token = `{${name}}`;
-    const mentions = value => stringsOf(value).some(text => text.includes(token));
+    const mentions = (item, kind) => UserFormulaLinks.referenceTexts(item, kind).some(text => text.includes(token));
     const found = [];
     Object.entries(CREATURE_REFERENCE_KINDS).forEach(([kind, label]) => {
       (library[kind] || []).forEach(item => {
         if (kind === "creatures" && item.id === exceptId) return;
-        const { id: _id, spellId: _spellId, name: _name, nameZh: _nameZh, ...rest } = item;
-        if (kind === "creatures") delete rest.intro;
-        if (mentions(rest)) found.push(`${label}「${kind === "spells" ? item.nameZh : item.name}」`);
+        if (mentions(item, kind)) found.push(`${label}「${kind === "spells" ? item.nameZh : item.name}」`);
       });
     });
     (library.classOptions || []).forEach(option => {
-      if (mentions([option.text, option.summary])) found.push(`${CLASS_OPTION_KINDS[option.kind]?.label || "職業選項"}「${option.name}」`);
+      if (mentions(option, "classOptions")) found.push(`${CLASS_OPTION_KINDS[option.kind]?.label || "職業選項"}「${option.name}」`);
     });
     let actions = [];
     try { actions = globalScope.TabletopMode?.getTabletopActionPreferences?.()?.customActions || []; } catch (_error) { actions = []; }
@@ -634,14 +631,16 @@ const createUserCharacterCatalogs = ({
     return found;
   }
 
-  // 分享：作品、跑團自訂按鈕說明裡寫到的 {名稱} 指到的自創生物（怪物資料同名時不算）。
-  function referencedCreatureIds(values) {
+  // 分享用目前目錄，角色備份用指定的作品庫。兩者都優先保留怪物資料的同名連結。
+  function referencedCreatureIds(texts, creaturesByName) {
     const ids = new Set();
     const pattern = /\{([^{}\n]{1,17})\}/gu;
-    stringsOf(values).forEach(text => {
+    texts.forEach(text => {
       for (const match of text.matchAll(pattern)) {
         const id = globalScope.BestiaryCatalog?.findByName?.(match[1]);
-        if (isUserCreatureId(id)) ids.add(id);
+        if (id && !isUserCreatureId(id)) continue;
+        const target = creaturesByName ? creaturesByName.get(match[1]) : id;
+        if (target) ids.add(target);
       }
     });
     return ids;
@@ -773,7 +772,7 @@ const createUserCharacterCatalogs = ({
       const item = isUserItemId(entry.magic?.id) ? itemById(entry.magic.id) : null;
       if (!item || !tabletopHints(item).length || seen.has(item.id) || !globalScope.isMagicItemEntryActive(entry, wildShape ? { wildShape } : {})) return [];
       seen.add(item.id);
-      return plainHintEntries(item, panel, { values });
+      return plainHintEntries(item, panel, { values, context: { work: item } });
     });
   }
 
@@ -790,7 +789,7 @@ const createUserCharacterCatalogs = ({
     const item = itemById(itemId);
     if (!item || typeof document === "undefined") return false;
     appendEnglishName(container, item.nameEn);
-    if (item.text) appendClassText(container, describeUserText(item.text));
+    if (item.text) appendClassText(container, describeUserText(item.text, { work: item }));
     if (item.transformationCr && !item.hideGrantLine) {
       const { target, maxCr } = item.transformationCr;
       const label = target === "all" ? "全部變身能力" : target === "druid-wild-shape" ? "荒野形態"
@@ -876,7 +875,7 @@ const createUserCharacterCatalogs = ({
     shownBackgrounds, builtinBackgroundNameList, MAGIC_INITIATE_ID, toolGroupOf, setTransientBackgrounds,
     getBackgroundSelectOptions, MISSING_BACKGROUND_TEXT, renderBackgroundFeature, getBackgroundIssues,
     backgroundsUsingFeat, backgroundInUse, featUsedBySelectedBackground, creatureById, toCreatureCard,
-    creatureMetaText, stringsOf, userRuleReferenceIds, creatureNameReferences, referencedCreatureIds,
+    creatureMetaText, userRuleReferenceIds, creatureNameReferences, referencedCreatureIds,
     itemCatalogName, itemById, toItemRule, getActiveItemEffectSources, getUserItemHintEntries,
     renderUserItemDetail, ITEM_SLOT_LABELS, itemUsage, itemUsageText, itemMetaText, getItemPickerEntries,
     itemBaseItemId

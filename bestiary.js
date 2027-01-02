@@ -107,8 +107,8 @@
   // 編輯器也會傳入尚未驗證的草稿。公式只在顯示時求值，缺值或超界時保留已跳脫的原式。
   function cardNumber(ctx, raw, field, format = String) {
     if (Number.isInteger(raw)) return format(raw);
-    const value = ctx.user && globalScope.UserContent?.resolveCreatureNumber?.(raw, field, ctx.values);
-    return Number.isInteger(value) ? format(value) : escapeHtml(raw);
+    const value = ctx.user && globalScope.UserContent?.resolveCreatureNumber?.(raw, field, ctx.values, ctx.creature);
+    return Number.isInteger(value) ? format(value) : escapeHtml(ctx.user ? globalScope.UserContent?.describeFormulaText?.(raw, ctx.creature) ?? raw : raw);
   }
   function rollHtml(ctx, expression, text, label, d20 = null) {
     if (!ctx.monsterRolls && ((!ctx.user && !ctx.creature.summon) || !ctx.values)) return text;
@@ -126,9 +126,8 @@
     let average = averageOf(dice);
     if (!Number.isFinite(average)) {
       if (!ctx.user) return problem(ctx, `骰式「${dice}」格式不對`);
-      const parsed = globalScope.UserContent?.parseCreatureDice?.(dice);
-      const result = parsed?.ok && globalScope.UserContent.resolveDiceTemplate(parsed.terms, ctx.values);
-      if (!result?.ok || result.average < minimum) return escapeHtml(dice);
+      const result = globalScope.UserContent?.resolveCreatureDice?.(dice, ctx.values, ctx.creature);
+      if (!result?.ok || result.average < minimum) return escapeHtml(globalScope.UserContent?.describeFormulaText?.(dice, ctx.creature) ?? dice);
       average = result.average;
       dice = result.expression;
     }
@@ -147,7 +146,9 @@
   const NAME_TOKEN_PATTERN = /\{([^{}\n]{1,17})\}/gu;
   function userText(ctx, text) {
     const user = globalScope.UserContent;
-    const source = ctx.values && user ? user.substituteUserText(text, ctx.values, user.castingContext) : String(text ?? "");
+    const source = ctx.values && user
+      ? user.substituteUserText(user.renderFormulaText(text, ctx.creature, ctx.values, { snapshot: true }), ctx.values, user.castingContext)
+      : String(user?.describeFormulaText?.(text, ctx.creature) ?? text ?? "");
     let html = "";
     let cursor = 0;
     for (const match of source.matchAll(NAME_TOKEN_PATTERN)) {
@@ -919,8 +920,8 @@
     getTabletopView: idOrCreature => cachedTabletopView(getCreature(idOrCreature)),
     checkCreature,
     // 一條條目的 HTML（M3 翻譯工具的待翻清單用來附上產生的前半句；自創生物編輯視窗收合的條目）；沒有這個條目時 null。
-    renderEntry(creature, entryId) {
-      const ctx = createContext(creature);
+    renderEntry(creature, entryId, values = null) {
+      const ctx = createContext(creature, null, values);
       return ctx.entries.has(entryId) ? spaceFeet(entryHtml(ctx, ctx.entries.get(entryId))) : null;
     },
     xpOf,

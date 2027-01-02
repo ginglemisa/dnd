@@ -77,7 +77,7 @@ function verifyUserValidation({ api, inside, own, readStored }) {
   const [guard] = summon.creatures;
   const preview = api.planMerge(null, inside(summon));
   assert.equal(preview.ok, true);
-  assert.equal(preview.library.version, 10);
+  assert.equal(preview.library.version, api.VERSION);
   assert.deepEqual(own(preview.library.creatures), [guard]);
   assert.deepEqual(own(api.inspectLibrarySnapshot(JSON.stringify(preview.library)).library), own(preview.library));
   const sameName = structuredClone(summon);

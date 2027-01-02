@@ -71,7 +71,10 @@ function loadReferenceOnlyBeasts() {
 let characterRules = null;
 function loadCharacterRules() {
   const CoreRules = require("../core-rules").loadCoreRules();
-  if (characterRules?.CoreRules !== CoreRules) characterRules = runSiteScript("character-rules.js", [], { CoreRules }).globals;
+  if (characterRules?.CoreRules !== CoreRules) {
+    const { UserFormulas } = runSiteScript("user-content-formulas.js", ["UserFormulas"]);
+    characterRules = runSiteScript("character-rules.js", [], { CoreRules, UserFormulas }).globals;
+  }
   return characterRules;
 }
 

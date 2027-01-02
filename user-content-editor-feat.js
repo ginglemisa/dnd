@@ -111,7 +111,7 @@ const createUserEditorFeat = ({
     // 使用中：角色選了它，或內容庫的自訂背景用它當起源專長（換類別會讓背景的起源專長對不上，21.35 #8）。
     const usingBackgrounds = existing ? backgroundsUsingFeat(existing.id).map(background => `「${background.name}」`).join("、") : "";
     const inUse = existing ? selectionLocations(existing.id).length > 0 || Boolean(usingBackgrounds) : false;
-    const draft = existing ? copyState(existing) : { name: "", type: "general", effects: [{ name: "", text: "" }], actions: [] };
+    const draft = existing ? globalScope.UserContent.decodeFormulaWork(existing) : { name: "", type: "general", effects: [{ name: "", text: "" }], actions: [] };
     const draftId = existing?.id || createFeatId();
     // 開視窗時的那一筆：儲存時和內容庫裡的比對，看其他分頁是否在編輯期間改了或刪了它。
     const base = existing ? copyState(existing) : null;
@@ -208,6 +208,7 @@ const createUserEditorFeat = ({
       const diceReminder = element("p", "user-content-note", "屬性調整值可能是 0 或負數，那時這組骰子不會擲。");
       // 即時預覽：用角色卡目前的數值代入；有錯時改成錯誤訊息。名稱當骰數而且是屬性時，多一行提醒（不擋儲存）。
       const updateDicePreview = () => {
+        if (globalScope.UserFormulaEditor.dicePreview(dice, dicePreview, diceReminder)) return;
         const template = dice.value.trim();
         const parsed = template ? parseDiceTemplate(template) : null;
         dicePreview.classList.toggle("user-content-dice-preview--error", Boolean(parsed && !parsed.ok));
@@ -227,6 +228,7 @@ const createUserEditorFeat = ({
             : resolved.reason === "noDice" ? `目前會擲：沒有骰子（${skipped}）。` : DICE_MESSAGES.tooMany;
       };
       dice.addEventListener("input", updateDicePreview);
+      dice.addEventListener("formula-preview", updateDicePreview);
       updateDicePreview();
       const use = choice("checkbox", { id: `user-feat-action-use-${index}`, checked: value.useResource === true, text: "使用時消耗 1 次" });
       const resolutionEditor = globalScope.TabletopResolutionEditor.create(value.resolution);
@@ -280,7 +282,8 @@ const createUserEditorFeat = ({
     const nameRow = element("div", "user-content-name-row");
     fields.name.required = true;
     nameRow.append(labeled("專長名稱（必填）", fields.name, nameCounter.output), labeled("類別", fields.type));
-    content.append(nameRow, englishNameField(fields, draft));
+    const formulas = globalScope.UserFormulaEditor.create(content, { draft, kind: "feat" });
+    content.append(nameRow, englishNameField(fields, draft), formulas.box);
     if (inUse) {
       const typeNote = element("p", "user-content-note", usingBackgrounds && !selectionLocations(existing.id).length
         ? `自創背景${usingBackgrounds}用它當起源專長，不能改類別。` : "使用中，不能改類別。");
@@ -614,7 +617,8 @@ const createUserEditorFeat = ({
       usesRadio("fixed", "固定", [usesCount, "次"]),
       usesRadio("proficiency", "依熟練加值決定"),
       usesRadio("ability", "等於", [usesAbility, "調整值（至少 1）"]),
-      ...combinedUsesKinds.map(([kind, label]) => usesRadio(kind, label))
+      ...combinedUsesKinds.map(([kind, label]) => usesRadio(kind, label)),
+      usesRadio("formula", "依公式決定")
     ];
     const shortRecovery = selectInput("user-feat-resource-short", Object.entries(RESOURCE_SHORT_RECOVERY), String(draft.resource?.recover.short ?? 0));
     shortRecovery.setAttribute("aria-label", "短休");
@@ -623,7 +627,8 @@ const createUserEditorFeat = ({
     const resourceLabel = textInput("user-feat-resource-label", draft.resource?.label || "", LIMITS.name);
     const resourceLabelCounter = counter(resourceLabel, () => LIMITS.name);
     const combined = createCombinedUsesEditor("user-feat-resource-combined", draft.resource?.uses);
-    resourceFields.append(...usesRows.map(item => item.row), combined.box, recoveryRow, labeled("資源名稱（選填，預設是專長名稱）", resourceLabel, resourceLabelCounter.output));
+    const usesFormula = globalScope.UserFormulaEditor.uses("user-feat-uses-formula", draft.resource?.uses);
+    resourceFields.append(...usesRows.map(item => item.row), combined.box, usesFormula.box, recoveryRow, labeled("資源名稱（選填，預設是專長名稱）", resourceLabel, resourceLabelCounter.output));
     resourceBox.append(resourceEnabled.row, resourceFields);
     const stateEditor = createFeatureStateEditor({ prefix: "user-feat-state", definition: draft.state, ownerLabel: "專長",
       getLevel: () => 1, getTargets: () => resourceEnabled.input.checked
@@ -648,6 +653,7 @@ const createUserEditorFeat = ({
       resourceFields.hidden = !enabled;
       const kind = resourceFields.querySelector("input[type=radio]:checked")?.value || "fixed";
       combined.sync(kind);
+      usesFormula.sync(kind);
       usesCount.disabled = kind !== "fixed";
       usesAbility.disabled = kind !== "ability";
       stateEditor.syncUse();
@@ -702,7 +708,7 @@ const createUserEditorFeat = ({
 
     // 有沒有改過：開視窗時記下所有欄位的值，關閉前比對。
     const snapshot = () => JSON.stringify([effectRows.length, actionRows.map(row => row.n), optionEditor.snapshot(),
-      Array.from(content.querySelectorAll("input, select, textarea"), control => [control.id, control.type === "checkbox" || control.type === "radio" ? control.checked : control.value])]);
+      Array.from(content.querySelectorAll(":is(input, select, textarea):not([data-formula-trial])"), control => [control.id, control.type === "checkbox" || control.type === "radio" ? control.checked : control.value])]);
     const initialSnapshot = snapshot();
 
     // 錯誤：每個欄位各自標示（紅框＋欄位下方一行；空白的必填欄位只看計數就懂，只標紅框與計數），
@@ -767,6 +773,7 @@ const createUserEditorFeat = ({
     const fail = message => showErrors([{ message }]);
 
     function readDraft() {
+      if (!formulas.validate()) return false;
       const errors = [];
       // 同一個欄位只記第一個錯誤；silent：空白的必填欄位（計數看得出原因）。
       const flag = (message, input, silent = false) => {
@@ -889,7 +896,7 @@ const createUserEditorFeat = ({
         const resourceName = stripControls(resourceLabel.value).trim();
         if (!resourceName && resourceLabel.value.length) flag("資源名稱不能只有空白；不填就用專長名稱。", resourceLabel);
         feat.resource = {
-          uses: isCombinedUses(kind) ? combined.read(kind, flag)
+          uses: kind === "formula" ? usesFormula.read(flag) : isCombinedUses(kind) ? combined.read(kind, flag)
             : kind === "fixed" ? { kind, count } : kind === "ability" ? { kind, ability: usesAbility.value } : { kind: "proficiency" },
           recover: { short: shortRecovery.value === "all" ? "all" : Number(shortRecovery.value) },
           ...(resourceName ? { label: resourceName } : {}),
@@ -904,7 +911,7 @@ const createUserEditorFeat = ({
         if (!Number.isInteger(level) || level < 1 || level > MAX_LEVEL) flag(`請填 1～${MAX_LEVEL} 級。`, row.level);
         const diceText = stripControls(row.dice.value).trim();
         if (diceText) {
-          const parsed = parseDiceTemplate(diceText);
+          const parsed = globalScope.UserFormulaEditor.diceCheck(row.dice) || parseDiceTemplate(diceText);
           if (!parsed.ok) flag(parsed.error, row.dice);
         }
         actions.push({ n: row.n, mode: row.mode.value, label, level, ...(feat.resource && row.useResource.checked ? { useResource: true } : {}),
@@ -917,7 +924,7 @@ const createUserEditorFeat = ({
       if (actions.length) feat.actions = actions;
       if (actionSeq > 0) feat.actionSeq = actionSeq;
       // 這一版不認得的欄位（之後的版本新增的）照原樣留著。
-      const normalized = normalizeFeat({ ...extrasOf(existing, [...FEAT_KEYS]), ...feat });
+      const normalized = normalizeFeat(formulas.save({ ...extrasOf(existing, [...FEAT_KEYS]), ...feat }));
       return normalized || fail("專長資料不正確，請檢查各欄位。");
     }
 

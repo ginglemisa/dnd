@@ -283,7 +283,12 @@
   function getSpendError(selection, extraCost = 0) {
     if (!selection) return "";
     if (selection.keys.length > getLimit() || (selection.freeName && !canUseFree())) return "天生術法的狀態已變更，請重新選擇超魔法。";
-    return selection.cost + extraCost > getPoints().remaining ? "術法點不足，請重新選擇超魔法。" : "";
+    if (selection.cost + extraCost > getPoints().remaining) return "術法點不足，請重新選擇超魔法。";
+    for (const { id, name } of selection.userRolls) {
+      const error = globalScope.TabletopActions.getMetamagicRollError(id);
+      if (error) return name + "：" + error;
+    }
+    return "";
   }
 
   // 呼叫端已扣完施法資源。術法點和法術位在同一次確認中扣用。

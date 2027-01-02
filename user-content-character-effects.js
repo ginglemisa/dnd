@@ -63,7 +63,7 @@ const createUserCharacterEffects = ({
     return parts.length % 2 ? parts.join("") : text;
   };
   // 效果的純文字；跑團按鈕的說明保留名稱（跑團顯示時才代入數值），其餘（plain）換成文字。
-  const effectPlain = (effect, { describe = false } = {}) => textBlocks(describe ? describeUserText(effect.text) : effect.text)
+  const effectPlain = (effect, { describe = false, work } = {}) => textBlocks(describe ? describeUserText(effect.text, { work }) : effect.text)
     .map(block => block.kind === "spacer" ? "" : `${block.kind === "item" ? "·" : ""}${plainInline(block.text)}`).join("\n");
 
   function conditionText(condition) {
@@ -160,7 +160,7 @@ const createUserCharacterEffects = ({
     // B 層固定加值：「AC 加值：+1（穿著護甲時）」「無甲 AC：10＋敏捷＋感知（沒穿護甲時）」「最大 HP：每級 +2」。
     if (key === "acBonus" || key === "speedBonus") {
       const notes = bonusNotes(value, value.condition);
-      const amount = key === "speedBonus" ? `+${value.value} 呎` : bonusValueText(value.value);
+      const amount = value.value?.formula ? "+公式" : key === "speedBonus" ? `+${value.value} 呎` : bonusValueText(value.value);
       return `${label}：${amount}${notes.length ? `（${notes.join("，")}）` : ""}`;
     }
     if (key === "unarmoredAc") {
@@ -291,7 +291,7 @@ const createUserCharacterEffects = ({
       headLine.append(head, document.createTextNode("："));
       body.appendChild(headLine);
       let headFilled = false;
-      textBlocks(describeUserText(fillFeatGrants(feat, effect.text, picksList))).forEach(block => {
+      textBlocks(describeUserText(fillFeatGrants(feat, effect.text, picksList), { work: feat })).forEach(block => {
         if (block.kind === "spacer") {
           body.appendChild(div("feat-desc-spacer"));
           return;
@@ -312,7 +312,7 @@ const createUserCharacterEffects = ({
       for (const item of feat.optionSet.items) {
         const line = div();
         if (chosen === item) line.appendChild(element("strong", "", "已選　"));
-        appendInline(line, item.name + "：" + describeUserText(fillGrantNames(item.text, item.grants, [])));
+        appendInline(line, item.name + "：" + describeUserText(fillGrantNames(item.text, item.grants, []), { work: feat }));
         body.appendChild(line);
         if (item.grants && !feat.hideGrantLine) body.appendChild(div("feat-desc-grants", grantsText(item.grants, [], { compact: true })));
       }
@@ -365,7 +365,7 @@ const createUserCharacterEffects = ({
       ? { text: fillFeatGrants(feat, effect.text, picksList) } : effect, options)}`).join("\n\n");
     const description = (picksList = []) => {
       const grants = grantsText(feat.grants, picksList, { abilityMax: abilityMaxForType(feat.type), compact: true });
-      return [grants && `效果：${grants}`, effectsPlain({ describe: true }, picksList)].filter(Boolean).join("\n");
+      return [grants && `效果：${grants}`, effectsPlain({ describe: true, work: feat }, picksList)].filter(Boolean).join("\n");
     };
     return {
       name: feat.name,
@@ -378,7 +378,7 @@ const createUserCharacterEffects = ({
       // 同一專長可重複取得。詳頁只代入這一格的選擇，不合併其他來源的數值。
       pdfDetail(picks) {
         const option = selectedFeatOption(feat, picks);
-        const extra = option?.text && effectPlain({ text: fillGrantNames(option.text, option.grants) }, { describe: true });
+        const extra = option?.text && effectPlain({ text: fillGrantNames(option.text, option.grants) }, { describe: true, work: feat });
         return [description([picks]), extra].filter(Boolean).join("\n");
       },
       // 跑團按鈕的說明：同名效果的內容；沒有同名效果時是全部效果。保留 {名稱}，跑團顯示時才代入（renderUserActionDescription）。
@@ -606,13 +606,18 @@ const createUserCharacterEffects = ({
   // 跑團選項的名稱：自訂子職的按鈕（option.userFeature）用那個子職的名稱，其他沒有。
   // 自訂職業選項的按鈕與超魔法（option.userClassOption）用那個職業的名稱（{職業等級} 等）。
   const contextForOption = option => option?.userFeature ? getCharacterClasses().userFeatureTextContext(option.userFeature)
-    : option?.userClassOption ? classOptionNameContext(getOptions().classOptionById(option.userClassOption)?.kind)
-      : option?.userLibraryOption ? getOptions().libraryContextForOptionId(option.userLibraryOption) : null;
+    : option?.userClassOption ? { ...classOptionNameContext(getOptions().classOptionById(option.userClassOption)?.kind), work: option.userClassOption }
+      : option?.userLibraryOption ? getOptions().libraryContextForOptionId(option.userLibraryOption) : { work: option?.formulaOwner || option?.key };
   // 名稱的文字（「角色卡沒有…」「沒有…」用）。
   const nameWord = (name, context) => nameInfo(name, context)?.word || name;
 
   const diceRollerEnabled = () => globalScope.DiceRoller?.isEnabled?.() === true;
   const skippedCountText = item => `骰數是 ${item.count < 0 ? "−" : ""}${Math.abs(item.count)}（${item.name}）`;
+  function resolveActionDice(terms, context, option) {
+    const values = getUserTextValues(context);
+    if (terms[0]?.kind === "formula" && option?.userFeature) delete values.本次消耗;
+    return resolveDiceTemplate(terms, { ...values, ...option?.formulaValues });
+  }
 
   /**
    * 擲按鈕的骰式：按下時才讀角色卡的值，代入後交給 DiceRoller.rollExpression()。紀錄名稱「按鈕名稱 代入後骰式（代入來源；不擲的那組）」。
@@ -620,10 +625,10 @@ const createUserCharacterEffects = ({
    */
   function rollUserDice(template, label, option = null, { notify: announce } = {}) {
     const context = contextForOption(option);
-    const parsed = parseDiceTemplate(String(template || "").trim(), context);
+    const parsed = parseDiceTemplate(String(template || "").trim(), context, Boolean(option?.resourceMaxCost));
     if (!parsed.ok) return null;
     const notify = message => globalScope.AppDialog?.notify(message, { tone: "warning" });
-    const resolved = resolveDiceTemplate(parsed.terms, getUserTextValues(context));
+    const resolved = resolveActionDice(parsed.terms, context, option);
     if (!resolved.ok) {
       if (resolved.reason === "missing") notify(`角色卡沒有${nameWord(resolved.name, context)}，請手動擲 ${template}。`);
       else if (resolved.reason === "noDice") notify(`${resolved.skipped.map(skippedCountText).join("、")}，這次沒有骰子可擲。`);
@@ -650,9 +655,9 @@ const createUserCharacterEffects = ({
    */
   function describeActionDice(option) {
     const context = contextForOption(option);
-    const parsed = parseDiceTemplate(String(option?.dice || "").trim(), context);
+    const parsed = parseDiceTemplate(String(option?.dice || "").trim(), context, Boolean(option?.resourceMaxCost));
     if (!parsed.ok) return null;
-    const resolved = resolveDiceTemplate(parsed.terms, getUserTextValues(context));
+    const resolved = resolveActionDice(parsed.terms, context, option);
     if (resolved.ok) {
       if (!diceRollerEnabled()) return { ok: false, text: `擲骰功能已關閉，請手動擲 ${resolved.expression}` };
       if (!globalScope.DiceRoller?.canRollExpression?.(resolved.expression)) return { ok: false, text: "骰子太多，請手動擲" };
@@ -669,12 +674,12 @@ const createUserCharacterEffects = ({
    */
   function renderUserActionDescription(target, option, controls = target) {
     const context = contextForOption(option);
-    const values = getUserTextValues(context);
+    const values = { ...getUserTextValues(context), ...option.formulaValues };
     const text = substituteUserText(option.userText ?? option.description, values, context);
     if (globalScope.TabletopMode?.appendCustomDiceText) globalScope.TabletopMode.appendCustomDiceText(target, text, option.label);
     else target.textContent = text;
     // 有消耗設定的按鈕由「使用能力」先扣資源再擲（tabletop-actions.js）。
-    if (!option.dice || option.resourceKey || option.spellSlotMinLevel) return;
+    if (!option.dice || option.resourceKey || option.spellSlotMinLevel || option.resolution?.length) return;
     const parsed = parseDiceTemplate(option.dice, context);
     if (!parsed.ok) return;
     const resolved = resolveDiceTemplate(parsed.terms, values);
@@ -760,14 +765,28 @@ const createUserCharacterEffects = ({
       const use = definition.start?.use;
       const target = subclassActionTarget(work, feature, use);
       const start = target ? { resource: target.key, resourceLabel: target.label, cost: use.cost || 1 } : {};
+      if (use && !target) start.unavailable = "找不到原本指定的資源。";
+      const amount = (rule, max, label) => {
+        if (Number.isInteger(rule)) return rule;
+        const result = globalScope.UserContent.evaluateFormula(rule.formula, work, { 職業等級: level });
+        if (result.ok && result.kind === "number" && result.value >= 1 && result.value <= max) return result.value;
+        start.unavailable = label + (result.error || "須為 1～" + max + " 的整數。");
+        return 0;
+      };
       const hp = definition.temporaryHp;
-      if (hp) start.temporaryHp = hp.kind === "fixed" ? hp.value
+      if (hp) start.temporaryHp = hp.kind === "formula" ? amount(hp, 999, "臨時 HP ") : hp.kind === "fixed" ? hp.value
         : (hp.kind === "classLevel" ? level : globalScope.getCharacterTotalLevel?.() || level) * (hp.multiplier || 1);
-      const context = subclassNameContext(classId, work.table, level);
+      const context = { ...subclassNameContext(classId, work.table, level), work };
       const text = fillGrantNames(feature.summary || feature.text, feature.grants, [session.subclassPicks[id] || {}]);
       const summary = textBlocks(substituteUserText(text, getUserTextValues(context), context))
         .filter(block => block.kind !== "spacer").map(block => plainInline(block.text)).join("\n");
-      return toToggleStateDefinition(id, definition, { kind: record ? "user-class" : "user-subclass", classId, featureId: id }, start, summary);
+      const state = toToggleStateDefinition(id, definition, { kind: record ? "user-class" : "user-subclass", classId, featureId: id }, start, summary);
+      if (definition.shieldDie) {
+        state.ward = { maximum: amount(use.maxCost, 20, "護盾骰上限"), sides: definition.shieldDie };
+        state.targetLabel = "保護對象";
+        state.restart = true;
+      }
+      return state;
     });
     for (const { race, trait, id } of getCatalogs().activeRaceTraits()) {
       if (!trait.state) continue;
@@ -776,7 +795,7 @@ const createUserCharacterEffects = ({
       const values = getUserTextValues();
       const hp = definition.temporaryHp;
       if (hp) start.temporaryHp = hp.kind === "fixed" ? hp.value : values.等級 * (hp.multiplier || 1);
-      const text = substituteUserText(fillGrantNames(trait.summary || trait.text, trait.grants, [session.subclassPicks[id] || {}]), values);
+      const text = substituteUserText(fillGrantNames(trait.summary || trait.text, trait.grants, [session.subclassPicks[id] || {}]), values, { work: race });
       const summary = textBlocks(text).filter(block => block.kind !== "spacer").map(block => plainInline(block.text)).join("\n");
       definitions.push(toToggleStateDefinition(id, definition, { kind: "user-race", raceId: race.id, featureId: id }, start, summary));
     }
@@ -792,7 +811,7 @@ const createUserCharacterEffects = ({
       const hp = definition.temporaryHp;
       if (hp) start.temporaryHp = hp.kind === "fixed" ? hp.value : values.等級 * (hp.multiplier || 1);
       const summary = feat.effects.map(effect => effectPlain({
-        text: substituteUserText(fillFeatGrants(feat, effect.summary || effect.text, picks), values)
+        text: substituteUserText(fillFeatGrants(feat, effect.summary || effect.text, picks), values, { work: feat })
       })).join("\n");
       definitions.push(toToggleStateDefinition(feat.id, definition, { kind: "user-feat", featId: feat.id }, start, summary));
     }
@@ -837,7 +856,7 @@ const createUserCharacterEffects = ({
     return [...picksByFeat.entries()].flatMap(([featId, picksList]) => {
       const feat = byId.get(featId);
       return feat.effects.flatMap(effect => plainHintEntries(effect, panel, {
-        values, grants: feat.grants, picks: picksList,
+        values, context: { work: feat }, grants: feat.grants, picks: picksList,
         matchesMode: hint => picksList.some(picks => hint.modeCondition.options.includes(selectedFeatOption(feat, picks)?.n))
       }));
     });
@@ -930,15 +949,19 @@ const createUserCharacterEffects = ({
   }
 
   // 法術用不用得到施法屬性的數字（豁免 DC、法術攻擊、加施法調整值）：內建法術看法術目錄（SpellCatalog.usesCastingNumbers），
-  // 自創法術看敘述和所連結的生物是否使用施法數值。
-  const CASTING_NUMBER_NAMES = /\{(法術DC|法術命中|法術攻擊)\}/u;
+  // 自創法術只追蹤敘述、結算和連結生物實際用到的數值，略過尚未引用的共用公式。
+  const usesCastingNumber = name => name === "法術DC" || name === "法術命中" || name === "法術攻擊";
   function spellUsesCastingNumbers(spellId) {
     if (isUserSpellId(spellId)) {
       const spell = session.state.spells.find(spell => spell.spellId === spellId);
-      return CASTING_NUMBER_NAMES.test(spell?.description || "")
-        || globalScope.BestiaryCatalog?.linkedCastNames?.(spell?.description).some(name => name === "法術DC" || name === "法術命中")
-        || Boolean(spell?.resolution?.some(({ check, effect }) =>
-        check?.attack === "spell" || check?.ability === "spellcasting" || check?.dc?.source === "spell" || effect?.add?.source === "spellcasting"));
+      if (!spell) return false;
+      const work = { formulas: spell.formulas };
+      const needsAbility = text => Boolean(text && UserFormulas.dependencies(text, { work }).some(usesCastingNumber));
+      return needsAbility(spell.description)
+        || Boolean(globalScope.BestiaryCatalog?.linkedCastNames?.(spell.description).some(usesCastingNumber))
+        || Boolean(spell.resolution?.some(({ check, effect }) =>
+          check?.attack === "spell" || check?.ability === "spellcasting" || check?.dc?.source === "spell" || effect?.add?.source === "spellcasting"
+          || needsAbility(check?.dcFormula) || needsAbility(effect?.amountFormula)));
     }
     return globalScope.SpellCatalog?.usesCastingNumbers?.(spellId) === true;
   }

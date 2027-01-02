@@ -197,6 +197,35 @@
     return expanded;
   }
 
+  // 結算只接受已代入的數字或骰式。作品尚未掛載時先驗證步驟形狀，算式由作品驗證器核對。
+  function materialize(steps, spellLevel, evaluate) {
+    if (!Array.isArray(steps) || !steps.length || steps.length > MAX_STEPS) return null;
+    const resolved = [];
+    for (const step of steps) {
+      if (!isRecord(step)) return null;
+      const row = { ...step };
+      for (const [field, key] of [["check", "dcFormula"], ["effect", "amountFormula"]]) {
+        const source = step[field];
+        if (!isRecord(source) || !own(source, key)) continue;
+        if (!isText(source[key], 120) || !source[key].trim()) return null;
+        const dc = field === "check";
+        if (dc ? own(source, "dc") : own(source, "formula") || own(source, "fixed")) return null;
+        const value = evaluate ? evaluate(source[key], dc) : 1;
+        if (value == null) return null;
+        row[field] = { ...source, [dc ? "dc" : typeof value === "string" ? "formula" : "fixed"]: value };
+        delete row[field][key];
+      }
+      resolved.push(row);
+    }
+    return normalize(resolved, spellLevel);
+  }
+  function normalizeUser(steps, spellLevel) {
+    if (!Array.isArray(steps) || !steps.some(step => step?.check?.dcFormula !== undefined || step?.effect?.amountFormula !== undefined)) {
+      return normalize(steps, spellLevel);
+    }
+    return materialize(steps, spellLevel) && cloneFrozen(steps);
+  }
+
   function normalizeClassAction(steps) {
     return normalize(steps, undefined, false, true);
   }
@@ -2329,7 +2358,7 @@
     }
   }
 
-  globalScope.TabletopResolution = Object.freeze({ MAX_STEPS, MAX_REPEATS, CANTRIP_TIERS, normalize, normalizeClassAction, describeSteps,
+  globalScope.TabletopResolution = Object.freeze({ MAX_STEPS, MAX_REPEATS, CANTRIP_TIERS, normalize, normalizeUser, materialize, normalizeClassAction, describeSteps,
     readTotal,
     resolveSpellSteps, getD20Minimum, getCancelRollMode, getD20RollNotes, needsD20Choice, d20Actions, askD20Mode, prepareD20, chooseD20Minimum, rollD20, rollCreatureAttack, present, run, report, showSummary, applyEffect, describeOwnHp, createChoiceCard, getColossusSlayer, hasFollowUps, rememberFollowUp, createFollowUpField, createTargetPicker, createHealingTargetControl, criticalExpression, rollTurnDamage, rollSneakAttack, rollUnarmedDamage, describeManualRoll });
 })(typeof window !== "undefined" ? window : globalThis);

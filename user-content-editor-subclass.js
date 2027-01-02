@@ -91,7 +91,7 @@ const createUserEditorSubclass = ({
     const currentClass = document.getElementById("class")?.value || "";
     const defaultClass = existing?.class || (classIds.includes(currentClass) && subclassCountForClass(currentClass) < SUBCLASS_LIMITS.perClass ? currentClass
       : classIds.find(id => subclassCountForClass(id) < SUBCLASS_LIMITS.perClass));
-    const draft = existing ? copyState(existing) : { class: defaultClass, name: "", shortName: "", features: [] };
+    const draft = existing ? globalScope.UserContent.decodeFormulaWork(existing) : { class: defaultClass, name: "", shortName: "", features: [] };
     const base = existing ? copyState(existing) : null;
     const draftId = existing?.id || createSubclassId();
     let featureSeq = Math.max(draft.featureSeq || 0, ...draft.features.map(feature => feature.n));
@@ -391,6 +391,9 @@ const createUserEditorSubclass = ({
     const editorTable = featureTable.current;
     // 編輯中的子職名稱（(i)、骰式預覽與檢查用）。
     const editorContext = () => subclassNameContext(fields.class.value, editorTable());
+    const formulas = globalScope.UserFormulaEditor.create(content, { draft, kind: "subclass", table: editorTable,
+      source: () => ({ class: fields.class.value }), getContext: level => subclassNameContext(fields.class.value, editorTable(), level) });
+    content.append(formulas.box);
 
     // 能力清單：每項一個 <details>（新加的展開、其他收合），標題即時顯示「等級 N：名稱」；↑↓ 排序、不拖曳。
     const featureSection = element("section", "user-content-section");
@@ -446,6 +449,7 @@ const createUserEditorSubclass = ({
     function syncUseOptions() {
       featureRows.forEach(row => {
         row.stateEditor?.syncUse();
+        row.resourceEditor?.syncRestore();
         (row.actionRows || []).forEach(action => action.syncUse());
       });
     }
@@ -551,7 +555,7 @@ const createUserEditorSubclass = ({
       row.optionEditor = createFeatureOptionEditor({ prefix: "user-sc", index, nextIndex, value, level,
         editorTable, editorContext, optionTextUsed, syncOptionCounts, onModeChange: syncModes });
       row.resourceEditor = createFeatureResourceEditor({ resource: value.resource, fieldId: (field, suffix = index) => "user-sc-resource-" + field + "-" + suffix,
-        nextIndex, getLevel: () => Number(level.value), getClassLevel: () => characterClassLevel(fields.class.value), editorTable, onUseChange: syncUseOptions });
+        nextIndex, getLevel: () => Number(level.value), getClassLevel: () => characterClassLevel(fields.class.value), editorTable, getTargets: () => useTargets(row), onUseChange: syncUseOptions });
       row.stateEditor = createFeatureStateEditor({ prefix: "user-sc-state-" + index, definition: value.state, ownerLabel: "子職",
         getTargets: () => useTargets(row), getLevel: () => Number(row.level.value), onStateChange: syncToggleOptions });
       row.actionsEditor = createFeatureActionsEditor({ row, value, fieldId: (field, suffix) => "user-sc-action-" + field + "-" + suffix,
@@ -643,7 +647,10 @@ const createUserEditorSubclass = ({
     }
     addFeature.addEventListener("click", () => addFeatureRow(null, true));
     // 新增時換職業：各能力的等級選單換成新職業的子職能力等級（原本的等級不在裡面時改成第一個）。
+    let previousClass = fields.class.value;
     fields.class.addEventListener("change", () => {
+      if (fields.class.value !== previousClass && !formulas.canChangeParent()) fields.class.value = previousClass;
+      previousClass = fields.class.value;
       renderCastingTable();
       syncCasting();
       featureRows.forEach(row => row.grantEditor?.syncAllowed?.());
@@ -685,7 +692,7 @@ const createUserEditorSubclass = ({
     syncCasting();
 
     const snapshot = () => JSON.stringify([featureRows.map(row => [row.n, row.optionEditor.snapshot()]),
-      Array.from(content.querySelectorAll("input, select, textarea"), control => [control.id, control.type === "checkbox" || control.type === "radio" ? control.checked : control.value])]);
+      Array.from(content.querySelectorAll(":is(input, select, textarea):not([data-formula-trial])"), control => [control.id, control.type === "checkbox" || control.type === "radio" ? control.checked : control.value])]);
     const initialSnapshot = snapshot();
 
     // 錯誤：照自訂專長的編輯視窗（紅框、欄位下方一行；空白的必填只標紅框與計數；摘要「有 N 個欄位要修正」）。
@@ -756,6 +763,7 @@ const createUserEditorSubclass = ({
     const fail = message => showErrors([{ message }]);
 
     function readDraft() {
+      if (!formulas.validate()) return false;
       const errors = [];
       const flag = (message, input, silent = false) => {
         if (!errors.some(error => error.input === input)) errors.push({ message, input, silent });
@@ -827,9 +835,9 @@ const createUserEditorSubclass = ({
       if (used > SUBCLASS_LIMITS.subclassText && featureRows[0]) flag(`說明合計已達 ${SUBCLASS_LIMITS.subclassText} 字（目前 ${used} 字），請縮短說明。`, featureRows[0].text);
       const spellcasting = readCasting(flag);
       if (errors.length) return showErrors(errors);
-      const subclass = normalizeSubclass({ ...extrasOf(existing, SUBCLASS_KEYS), id: draftId, class: classId, name, nameEn: fields.nameEn.value, shortName,
+      const subclass = normalizeSubclass(formulas.save({ ...extrasOf(existing, SUBCLASS_KEYS), id: draftId, class: classId, name, nameEn: fields.nameEn.value, shortName,
         ...(intro ? { intro } : {}), featureSeq, features, ...(table.length ? { table } : {}), ...featureTable.sequence(),
-        ...(spellcasting ? { spellcasting } : {}) });
+        ...(spellcasting ? { spellcasting } : {}) }));
       return subclass || fail("子職資料不正確，請檢查各欄位。");
     }
 

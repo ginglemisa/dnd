@@ -2,6 +2,7 @@
 
 // 組合能力的選項、特性表與共用編輯欄位。
 const createUserEditorFeatures = ({
+  globalScope,
   format: { isPlainObject },
   kinds: { LIMITS, MAX_LEVEL, SPELL_CLASS_LABELS, SPELL_CLASS_IDS, SUBCLASS_LIMITS },
   common: { TEXT_CONTROL_CHARS_GLOBAL, SPELL_LEVEL_MAX, cleanToggleStateLabel, extrasOf, isInt },
@@ -58,7 +59,7 @@ const createUserEditorFeatures = ({
     let stageIndex = 0;
     const resourceFields = { count: "uses", source: "uses-source", column: "uses-column", short: "recover" };
     const resourceEditor = createFeatureResourceEditor({
-      resource: value.resource, mainClass: true, nextIndex: () => ++stageIndex,
+      resource: value.resource, getTargets, mainClass: true, nextIndex: () => ++stageIndex,
       fieldId: (field, stage) => prefix + "-" + (resourceFields[field] || "resource-" + field) + (stage === undefined ? "" : "-" + stage),
       getLevel: () => Number(level.value), getClassLevel: () => characterClassLevel(classId), editorTable, onUseChange
     });
@@ -327,14 +328,17 @@ const createUserEditorFeatures = ({
       attachFieldMessage(changeOn);
       changeLine.line.appendChild(fieldMessages.get(changeOn));
     }
-    const countKind = selectInput(`${prefix}-optionset-count-kind-${index}`, [["fixed", "固定項數"], ["table", "依等級成長表調整"]],
-      isPlainObject(set0?.count) ? "table" : "fixed");
+    const countKind = selectInput(`${prefix}-optionset-count-kind-${index}`, [["fixed", "固定項數"], ["table", "依等級成長表調整"], ["formula", "依公式決定"]],
+      set0?.count?.formula !== undefined ? "formula" : isPlainObject(set0?.count) ? "table" : "fixed");
     countKind.setAttribute("aria-label", "可選數量的計算方式");
     const countNumber = numberInput(`${prefix}-optionset-count-${index}`, Number.isInteger(set0?.count) ? set0.count : 1, 1, SUBCLASS_LIMITS.learnOptions[1]);
     countNumber.setAttribute("aria-label", "選幾項");
     const countColumn = selectInput(`${prefix}-optionset-column-${index}`, [], "");
     countColumn.setAttribute("aria-label", "決定可選項數的等級成長表欄位");
     attachFieldMessage(countColumn);
+    const countFormula = textInput(prefix + "-optionset-formula-" + index, set0?.count?.formula || "", null, { truncate: false });
+    const countField = labeled("可選項數公式", countFormula);
+    const formulaEditor = globalScope.UserFormulaEditor.attach(countFormula, { label: "可選項數", usage: "count" });
     const countUnit = element("span", "user-content-choice-text", "項");
     const countNote = element("span", "user-content-note user-subclass-optionset__levels");
     const countLine = compactLine("可選數量的計算方式", countKind, countNumber, countUnit, countColumn, countNote);
@@ -359,15 +363,15 @@ const createUserEditorFeatures = ({
     removeSet.type = "button";
     const tools = element("div", "user-content-tools");
     tools.append(addItem, removeSet);
-    box.append(kindLine.line, changeLine.line, countLine.line, sheetSettings);
+    box.append(kindLine.line, changeLine.line, countLine.line, countField, sheetSettings);
     if (armorModes) box.append(armorToggle.row, armorTargetField);
     box.appendChild(modeNote);
     if (createTemplateEditor) box.appendChild(craftingSettings);
     box.append(listHead, list, tools, textTotal);
     const optionsFold = foldEditor(box, () => {
       if (!enabled) return "";
-      const count = learnRadio.input.checked ? countKind.value === "table" ? "" : countNumber.value : "1";
-      return items.length + " 項" + (count ? "選 " + count : "，依等級決定數量");
+      const count = learnRadio.input.checked ? countKind.value === "fixed" ? countNumber.value : "" : "1";
+      return items.length + " 項" + (count ? "選 " + count : countKind.value === "formula" ? "，依公式決定數量" : "，依等級決定數量");
     }, "玩家在角色卡選擇後，會自動套用所選項目的效果。");
     wrap.append(addSet, optionsFold);
     if (alchemy) wrap.appendChild(alchemy.box);
@@ -378,7 +382,7 @@ const createUserEditorFeatures = ({
     const limits = () => mode() === "learn" ? SUBCLASS_LIMITS.learnOptions : SUBCLASS_LIMITS.singleOptions;
     // 依等級表調整時，只列出數量有變化的等級。
     function syncColumnOptions() {
-      const previous = countColumn.value || (isPlainObject(set0?.count) ? String(set0.count.column) : "");
+      const previous = countColumn.value || (set0?.count?.column ? String(set0.count.column) : "");
       const numberColumns = editorTable().filter(column => column.kind === "number");
       countColumn.replaceChildren(...(numberColumns.length ? numberColumns.map(column => new Option(column.label, String(column.n)))
         : [new Option("等級成長表沒有數字欄", "")]));
@@ -404,6 +408,8 @@ const createUserEditorFeatures = ({
         modeNote.textContent = "玩家選擇模式時，會把它綁定在當時穿的護甲上。換下那件護甲，效果就會暫停。";
       } else if (featMode) {
         modeNote.textContent = "玩家在專長下方選 1 項，角色卡會套用所選的效果。";
+      } else if (countKind.value === "formula" && mode() === "learn") {
+        modeNote.textContent = "公式決定可選項數，結果應在 1 到 " + items.length + " 之間。";
       } else if (countKind.value === "table" && mode() === "learn") {
         modeNote.textContent = "玩家能選幾項，取決於該職業等級在這一欄的數字。升級時可換掉 1 項，名額增加時會提醒補選。";
       } else if (mode() === "learn") {
@@ -484,8 +490,10 @@ const createUserEditorFeatures = ({
       sheetSettings.hidden = featMode || learnMode || armorMode;
       countLine.line.hidden = !learnMode;
       const table = countKind.value === "table";
-      countNumber.hidden = table;
-      countUnit.hidden = table;
+      countNumber.hidden = countKind.value !== "fixed";
+      countUnit.hidden = countNumber.hidden;
+      countField.hidden = !learnMode || countKind.value !== "formula";
+      countFormula.disabled = countField.hidden;
       countColumn.hidden = !table;
       syncColumnOptions();
       syncCounts();
@@ -659,6 +667,10 @@ const createUserEditorFeatures = ({
           const count = Number(countNumber.value);
           if (!Number.isInteger(count) || count < 1 || count > Math.max(1, items.length)) flag(`請填 1～${Math.max(1, items.length)}（不能比選項多）。`, countNumber);
           result.count = count;
+        } else if (countKind.value === "formula") {
+          const error = formulaEditor.validate();
+          if (error) flag(error, countFormula);
+          result.count = { formula: countFormula.value.trim() };
         } else {
           const column = table.find(item => item.kind === "number" && String(item.n) === countColumn.value);
           if (!column) flag("請在等級成長表新增數字欄，或將可選數量的計算方式改為「固定項數」。", countColumn);
@@ -829,6 +841,7 @@ const createUserEditorFeatures = ({
       // 欄名與這一欄各格的錯誤訊息接在這一欄下面（格子在下面的表裡，訊息放這裡才看得到是哪一欄）。
       [label, ...cells].forEach(input => { const message = fieldMessages.get(input); if (message) wrap.appendChild(message); });
       label.addEventListener("input", syncTable);
+      globalScope.UserFormulaEditor.trackColumn(label, value.n);
       cells.forEach(input => input.addEventListener("input", () => {
         syncTableColumn(entry);
         notify();

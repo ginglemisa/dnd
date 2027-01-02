@@ -63,7 +63,7 @@ const createUserEditorOrigins = ({
     const existing = raceId ? raceById(raceId) : null;
     if (raceId && !existing) return false;
     if (!existing && (session.state.races || []).length >= ADD_LIMITS.races) return false;
-    const draft = existing ? copyState(existing)
+    const draft = existing ? globalScope.UserContent.decodeFormulaWork(existing)
       : { name: "", creatureType: "人型生物", sizes: ["中型"], speed: 30, traits: [] };
     const base = existing ? copyState(existing) : null;
     const draftId = existing?.id || createRaceId();
@@ -112,7 +112,8 @@ const createUserEditorOrigins = ({
       compactLine("黑暗視覺", fields.darkvision, element("span", "user-content-choice-text", "呎")).line,
       element("p", "user-content-note", "專長、子職給的黑暗視覺和種族取最大。"));
     basics.appendChild(fields.originFeatChoice.label);
-    content.append(nameRow, englishNameField(fields, draft), introField, basics);
+    const formulas = globalScope.UserFormulaEditor.create(content, { draft, kind: "race" });
+    content.append(nameRow, englishNameField(fields, draft), introField, basics, formulas.box);
 
     // 特質清單：每項一個 <details>（新加的展開），標題即時顯示「名稱（3 級）」；↑↓ 排序。
     const traitSection = element("section", "user-content-section");
@@ -159,20 +160,22 @@ const createUserEditorOrigins = ({
       const usesRadio = (kind, text, extra) => choice("radio", { name: `ur-resource-uses-${index}`, id: `ur-resource-uses-${kind}-${index}`,
         value: kind, checked: kind === (resource?.uses.kind || "fixed"), text, extra });
       const usesRows = [usesRadio("fixed", "固定", [count, "次"]), usesRadio("proficiency", "依熟練加值決定"),
-        ...combinedUsesKinds.map(([kind, label]) => usesRadio(kind, label))];
+        ...combinedUsesKinds.map(([kind, label]) => usesRadio(kind, label)), usesRadio("formula", "依公式決定")];
       const combined = createCombinedUsesEditor(`ur-resource-combined-${index}`, resource?.uses);
+      const usesFormula = globalScope.UserFormulaEditor.uses("ur-uses-formula-" + index, resource?.uses);
       const short = selectInput(`ur-resource-short-${index}`, Object.entries(RACE_SHORT_RECOVERY), String(resource?.recover.short ?? 0));
       short.setAttribute("aria-label", "短休");
       const recoveryRow = element("div", "user-content-choice-row");
       recoveryRow.append(short, element("span", "user-content-choice-text", "長休全部恢復"));
       const label = textInput(`ur-resource-label-${index}`, resource?.label || "", LIMITS.name);
       const labelCounter = counter(label, () => LIMITS.name);
-      fieldsBox.append(...usesRows.map(item => item.row), combined.box, recoveryRow, labeled("資源名稱（選填，預設是特質名稱）", label, labelCounter.output));
+      fieldsBox.append(...usesRows.map(item => item.row), combined.box, usesFormula.box, recoveryRow, labeled("資源名稱（選填，預設是特質名稱）", label, labelCounter.output));
       box.append(enabled.row, fieldsBox);
       const kindOf = () => fieldsBox.querySelector(`input[name="ur-resource-uses-${index}"]:checked`)?.value || "fixed";
       function sync() {
         fieldsBox.hidden = !enabled.input.checked;
         combined.sync(kindOf());
+        usesFormula.sync(kindOf());
         count.disabled = kindOf() !== "fixed";
         syncUseOptions();
       }
@@ -190,7 +193,7 @@ const createUserEditorOrigins = ({
           if (kind === "fixed" && (!Number.isInteger(fixed) || fixed < 1 || fixed > RESOURCE_MAX_USES)) flag(`固定次數請填 1～${RESOURCE_MAX_USES}。`, count);
           const resourceName = label.value.replace(TEXT_CONTROL_CHARS_GLOBAL, "").trim();
           if (!resourceName && label.value.length) flag("資源名稱不能只有空白；不填就用特質名稱。", label);
-          return { uses: isCombinedUses(kind) ? combined.read(kind, flag) : kind === "fixed" ? { kind, count: fixed } : { kind: "proficiency" }, recover: { short: short.value === "all" ? "all" : 0 },
+          return { uses: kind === "formula" ? usesFormula.read(flag) : isCombinedUses(kind) ? combined.read(kind, flag) : kind === "fixed" ? { kind, count: fixed } : { kind: "proficiency" }, recover: { short: short.value === "all" ? "all" : 0 },
             ...(resourceName ? { label: resourceName } : {}), ...extrasOf(resource, ["uses", "recover", "label"]) };
         }
       };
@@ -264,6 +267,7 @@ const createUserEditorOrigins = ({
         dicePreview.setAttribute("aria-live", "polite");
         dice.setAttribute("aria-describedby", `${dicePreview.id} ${dice.getAttribute("aria-describedby") || ""}`.trim());
         function updateDicePreview() {
+          if (globalScope.UserFormulaEditor.dicePreview(dice, dicePreview)) return;
           const template = dice.value.trim();
           const parsed = template ? parseDiceTemplate(template, null) : null;
           dicePreview.classList.toggle("user-content-dice-preview--error", Boolean(parsed && !parsed.ok));
@@ -278,6 +282,7 @@ const createUserEditorOrigins = ({
           }
         }
         dice.addEventListener("input", updateDicePreview);
+        dice.addEventListener("formula-preview", updateDicePreview);
         const diceField = labeled("骰式（選填）", dice, diceCounter.output);
         attachNameTips(diceField, dice, { kind: "dice" });
         diceField.appendChild(dicePreview);
@@ -321,7 +326,7 @@ const createUserEditorOrigins = ({
             if (!label) flag("按鈕名稱不能只有空白。", entry.label, !entry.label.value.length);
             const diceText = entry.dice.value.replace(TEXT_CONTROL_CHARS_GLOBAL, "").trim();
             if (diceText) {
-              const parsed = parseDiceTemplate(diceText, null);
+              const parsed = globalScope.UserFormulaEditor.diceCheck(entry.dice) || parseDiceTemplate(diceText, null);
               if (!parsed.ok) flag(parsed.error, entry.dice);
             }
             const chosen = entry.chosen();
@@ -470,7 +475,7 @@ const createUserEditorOrigins = ({
     syncUseOptions();
 
     const snapshot = () => JSON.stringify([traitRows.map(row => row.n), traitRows.map(row => row.optionEditor.snapshot()),
-      Array.from(content.querySelectorAll("input, select, textarea"), control => [control.id, control.type === "checkbox" || control.type === "radio" ? control.checked : control.value])]);
+      Array.from(content.querySelectorAll(":is(input, select, textarea):not([data-formula-trial])"), control => [control.id, control.type === "checkbox" || control.type === "radio" ? control.checked : control.value])]);
     const initialSnapshot = snapshot();
 
     // 錯誤：照自訂子職的編輯視窗（紅框、欄位下方一行；空白的必填只標紅框與計數；摘要「有 N 個欄位要修正」）。
@@ -533,6 +538,7 @@ const createUserEditorOrigins = ({
     const fail = message => showErrors([{ message }]);
 
     function readDraft() {
+      if (!formulas.validate()) return false;
       const errors = [];
       const flag = (message, input, silent = false) => {
         if (!errors.some(error => error.input === input)) errors.push({ message, input, silent });
@@ -582,10 +588,10 @@ const createUserEditorOrigins = ({
         return trait;
       });
       if (errors.length) return showErrors(errors);
-      const race = normalizeRace({ ...extrasOf(existing, RACE_KEYS), id: draftId, name, nameEn: fields.nameEn.value, creatureType, sizes: RACE_SIZES.filter(size => sizes.includes(size)),
+      const race = normalizeRace(formulas.save({ ...extrasOf(existing, RACE_KEYS), id: draftId, name, nameEn: fields.nameEn.value, creatureType, sizes: RACE_SIZES.filter(size => sizes.includes(size)),
         speed: Number(fields.speed.value), ...(Number(fields.darkvision.value) ? { darkvision: Number(fields.darkvision.value) } : {}),
         ...(fields.originFeatChoice.input.checked ? { originFeatChoice: true } : {}),
-        ...(intro ? { intro } : {}), ...(traitSeq > 0 ? { traitSeq } : {}), traits });
+        ...(intro ? { intro } : {}), ...(traitSeq > 0 ? { traitSeq } : {}), traits }));
       return race || fail("種族資料不正確，請檢查各欄位。");
     }
 

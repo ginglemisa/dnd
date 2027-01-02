@@ -15,7 +15,7 @@ const createUserEditorCreature = ({
     CREATURE_SECTIONS, CREATURE_ENTRY_KINDS, CREATURE_KEYS, CREATURE_ENTRY_KEYS, CREATURE_COMMON_EXCLUDED,
     CREATURE_SPEEDS, CREATURE_SENSES, CREATURE_DICE_PATTERN, CREATURE_DEFENSES, creatureLabels, bestiaryNames,
     creatureDiceAverage, creatureNumberError, creatureDiceError, isCreatureFeet, normalizeCreatureUses, normalizeCreature, creatureTextTotal,
-    creatureNameProblem
+    creatureNameProblem, usesFormula
   },
   ids: { createCreatureId },
   effects: { element },
@@ -273,7 +273,7 @@ const createUserEditorCreature = ({
     // 常見能力的句子與名稱在延遲載入的怪物資料裡；載入失敗時照樣能編輯（常見能力的選單是空的）。
     let dataReady = true;
     try { await catalog.load(); } catch (_error) { dataReady = false; }
-    const draft = template ? copyState(template) : existing ? copyState(existing) : defaultCreatureDraft();
+    const draft = template ? copyState(template) : existing ? globalScope.UserContent.decodeFormulaWork(existing) : defaultCreatureDraft();
     const base = existing ? copyState(existing) : null;
     let entrySeq = Math.max(draft.entrySeq || 0, ...allCreatureEntries(draft).map(entry => Number(CREATURE_ENTRY_ID_PATTERN.exec(entry.id)?.[1] || 0)));
     let fieldSequence = 0;
@@ -305,6 +305,7 @@ const createUserEditorCreature = ({
       return button;
     });
     const content = element("div", "user-content-form user-subclass-form user-creature-form");
+    const formulas = globalScope.UserFormulaEditor.create(content, { draft, kind: "creature" });
     const preview = element("aside", "user-creature-preview");
     preview.setAttribute("aria-label", "資料卡預覽");
     const previewHead = element("div", "user-creature-preview__head");
@@ -381,17 +382,18 @@ const createUserEditorCreature = ({
     }
     formulaHelp.append(element("summary", "", "設定召喚物的數值公式"),
       element("p", "user-content-note", "把公式直接填入欄位。{法術環階} 代入本次施法的環階，{法術命中}、{法術DC} 和 {熟練} 取自施法者。"),
-      element("p", "user-content-note", "數值可用 + − * / 和括號，除數須為正整數，結果向下取整。骰式只用加減。"), examples);
+      element("p", "user-content-note", "數值可用 + − * / 和括號，結果向下取整。也可以插入〔共用公式〕，HP 和傷害可直接引用一整條骰式。"), examples);
     let formulaMode = false;
     const formulaInput = (id, value, example = "") => {
       const input = textInput(id, String(value), null, { truncate: false });
       input.classList.add("user-creature-number");
+      globalScope.UserFormulaEditor.attach(input, { compact: true, preview: false });
       input.placeholder = example;
       input.inputMode = formulaMode ? "text" : "numeric";
       return input;
     };
     function syncFormulaInputs(card) {
-      const enabled = formulaHelp.open || card?.summon === true;
+      const enabled = formulaHelp.open || card?.summon === true || Boolean(card?.formulas?.length);
       if (enabled === formulaMode) return;
       formulaMode = enabled;
       content.classList.toggle("user-creature-form--formulas", enabled);
@@ -401,20 +403,29 @@ const createUserEditorCreature = ({
     }
     formulaHelp.addEventListener("toggle", schedulePreview);
     const numberOrFormula = input => {
-      if (/[{｛]/u.test(input.value)) return input.value;
+      if (/[{｛]/u.test(input.value) || usesFormula(input.value)) return input.value;
       const value = toHalfWidth(input.value.trim());
       return /^[+-]?[0-9]+$/u.test(value) ? Number(value) : value;
     };
     function readNumber(input, field, flag) {
       const value = numberOrFormula(input);
-      const error = creatureNumberError(value, field);
+      const error = creatureNumberError(value, field, usesFormula(value) ? formulas.data() : null);
       if (error) flag(error, input);
       return error ? "—" : value;
     }
     const diceText = input => /[{｛]/u.test(input.value) ? input.value : toHalfWidth(input.value).replace(/\s+/gu, "").replace(/D/gu, "d");
     const readAmount = (input, kind) => {
-      const dice = diceText(input);
       const isHp = kind === "value";
+      if (usesFormula(input.value)) {
+        const work = formulas.data();
+        // 〔星爆傷害〕本身不含 d6，依公式的結果型別選擇欄位，預覽時也不擲骰。
+        const result = UserFormulas.evaluate(input.value, { work, checkOnly: true });
+        if (!result.ok) return { amount: {}, error: result.error };
+        return result.kind === "dice"
+          ? { amount: { dice: input.value }, error: creatureDiceError(input.value, isHp ? 1 : 0, work) }
+          : { amount: { [kind]: input.value }, error: creatureNumberError(input.value, isHp ? "hp" : "damage", work) };
+      }
+      const dice = diceText(input);
       if (/[dD]\s*[0-9]/u.test(toHalfWidth(dice))) return { amount: { dice }, error: creatureDiceError(dice, isHp ? 1 : 0) };
       const value = numberOrFormula(input);
       return { amount: { [kind]: value }, error: creatureNumberError(value, isHp ? "hp" : "damage") };
@@ -445,6 +456,7 @@ const createUserEditorCreature = ({
       field("怪物介紹（選填）", fields.intro, CREATURE_LIMITS.intro),
       grid("user-creature-grid--4", labeled("體型", fields.size), labeled("類型", fields.type), labeled("陣營", fields.alignment), labeled("CR", fields.cr))));
 
+    content.append(formulas.box);
     // 數值與速度
     fields.ac = formulaInput("uc-ac", draft.ac, "11+{法術環階}");
     const shared = choice("checkbox", { id: "uc-shared-initiative", checked: draft.initiative === "shared", text: "與施法者共用先攻" });
@@ -452,6 +464,7 @@ const createUserEditorCreature = ({
     let initiativeEdited = !shared.input.checked && Boolean(existing || template) && draft.initiative !== abilityMod(draft.abilities.dex);
     fields.initiative.addEventListener("input", () => { initiativeEdited = true; });
     fields.hp = textInput("uc-hp", draft.hp?.dice ?? draft.hp?.value ?? "", null, { truncate: false });
+    globalScope.UserFormulaEditor.attach(fields.hp, { compact: true, preview: false, kind: "either", label: "生命值" });
     fields.hp.placeholder = "30 或 4d8+4";
     const hpNote = element("p", "user-content-note");
     const hpField = labeled("HP", fields.hp);
@@ -625,7 +638,7 @@ const createUserEditorCreature = ({
     const passiveDefault = () => {
       const perception = skillRows.find(row => row.skill.value === "察覺");
       const bonus = perception ? numberOrFormula(perception.bonus) : abilityMod(intValue(fields.abilities.wis, 10));
-      if (typeof bonus === "string" && !creatureNumberError(bonus, "bonus")) return `10+(${bonus})`;
+      if (typeof bonus === "string" && !creatureNumberError(bonus, "bonus", formulas.data())) return `10+(${bonus})`;
       return Math.min(40, Math.max(0, 10 + (typeof bonus === "number" ? bonus : 0)));
     };
     let passiveEdited = Boolean(existing || template) && draft.passivePerception !== passiveDefault();
@@ -669,6 +682,7 @@ const createUserEditorCreature = ({
         const index = nextIndex();
         const row = element("div", "user-creature-row user-creature-damage__row");
         const dice = textInput(`${prefix}-dice-${index}`, String(item?.dice ?? item?.fixed ?? "1d6"), null, { truncate: false });
+        globalScope.UserFormulaEditor.attach(dice, { compact: true, preview: false, kind: "either", label: "傷害" });
         dice.placeholder = "1d8+3+{法術環階}";
         dice.setAttribute("aria-label", "傷害骰式或數值");
         const type = selectInput(`${prefix}-type-${index}`, Object.entries(damageTable), item?.type || Object.keys(damageTable)[0]);
@@ -863,6 +877,7 @@ const createUserEditorCreature = ({
           const count = selectInput(`uc-multi-count-${partIndex}`, [...choices, ["formula", "設定公式"]], useFormula ? "formula" : String(item?.count || 2));
           count.setAttribute("aria-label", "次數");
           const formula = textInput(`uc-multi-formula-${partIndex}`, useFormula ? item.count : "", null, { truncate: false });
+          globalScope.UserFormulaEditor.attach(formula, { compact: true, preview: false, label: "攻擊次數" });
           formula.setAttribute("aria-label", "攻擊次數公式");
           formula.placeholder = "{法術環階}/2";
           formula.hidden = !useFormula;
@@ -1324,7 +1339,7 @@ const createUserEditorCreature = ({
         const first = content.querySelector("[data-creature-text]");
         if (used > CREATURE_LIMITS.total && first) flag(`文字合計已達 ${CREATURE_LIMITS.total} 字（目前 ${used} 字），請縮短說明。`, first);
       }
-      return creature;
+      return formulas.save(creature);
     }
 
     // ── 預覽 ──
@@ -1337,12 +1352,13 @@ const createUserEditorCreature = ({
       try { card = toCreatureCard(readCreature(false)); } catch (_error) { card = null; }
       syncFormulaInputs(card);
       previewTitle.textContent = fields.name.value.trim() || "（還沒取名）";
-      const html = card ? catalog.renderCard(card) : null;
+      const trial = card?.formulas?.length ? formulas.context().values : null;
+      const html = card ? catalog.renderCard(card, trial) : null;
       // 資料卡由 bestiary.js 從結構產生（玩家的文字已跳脫）。
       if (html) previewCard.innerHTML = html;
       else previewCard.textContent = "資料卡無法預覽，請先修正有標示的欄位。";
       Object.values(sections).forEach(section => section.rows.forEach(row => {
-        const entryHtml = card ? catalog.renderEntry(card, row.id) : null;
+        const entryHtml = card ? catalog.renderEntry(card, row.id, trial) : null;
         const holder = document.createElement("div");
         holder.innerHTML = entryHtml || "";
         holder.querySelector("p > strong")?.remove();
@@ -1385,7 +1401,7 @@ const createUserEditorCreature = ({
 
     const snapshot = () => JSON.stringify([Object.values(sections).map(section => section.rows.map(row => [row.id, row.kind])),
       Object.fromEntries(Object.entries(chipLines).map(([key, line]) => [key, line.get()])),
-      Array.from(content.querySelectorAll("input, select, textarea"), control => [control.id, control.type === "checkbox" || control.type === "radio" ? control.checked : control.value])]);
+      Array.from(content.querySelectorAll(":is(input, select, textarea):not([data-formula-trial])"), control => [control.id, control.type === "checkbox" || control.type === "radio" ? control.checked : control.value])]);
     const initialSnapshot = template ? "" : snapshot();
 
     // 錯誤：照其他編輯視窗（紅框、欄位下方一行；空白的必填只標紅框與計數；摘要「有 N 個欄位要修正」）。
@@ -1455,6 +1471,7 @@ const createUserEditorCreature = ({
     const fail = message => showErrors([{ message }]);
 
     function readDraft() {
+      if (!formulas.validate()) return false;
       const errors = [];
       const flag = (message, input, silent = false) => {
         if (!errors.some(error => error.input === input)) errors.push({ message, input, silent });

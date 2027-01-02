@@ -166,10 +166,14 @@
     return Boolean(entry) && Boolean(getAmmunitionType(entry.itemId));
   }
 
+  // 先列內建武器，再列內容庫的自創武器。
+  function ammunitionWeaponList() {
+    return ["weapons_simple_ranged", "weapons_martial_ranged", "weapons_simple_melee", "weapons_martial_melee"]
+      .flatMap(getList).concat(userWeapons());
+  }
+
   /** 武器使用的彈藥種類：武器屬性「彈藥 (射程 80/320；箭矢)」的最後一詞；不用彈藥或找不到武器時回傳空字串。 */
-  function getWeaponAmmunition(weaponName) {
-    const weapon = [...["weapons_simple_melee", "weapons_simple_ranged", "weapons_martial_melee", "weapons_martial_ranged"].flatMap(getList), ...userWeapons()]
-      .find(item => item.名稱 === weaponName);
+  function readWeaponAmmunition(weapon) {
     if (!weapon) return "";
     for (const index of [1, 2, 3, 4]) {
       const match = String(weapon[`屬性${index}`] ?? "").trim().match(/^彈藥\s*[（(][^）)]*[；;]\s*([^）)；;]+?)\s*[）)]$/u);
@@ -178,12 +182,17 @@
     return "";
   }
 
-  /** 使用這種彈藥的武器品名（依 equipment-content.generated.js 的順序）。 */
+  function getWeaponAmmunition(weaponName) {
+    return readWeaponAmmunition(ammunitionWeaponList().find(item => item.名稱 === weaponName));
+  }
+
+  /** 使用這種彈藥的武器名稱，供物品欄顯示。 */
   function getAmmunitionWeapons(itemId) {
     const type = getAmmunitionType(itemId);
     if (!type) return [];
-    return ["weapons_simple_ranged", "weapons_martial_ranged", "weapons_simple_melee", "weapons_martial_melee"]
-      .flatMap(getList).map(item => item.名稱).filter(name => getWeaponAmmunition(name) === type);
+    const names = ammunitionWeaponList().filter(weapon => readWeaponAmmunition(weapon) === type)
+      .map(weapon => globalScope.MagicItemCatalog?.getShownName?.(weapon.名稱) ?? weapon.名稱);
+    return [...new Set(names)];
   }
 
   /** 目錄物品每件的使用次數（醫療包 10 次）；沒有使用次數的物品回傳 0。 */
@@ -1246,7 +1255,7 @@
     const index = entries.findIndex(entry => entry.uid === uid);
     if (!feature || index < 0 || stored.maxUses !== feature.uses || stored.level > feature.maxLevel
       || !isStoredSpellTarget(entries[index], feature.target, feature.classId)) return false;
-    const valid = globalScope.TabletopSpells?.getSpellStorageChoices?.(feature)?.some(({ record }) =>
+    const valid = globalScope.TabletopSpells?.getSpellStorageChoices?.(feature)?.some(({ record, blocked }) => !blocked &&
       JSON.stringify(normalizeStoredSpell({ ...record, featureId: feature.featureId, maxUses: feature.uses })) === JSON.stringify(stored));
     if (!valid) return false;
     const next = entries.map(copyEntry);

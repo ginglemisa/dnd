@@ -57,9 +57,27 @@ const createUserEditorActions = ({
 
   const defaultStateChoices = () => [["內建狀態", builtinStateChoices()]];
 
+  function resourceFormula(id, label, source, hint, limit = 999) {
+    const input = textInput(id, source?.formula || "", 120, { truncate: false });
+    input.spellcheck = false;
+    input.placeholder = hint;
+    const field = labeled(label, input);
+    const editor = globalScope.UserFormulaEditor?.attach(input, { kind: "number", label, preview: true });
+    return {
+      field, input,
+      read(flag) {
+        const formula = input.value.trim();
+        const error = formula ? editor?.validate() : "請填寫公式。";
+        if (error) flag(error, input);
+        else if (/^\d+$/u.test(formula) && Number(formula) > limit) flag("數值上限為 " + limit + "。", input);
+        return { formula };
+      }
+    };
+  }
+
   // 開啟狀態與使用按鈕共用同一組資源選項與等級檢查。
   function createFeatureUseEditor(getTargets, fieldId, existingUse, label,
-    { onChange, missingMessage = "這項資源已不在，請改選。", allowSpellSlot = false } = {}) {
+    { onChange, missingMessage = "這項資源已不在，請改選。", allowSpellSlot = false, ward = false } = {}) {
     const targetsForUse = () => [...getTargets(), ...(allowSpellSlot ? [{ value: "spellSlot", text: "法術位" }] : [])];
     const initialUse = existingUse ? existingUse.from === "self" ? "self"
       : existingUse.from === "feature" ? "f:" + existingUse.n
@@ -78,6 +96,18 @@ const createUserEditorActions = ({
     }), String(existingUse?.minLevel || 1)) : null;
     const minLevelField = minLevel && labeled("最低法術位環階", minLevel);
     box.append(element("span", "user-content-choice-text", label), select, cost, unit);
+    const variable = allowSpellSlot || ward ? choice("checkbox", {
+      id: fieldId("choose-cost"), checked: Boolean(existingUse?.maxCost),
+      text: ward ? "自選消耗點數，每點建立一顆護盾骰" : "使用時自選點數，骰式可填 {本次消耗}"
+    }) : null;
+    const max = ward ? 20 : 99;
+    const cap = variable && resourceFormula(fieldId("max-cost"), "單次最多消耗（1～" + max + " 點）",
+      existingUse?.maxCost, "例如 max(1,{魅力})", max);
+    if (variable) {
+      if (Number.isInteger(existingUse?.maxCost)) cap.input.value = String(existingUse.maxCost);
+      box.append(variable.row, cap.field);
+      variable.input.addEventListener("change", () => { sync(); onChange?.(); });
+    }
     if (minLevelField) box.appendChild(minLevelField);
     if (message) box.appendChild(message);
     let selected = initialUse;
@@ -90,12 +120,16 @@ const createUserEditorActions = ({
       select.value = selected;
       const target = targets.find(item => item.value === selected);
       points = Boolean(target?.points);
-      cost.hidden = !points;
+      cost.hidden = !points || variable?.input.checked === true;
+      if (variable) {
+        variable.row.hidden = !points;
+        cap.field.hidden = !points || !variable.input.checked;
+      }
       if (minLevelField) minLevelField.hidden = selected !== "spellSlot";
-      unit.textContent = !selected ? "" : selected === "spellSlot" ? "1 個" : target?.points ? "點" : "1 次";
+      unit.textContent = !selected ? "" : selected === "spellSlot" ? "1 個" : target?.points ? (cost.hidden ? "" : "點") : "1 次";
     }
     return {
-      box, sync, usesPoints: () => points,
+      box, sync, usesPoints: () => points && !variable?.input.checked, variable: () => points && variable?.input.checked,
       read(flag, level, levelMessage, levelField = select) {
         if (!selected) return null;
         if (selected === "spellSlot") return { from: "spellSlot", minLevel: Number(minLevel.value) };
@@ -105,8 +139,14 @@ const createUserEditorActions = ({
         const use = selected === "self" ? { from: "self" } : selected.startsWith("f:")
           ? { from: "feature", n: Number(selected.slice(2)) } : { from: "class", key: selected.slice(2) };
         const points = Number(cost.value);
-        if (target?.points && (points !== 1 || !existingUse || selected !== initialUse || existingUse.cost !== undefined)) use.cost = points;
-        return { ...use, ...extrasOf(existingUse, ["from", "n", "key", "cost", ...(existingUse?.from === "spellSlot" ? ["minLevel"] : [])]) };
+        if (target?.points && variable?.input.checked) {
+          const amount = cap.read(flag);
+          if (/^\d+$/u.test(amount.formula)) {
+            use.maxCost = Number(amount.formula);
+            if (!use.maxCost) flag("請至少消耗 1 點。", cap.input);
+          } else use.maxCost = amount;
+        } else if (target?.points && (points !== 1 || !existingUse || selected !== initialUse || existingUse.cost !== undefined)) use.cost = points;
+        return { ...use, ...extrasOf(existingUse, ["from", "n", "key", "cost", ...(variable ? ["maxCost"] : []), ...(existingUse?.from === "spellSlot" ? ["minLevel"] : [])]) };
       }
     };
   }
@@ -119,8 +159,11 @@ const createUserEditorActions = ({
     const fieldsBox = element("div", "user-content-list");
     const label = textInput(prefix + "-label", definition?.label || "", 6, { truncate: false });
     const preview = element("p", "user-content-note");
+    const classState = ownerLabel === "職業" || ownerLabel === "子職";
     const resource = createFeatureUseEditor(getTargets, name => prefix + "-" + name, definition?.start?.use, "啟用時消耗",
-      { missingMessage: ownerLabel === "職業" ? "請重新選擇要消耗的資源，或改為不消耗。" : undefined });
+      { ward: classState, onChange: () => refresh(), missingMessage: ownerLabel === "職業" ? "請重新選擇要消耗的資源，或改為不消耗。" : undefined });
+    const die = classState && selectInput(prefix + "-shield", [4, 6, 8, 10, 12, 20].map(sides => [String(sides), "d" + sides]), String(definition?.shieldDie || 6));
+    const dieField = die && labeled("護盾骰（長休結束）", die);
     const endsOn = Object.entries(CUSTOM_STATE_ENDS_ON).map(([key, text]) =>
       compactCheck(prefix + "-" + key, key, definition?.endsOn?.includes(key) === true, text));
     const endings = element("div", "user-content-ticks");
@@ -137,7 +180,8 @@ const createUserEditorActions = ({
     const casting = choice("checkbox", { id: prefix + "-casting", checked: definition?.blocksCasting === true, text: "啟用時結束專注，生效期間無法施法" });
     const hp = definition?.temporaryHp;
     const hpOptions = [["", "不獲得"], ...(["專長", "種族"].includes(ownerLabel) ? [] : [["classLevel", "職業等級 × N"]]),
-      ["level", "角色等級 × N"], ["fixed", "固定 N"]];
+      ["level", "角色等級 × N"], ["fixed", "固定 N"], ...(classState ? [["formula", "公式"]] : [])];
+    const hpFormula = classState && resourceFormula(prefix + "-hp-formula", "臨時 HP 公式", hp, "例如 〔護盾值〕");
     const hpChoice = selectInput(prefix + "-hp-kind", hpOptions, hp?.kind || "");
     const multiplier = numberInput(prefix + "-hp-multiplier", hp?.multiplier || 1, 1, 5);
     const fixed = numberInput(prefix + "-hp-value", hp?.value || 1, 1, 50);
@@ -149,19 +193,24 @@ const createUserEditorActions = ({
       preview.textContent = value ? "跑團顯示「" + value + "中」。" : "最多 6 字。";
       multiplierField.hidden = !["classLevel", "level"].includes(hpChoice.value);
       fixedField.hidden = hpChoice.value !== "fixed";
+      if (classState) {
+        hpFormula.field.hidden = hpChoice.value !== "formula";
+        dieField.hidden = !resource.variable();
+        keep.row.hidden = resource.variable();
+      }
     };
     enabled.input.addEventListener("change", () => { refresh(); onStateChange(); });
     label.addEventListener("input", () => { refresh(); onStateChange(); });
     hpChoice.addEventListener("change", refresh);
-    fieldsBox.append(labeled("狀態名稱", label), preview, resource.box, endConditions,
+    fieldsBox.append(labeled("狀態名稱", label), preview, resource.box, ...(classState ? [dieField] : []), endConditions,
       keep.row, element("p", "user-content-note", "請在能力說明填寫時限，跑團時自行計時。"),
-      casting.row, labeled("啟用時獲得臨時 HP", hpChoice), multiplierField, fixedField);
+      casting.row, labeled("啟用時獲得臨時 HP", hpChoice), multiplierField, fixedField, ...(classState ? [hpFormula.field] : []));
     box.append(enabled.row, ...(limitNote ? [limitNote] : []), fieldsBox);
     refresh();
     return {
       box: foldEditor(box, () => enabled.input.checked ? label.value.trim() || "已啟用" : "",
         "擁有這項能力的角色可以在跑團時啟動或結束狀態，也能設定消耗次數和自動結束條件。"),
-      enabled: enabled.input, label, syncUse: resource.sync,
+      enabled: enabled.input, label, syncUse: () => { resource.sync(); refresh(); },
       setLimit(full) {
         enabled.input.disabled = full && !enabled.input.checked;
         if (limitNote) limitNote.hidden = !enabled.input.disabled;
@@ -171,14 +220,16 @@ const createUserEditorActions = ({
         const name = cleanToggleStateLabel(label.value);
         if (!name) flag(ownerLabel === "子職" ? "請填寫 1～6 字的狀態名稱。"
           : label.value.trim() ? "狀態名稱請填 1～6 字。" : "請填寫狀態名稱。", label);
-        const result = { ...extrasOf(definition, ["label", "start", "endsOn", "blocksCasting", "temporaryHp", "keepOnLongRest"]), label: name };
-        if (keep.input.checked) result.keepOnLongRest = true;
+        const result = { ...extrasOf(definition, ["label", "start", "endsOn", "blocksCasting", "temporaryHp", "keepOnLongRest", ...(classState ? ["shieldDie"] : [])]), label: name };
+        if (resource.variable()) result.shieldDie = Number(die.value);
+        else if (keep.input.checked) result.keepOnLongRest = true;
         const use = resource.read(flag, getLevel(), level => "這項資源要到 " + level + " 級才有，請改選。");
         if (use) result.start = { use };
         const selected = endsOn.filter(check => check.input.checked).map(check => check.input.value);
         if (selected.length) result.endsOn = selected;
         if (casting.input.checked) result.blocksCasting = true;
-        if (hpChoice.value) {
+        if (hpChoice.value === "formula") result.temporaryHp = { kind: "formula", ...hpFormula.read(flag) };
+        else if (hpChoice.value) {
           const isFixed = hpChoice.value === "fixed";
           const input = isFixed ? fixed : multiplier;
           const limit = isFixed ? 50 : 5;
@@ -193,11 +244,12 @@ const createUserEditorActions = ({
 
   // ── 能力的次數資源與跑團按鈕（4b，規劃 21.18）──
   const SHORT_RECOVERY_OPTIONS = Object.entries(RESOURCE_SHORT_RECOVERY);
-  const shortValue = text => text === "all" ? "all" : Number(text);
-  const shortText = (value, unit) => value === 1 ? "短休恢復 1 " + unit : RESOURCE_SHORT_RECOVERY[String(value)];
+  const shortValue = text => ["all", "formula"].includes(text) ? text : Number(text);
+  const shortText = (value, unit) => value === "formula" ? "短休依公式恢復" : value === 1 ? "短休恢復 1 " + unit : RESOURCE_SHORT_RECOVERY[String(value)];
   // 恢復方式的摘要：「3～5 級短休不恢復；6 級起短休恢復 1 次。長休全部恢復。」（沒有分段時「短休不恢復，長休全部恢復。」）
-  function recoverySummary(featureLevel, short, stages, unit) {
-    if (!stages.length) return `${shortText(short, unit)}，長休全部恢復。`;
+  function recoverySummary(featureLevel, short, stages, unit, long) {
+    const ending = long === "formula" ? "長休依公式恢復。" : "長休全部恢復。";
+    if (!stages.length) return `${shortText(short, unit)}，${ending}`;
     const parts = [];
     let from = featureLevel;
     let current = short;
@@ -207,10 +259,10 @@ const createUserEditorActions = ({
       current = stage.short;
     });
     parts.push(`${from} 級起${shortText(current, unit)}`);
-    return `${parts.join("；")}。長休全部恢復。`;
+    return `${parts.join("；")}。${ending}`;
   }
 
-  function createFeatureResourceEditor({ resource, fieldId, nextIndex, getLevel, getClassLevel, editorTable, onUseChange, mainClass = false }) {
+  function createFeatureResourceEditor({ resource, fieldId, nextIndex, getLevel, getClassLevel, editorTable, getTargets, onUseChange, mainClass = false }) {
     const box = element("fieldset", "user-content-box user-content-resource user-subclass-resource");
     box.appendChild(element("legend", "", "使用次數（選填）"));
     const enabled = mainClass ? null : choice("checkbox", { id: fieldId("enabled"), checked: Boolean(resource), text: "這項能力有使用次數" });
@@ -231,21 +283,27 @@ const createUserEditorActions = ({
       usesRadio("proficiency", "依熟練加值決定"),
       usesRadio("ability", "等於", [ability, "調整值（至少 1）"]),
       usesRadio("table", "依等級成長表決定", [tableColumn, tableNote]),
-      ...combinedUsesKinds.map(([kind, label]) => usesRadio(kind, label))
+      ...combinedUsesKinds.map(([kind, label]) => usesRadio(kind, label)), usesRadio("formula", "公式")
     ];
     const tableRadio = usesRows[3]?.input;
     const source = mainClass ? selectInput(fieldId("source"), [["fixed", "固定次數"], ["proficiency", "依熟練加值決定"],
-      ["ability", "等於屬性調整值（至少 1）"], ["table", "依等級成長表決定"], ...combinedUsesKinds], usesKind) : null;
+      ["ability", "等於屬性調整值（至少 1）"], ["table", "依等級成長表決定"], ...combinedUsesKinds, ["formula", "公式"]], usesKind) : null;
+    const maximum = resourceFormula(fieldId("max-formula"), "使用上限公式", resource?.uses, "例如 〔星力上限〕");
     const combined = createCombinedUsesEditor(fieldId("combined"), resource?.uses, editorTable);
     const kindValue = () => source?.value || usesRows.find(({ input }) => input.checked)?.input.value || "fixed";
     const isEnabled = () => enabled ? enabled.input.checked : kindValue() !== "fixed" || Boolean(count.value);
     const customCount = mainClass ? labeled("最多可用次數（選填）", count) : null;
     const customAbility = mainClass ? labeled("屬性調整值（至少 1）", ability) : null;
     const customColumn = mainClass ? labeled("等級成長表的數字欄", tableColumn) : null;
-    const short = selectInput(fieldId("short"), SHORT_RECOVERY_OPTIONS, String(resource?.recover.short ?? 0));
+    const short = selectInput(fieldId("short"), [...SHORT_RECOVERY_OPTIONS, ["formula", "短休依公式恢復"]],
+      resource?.recover.short?.formula ? "formula" : String(resource?.recover.short ?? 0));
+    const long = selectInput(fieldId("long"), [["all", "長休全部恢復"], ["formula", "長休依公式恢復"]], resource?.recover.long ? "formula" : "all");
+    long.setAttribute("aria-label", "長休恢復");
+    const shortFormula = resourceFormula(fieldId("short-formula"), "短休恢復量公式", resource?.recover.short, "例如 {熟練}");
+    const longFormula = resourceFormula(fieldId("long-formula"), "長休恢復量公式", resource?.recover.long, "例如 〔星力上限〕/2");
     short.setAttribute("aria-label", mainClass ? "短休恢復" : "短休");
     const recoveryRow = element("div", "user-content-choice-row");
-    recoveryRow.append(short, element("span", "user-content-choice-text", "長休全部恢復"));
+    recoveryRow.append(short, long);
     const stageList = element("div", "user-subclass-stage-list");
     const addStage = element("button", "user-content-add", "＋ 設定升級後的恢復方式");
     addStage.type = "button";
@@ -255,14 +313,30 @@ const createUserEditorActions = ({
     stageTools.append(addStage, stageLimit);
     const summaryLine = element("p", "user-content-note user-subclass-recovery-summary");
     summaryLine.setAttribute("aria-live", "polite");
-    const pool = choice("checkbox", { id: fieldId("pool"), checked: resource?.pool === true, text: "改用點數計算。跑團時顯示剩餘點數，每次使用可以扣 1～5 點。" });
-    const shownUnit = () => mainClass && pool.input.checked ? "點" : "次";
+    const pool = choice("checkbox", { id: fieldId("pool"), checked: resource?.pool === true, text: "改用點數計算。跑團時顯示剩餘點數，可指定或自選消耗量。" });
+    const restore = element("div", "user-content-list");
+    const restoreFrom = selectInput(fieldId("restore-from"), [], "");
+    const restoreCost = numberInput(fieldId("restore-cost"), resource?.restoreUse?.cost || 1, 1, 99);
+    const costField = labeled("恢復 1 次消耗的點數", restoreCost);
+    restore.append(labeled("用其他能力的點數恢復 1 次", restoreFrom), costField);
+    let restoreId = resource?.restoreUse ? "f:" + resource.restoreUse.n : "";
+    const restoreOptions = () => getTargets().filter(option => option.points && option.value.startsWith("f:"));
+    function syncRestore() {
+      const targets = restoreOptions();
+      restore.hidden = pool.input.checked || (!targets.length && !restoreId);
+      restoreFrom.replaceChildren(new Option("不提供兌換", ""), ...targets.map(option => new Option(option.text, option.value)));
+      if (restoreId && !targets.some(option => option.value === restoreId)) restoreFrom.append(new Option("找不到原本的點數，請改選", restoreId));
+      restoreFrom.value = restoreId;
+      costField.hidden = !restoreId;
+    }
+    restoreFrom.addEventListener("change", () => { restoreId = restoreFrom.value; syncRestore(); });
+    const shownUnit = () => pool.input.checked ? "點" : "次";
     const share = mainClass ? choice("checkbox", { id: fieldId("share"), checked: resource?.shareWithSubclass === true,
       text: "允許子職和選項庫使用這個資源" }) : null;
     const label = textInput(fieldId("label"), resource?.label || "", LIMITS.name);
     const labelCounter = counter(label, () => LIMITS.name);
     const details = element("div", "user-content-resource-fields");
-    details.append(recoveryRow, stageList, stageTools, summaryLine, pool.row,
+    details.append(recoveryRow, shortFormula.field, longFormula.field, stageList, stageTools, summaryLine, pool.row, restore,
       labeled("資源名稱（選填，預設是能力名稱）", label, labelCounter.output));
     let countUnit;
     if (mainClass) {
@@ -270,11 +344,11 @@ const createUserEditorActions = ({
       countUnit = element("span", "user-content-choice-text");
       count.replaceWith(amount);
       amount.append(count, countUnit);
-      fieldsBox.append(labeled("使用次數的計算方式", source), customCount, customAbility, customColumn, tableNote, combined.box, details);
+      fieldsBox.append(labeled("使用次數的計算方式", source), customCount, customAbility, customColumn, tableNote, combined.box, maximum.field, details);
       details.append(share.row, element("p", "user-content-note", "子職或選項庫仍須在各自的「使用」設定中選擇這個資源。"));
       box.appendChild(fieldsBox);
     } else {
-      fieldsBox.append(...usesRows.map(item => item.row), combined.box, ...details.children);
+      fieldsBox.append(...usesRows.map(item => item.row), combined.box, maximum.field, ...details.children);
       box.append(enabled.row, fieldsBox);
     }
     let stages = [];
@@ -287,7 +361,9 @@ const createUserEditorActions = ({
       const list = stages.map(stage => ({ level: Number(stage.level.value), short: shortValue(stage.short.value) }))
         .filter(stage => Number.isInteger(stage.level)).sort((a, b) => a.level - b.level);
       const unit = shownUnit();
-      summaryLine.textContent = recoverySummary(featureLevel, shortValue(short.value), list, unit);
+      shortFormula.field.hidden = short.value !== "formula";
+      longFormula.field.hidden = long.value !== "formula";
+      summaryLine.textContent = recoverySummary(featureLevel, shortValue(short.value), list, unit, long.value);
       if (mainClass) {
         countUnit.textContent = unit;
         customCount.querySelector("label").textContent = "最多可用" + unit + "數（選填）";
@@ -357,6 +433,7 @@ const createUserEditorActions = ({
       const on = isEnabled();
       const kind = kindValue();
       combined.sync(kind);
+      maximum.field.hidden = kind !== "formula";
       fieldsBox.hidden = !mainClass && !on;
       if (mainClass) {
         details.hidden = !on;
@@ -378,6 +455,7 @@ const createUserEditorActions = ({
     if (mainClass) count.addEventListener("input", syncControls);
     usesRows.forEach(({ input }) => input.addEventListener("change", syncControls));
     short.addEventListener("change", syncSummary);
+    long.addEventListener("change", syncSummary);
     pool.input.addEventListener("change", () => {
       if (mainClass) {
         syncSummary();
@@ -391,7 +469,7 @@ const createUserEditorActions = ({
     return {
       box: foldEditor(box, () => !isEnabled() ? "" : kindValue() === "fixed"
         ? count.value + (pool.input.checked ? " 點" : " 次") : label.value.trim() || "依規則計算"),
-      enabled: enabled?.input, isEnabled,
+      enabled: enabled?.input, isEnabled, syncRestore,
       columnReference: () => kindValue() === "abilityTable" ? combined.columnReference() : kindValue() === "table" ? Number(tableColumn.value) || null : null,
       isPool: () => isEnabled() && pool.input.checked,
       label: () => label.value.trim(),
@@ -420,6 +498,14 @@ const createUserEditorActions = ({
           flag("請在等級成長表加一個數字欄，或改用其他次數。", tableColumn);
         }
         const featureLevel = getLevel() || 1;
+        let restoreUse;
+        if (!pool.input.checked && restoreId) {
+          const target = restoreOptions().find(option => option.value === restoreId);
+          if (!target || target.level > featureLevel) flag("請改選同級或更早取得的點數池。", restoreFrom);
+          const cost = Number(restoreCost.value);
+          if (!Number.isInteger(cost) || cost < 1 || cost > 99) flag("請填 1～99 點。", restoreCost);
+          restoreUse = { ...extrasOf(resource?.restoreUse, ["from", "n", "cost"]), from: "feature", n: Number(restoreId.slice(2)), cost };
+        }
         const byLevel = [];
         let previous = shortValue(short.value);
         stages.map(stage => ({ stage, level: Number(stage.level.value), short: shortValue(stage.short.value) })).sort((a, b) => a.level - b.level)
@@ -433,13 +519,15 @@ const createUserEditorActions = ({
         const resourceName = label.value.replace(TEXT_CONTROL_CHARS_GLOBAL, "").trim();
         if (!resourceName && label.value.length) flag("資源名稱不能只有空白；不填就用能力名稱。", label);
         return {
-          uses: isCombinedUses(kind) ? combined.read(kind, flag) : kind === "fixed" ? { kind, count: fixed } : kind === "ability" ? { kind, ability: ability.value }
+          uses: kind === "formula" ? { kind, ...maximum.read(flag) } : isCombinedUses(kind) ? combined.read(kind, flag) : kind === "fixed" ? { kind, count: fixed } : kind === "ability" ? { kind, ability: ability.value }
             : kind === "table" ? { kind, column: Number(tableColumn.value) } : { kind: "proficiency" },
-          recover: { short: shortValue(short.value), ...(byLevel.length ? { byLevel } : {}) },
+          recover: { short: short.value === "formula" ? shortFormula.read(flag) : shortValue(short.value),
+            ...(long.value === "formula" ? { long: longFormula.read(flag) } : {}), ...(byLevel.length ? { byLevel } : {}) },
+          ...(restoreUse ? { restoreUse } : {}),
           ...(resourceName ? { label: resourceName } : {}),
           ...(pool.input.checked ? { pool: true } : {}),
           ...(share?.input.checked ? { shareWithSubclass: true } : {}),
-          ...extrasOf(resource, ["uses", "recover", "label", "pool", ...(share ? ["shareWithSubclass"] : [])])
+          ...extrasOf(resource, ["uses", "recover", "label", "pool", "restoreUse", ...(share ? ["shareWithSubclass"] : [])])
         };
       }
     };
@@ -505,12 +593,17 @@ const createUserEditorActions = ({
       const dice = textInput(id + "dice", value.dice, DICE_TEMPLATE_MAX_LENGTH, { truncate: false });
       dice.spellcheck = false;
       dice.placeholder = "例如 2d6";
-      const diceField = labeled("骰式", dice, counter(dice, () => DICE_TEMPLATE_MAX_LENGTH).output);
+      const diceCounter = counter(dice, () => DICE_TEMPLATE_MAX_LENGTH);
+      const diceField = labeled("骰式", dice, diceCounter.output);
       attachNameTips(diceField, dice, { kind: "dice", context: editorContext });
       const preview = element("p", "user-content-note user-content-dice-preview");
       preview.setAttribute("aria-live", "polite");
-      const refreshPreview = () => { preview.textContent = dice.value.trim() ? dicePreviewText(dice.value.trim(), editorContext()) : ""; };
+      const refreshPreview = () => {
+        diceCounter.update();
+        if (!globalScope.UserFormulaEditor.dicePreview(dice, preview)) preview.textContent = dice.value.trim() ? dicePreviewText(dice.value.trim(), editorContext()) : "";
+      };
       dice.addEventListener("input", refreshPreview);
+      dice.addEventListener("formula-preview", refreshPreview);
       refreshPreview();
       diceField.appendChild(preview);
       const remove = element("button", "user-content-item__remove", "移除這段強化");
@@ -554,7 +647,7 @@ const createUserEditorActions = ({
           else if (!label && !text && !dice && !cost) flag("請至少填一項要改的內容，或移除這段強化。", row.label);
             if (cost && !usesPoints()) flag(`請在「${spendField}」選擇扣點，或將「每次消耗」改回「維持原設定」。`, row.cost);
           if (dice) {
-            const parsed = parseDiceTemplate(dice, context);
+            const parsed = globalScope.UserFormulaEditor.diceCheck(row.dice) || parseDiceTemplate(dice, context);
             if (!parsed.ok) flag(parsed.error, row.dice);
           }
           return { level, ...(label ? { label } : {}), ...(text ? { text } : {}), ...(row.append.checked ? { append: true } : {}),
@@ -618,13 +711,21 @@ const createUserEditorActions = ({
       label.required = true;
       grid.append(labeled("動作類型", mode), labeled("按鈕名稱（必填）", label, labelCounter.output), levelField);
       const resource = createFeatureUseEditor(getTargets, name => fieldId(name, index), current.use, "使用時消耗", {
-        allowSpellSlot: true, onChange: () => { upgrades.sync(); updateDicePreview(); },
+        allowSpellSlot: true, onChange: () => syncUse(),
         missingMessage: mainClass ? "請重新選擇要消耗的資源，或改為不消耗。" : undefined
       });
       const statePicker = createToggleStatePicker(fieldId("while", index), current.while, stateChoices);
       const upgrades = createActionUpgradesEditor({ prefix: fieldId("upgrade", index), action: current, start: level, editorContext,
         usesPoints: resource.usesPoints });
-      const syncUse = () => { resource.sync(); upgrades.sync(); updateDicePreview(); };
+      const syncUse = () => {
+        resource.sync();
+        for (const target of [diceField, upgrades.box, resolutionEditor.element]) {
+          target.dataset.formulaSpend = String(Boolean(resource.variable()));
+        }
+        diceCounter.update();
+        upgrades.sync();
+        updateDicePreview();
+      };
       // 骰式：照自訂專長（不截斷、即時預覽、(i)），另外認得這個子職的名稱（編輯中的等級表與職業）。
       const dice = textInput(fieldId("dice", index), current.dice || "", DICE_TEMPLATE_MAX_LENGTH, { truncate: false });
       dice.spellcheck = false;
@@ -644,6 +745,10 @@ const createUserEditorActions = ({
       };
       function updateDicePreview() {
         upgrades.refreshPreviews();
+        if (globalScope.UserFormulaEditor.dicePreview(dice, dicePreview, diceReminder)) {
+          syncDiceNotice(Boolean(globalScope.UserFormulaEditor.diceCheck(dice)?.error));
+          return;
+        }
         const template = dice.value.trim();
         const context = editorContext();
         const parsed = template ? parseDiceTemplate(template, context) : null;
@@ -665,6 +770,7 @@ const createUserEditorActions = ({
             : resolved.reason === "noDice" ? `目前會擲：沒有骰子（${skipped}）。` : DICE_MESSAGES.tooMany;
       }
       dice.addEventListener("input", updateDicePreview);
+      dice.addEventListener("formula-preview", updateDicePreview);
       const diceField = labeled("骰式（選填）", dice, diceCounter.output);
       attachNameTips(diceField, dice, { kind: "dice", context: editorContext });
       diceField.append(dicePreview, diceReminder);
@@ -714,7 +820,7 @@ const createUserEditorActions = ({
           }
           if (entry.levelNote) entry.levelNote.hidden = invalidLevel && entry.level.hasAttribute("aria-invalid");
           const diceText = entry.dice.value.replace(TEXT_CONTROL_CHARS_GLOBAL, "").trim();
-          const parsed = diceText ? parseDiceTemplate(diceText, context) : null;
+          const parsed = diceText ? globalScope.UserFormulaEditor.diceCheck(entry.dice) || parseDiceTemplate(diceText, context) : null;
           if (parsed && !parsed.ok) flag(parsed.error, entry.dice);
           entry.syncDiceNotice(Boolean(parsed && !parsed.ok));
           const use = entry.resource.read(flag, level, min => "這項資源要到 " + min + " 級才有，按鈕要從 " + min + " 級起出現。", entry.level);

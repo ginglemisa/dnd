@@ -2111,6 +2111,98 @@ button.user-name-chip {
   font-weight: 700;
 }
 
+/* 共用公式沿用房規編輯器的展開列。窄欄位的插入工具只在可輸入時出現。 */
+.user-formulas,
+.user-formula-row,
+.user-formula-tools {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.user-formula-scenario,
+.user-formula-inputs,
+.user-formula-list,
+.user-formula-tools,
+.user-formula-test:not([hidden]),
+.user-formula-levels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.user-formula-scenario,
+.user-formula-inputs,
+.user-formula-levels {
+  margin-block: 0.5rem;
+}
+
+.user-formula-test:not([hidden]),
+.user-formula-levels {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.25rem), 1fr));
+}
+
+.user-formula-level {
+  display: grid;
+  padding: 0.35rem;
+  border-bottom: 1px solid var(--border);
+  font-weight: 800;
+}
+
+.user-formula-level small {
+  color: var(--text-muted);
+}
+
+.user-formula-row {
+  padding-block: 0.35rem;
+  border-block-start: 1px solid var(--border);
+}
+
+.user-formula-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.user-formula-tools > button {
+  justify-self: start;
+  margin: 0;
+}
+
+.user-formula-tools > p {
+  margin: 0;
+}
+
+[data-formula-editor] button.user-name-chip {
+  flex-wrap: wrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-height: 2.25rem;
+}
+
+[data-formula-editor] .user-name-tips__group,
+[data-formula-editor] .user-name-tips,
+[data-formula-editor] .user-name-tips__chips {
+  min-width: 0;
+}
+
+.user-formula-tools--compact {
+  grid-column: 1 / -1;
+}
+
+input:is([hidden], :disabled) + .user-formula-tools,
+.user-creature-form:not(.user-creature-form--formulas) .user-formula-tools--compact {
+  display: none;
+}
+
+.user-formulas input:not([type=checkbox]),
+.user-formulas select {
+  width: 100%;
+  min-width: 0;
+  font-size: max(var(--ios-control-font-floor), var(--fs-sm));
+}
+
 /* 各作品共用的跑團提示，保留單筆時的緊湊排版。 */
 .user-content-hint-row,
 .user-content-hint-fields {

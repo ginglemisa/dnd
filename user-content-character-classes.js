@@ -267,7 +267,7 @@ const createUserCharacterClasses = ({
       rules[record.id] = rule;
       appliedClassIds.add(record.id);
       if (typeof document === "undefined") return;
-      const context = subclassNameContext(record.id, record.table, null);
+      const context = { ...subclassNameContext(record.id, record.table, null), work: record };
       if (features) features[record.id] = customClassHtml(record, rule, context);
       if (tabletop) {
         const text = { tabletop: {}, summaries: {} };
@@ -300,7 +300,9 @@ const createUserCharacterClasses = ({
 
   function userFeatureTextContext(featureId) {
     const primary = findClassFeature(featureId);
-    return primary ? subclassNameContext(primary.record.id, primary.record.table) : contextForSubclass(findSubclassFeature(featureId)?.subclass);
+    if (primary) return { ...subclassNameContext(primary.record.id, primary.record.table), work: primary.record };
+    const found = findSubclassFeature(featureId);
+    return found?.race ? { work: found.race } : contextForSubclass(found?.subclass);
   }
 
   // 說明文字 → 職業頁的段落（<p>、<ul class="class-rule-list">），由 DOM 組出，使用者的字不會變成 HTML。
@@ -387,7 +389,7 @@ const createUserCharacterClasses = ({
     if (feature.optionSet?.items?.length) {
       const set = feature.optionSet;
       const column = subclass.table?.find(item => item.n === set.count?.column);
-      const count = optionSetCount(set, subclass.table, feature.level);
+      const count = optionSetCount(set, subclass.table, feature.level, subclass);
       section.appendChild(optionLead({ set, count, column }));
       const list = element("ul", "class-rule-list");
       feature.optionSet.items.forEach(option => {
@@ -467,7 +469,8 @@ const createUserCharacterClasses = ({
   // 掛載時展開引用的等級欄。跑團依所屬職業等級和角色當下屬性讀 userUses。
   function subclassResourceRule(subclass, feature) {
     const resource = feature.resource;
-    const recovery = short => short === 0 ? {} : { short };
+    const recovery = short => ({ ...(short === 0 ? {} : { short }), ...(resource.recover.long ? { long: resource.recover.long } : {}) });
+    const restore = resource.restoreUse && subclassActionTarget(subclass, feature, resource.restoreUse);
     const { column, ...uses } = resource.uses;
     if (column !== undefined) {
       const values = subclass.table?.find(item => item.n === column)?.values || [];
@@ -476,6 +479,8 @@ const createUserCharacterClasses = ({
     return {
       key: `${subclassFeatureId(subclass, feature)}-r`, label: resource.label || feature.name, ...(resource.pool ? { kind: "points" } : {}),
       userUses: uses, recover: recovery(resource.recover.short),
+      ...(uses.formula || resource.recover.short?.formula || resource.recover.long ? { formulaOwner: subclass.id } : {}),
+      ...(restore?.points ? { restoreWith: restore.key, restoreCost: resource.restoreUse.cost } : {}),
       ...(resource.recover.byLevel ? { recoverByLevel: Object.fromEntries(resource.recover.byLevel.map(stage => [String(stage.level), recovery(stage.short)])) } : {})
     };
   }
@@ -490,6 +495,7 @@ const createUserCharacterClasses = ({
       ...(action.upgrades ? { upgrades: copyState(action.upgrades), userText: feature.text } : {}),
       ...(action.resolution ? { resolution: copyState(action.resolution) } : {}),
       ...(action.use?.from === "spellSlot" ? { spellSlotMinLevel: action.use.minLevel } : {}),
+      ...(action.use?.maxCost ? { resourceMaxCost: action.use.maxCost, formulaOwner: subclass.id } : {}),
       ...(target ? { resource: target.key, resourceLabel: target.label, ...(target.points ? { resourceCost: action.use.cost || 1 } : {}) } : {})
     };
   }
@@ -652,7 +658,7 @@ const createUserCharacterClasses = ({
       if (!["rest", "longRest"].includes(set.changeOn)) return [];
       const owner = record || subclass || race;
       const optionState = subclassOptionState(owner, feature, id, level);
-      const context = race ? null : subclassNameContext(classId, owner.table, level);
+      const context = { ...(race ? {} : subclassNameContext(classId, owner.table, level)), work: owner };
       const values = getUserTextValues(context);
       return [{ key: id, when: set.changeOn === "longRest" ? "longRest" : "either", type: "userOptions",
         label: `等級 ${feature.level}：${feature.name}（${record?.name || race?.name || subclass.shortName + "子職"}）`,
@@ -826,7 +832,7 @@ const createUserCharacterClasses = ({
     const set = feature.armorMode ? null : feature.optionSet || null;
     const items = set ? set.items.map(item => ({ item, id: subclassOptionId(featureId, item) })) : [];
     const known = new Set(items.map(entry => entry.id));
-    const count = set ? optionSetCount(set, owner.table, Math.max(level || 0, feature.level)) : 0;
+    const count = set ? optionSetCount(set, owner.table, Math.max(level || 0, feature.level), owner) : 0;
     const valid = stored.filter(id => known.has(id));
     return { set, items, stored, count, valid, effective: valid.slice(0, count), over: valid.slice(count), missing: stored.filter(id => !known.has(id)) };
   }
@@ -1094,7 +1100,7 @@ const createUserCharacterClasses = ({
     const picks = session.subclassPicks[featureId] || {};
     const focusedId = section.contains(document.activeElement) ? document.activeElement.id : "";
     Array.from(section.children).filter(child => child.tagName !== "H3").forEach(child => child.remove());
-    const context = found.record ? subclassNameContext(found.record.id, found.record.table, null) : contextForSubclass(found.subclass, null);
+    const context = found.record ? { ...subclassNameContext(found.record.id, found.record.table, null), work: found.record } : found.race ? { work: found.race } : contextForSubclass(found.subclass, null);
     appendModeCondition(section, owner, feature, Boolean(active));
     appendSubclassFeatureBody(section, feature, picks, context, owner, found.subclass ? "子職法術" : "獲得的法術");
     if (!active) return;

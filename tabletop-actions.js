@@ -483,16 +483,16 @@
     };
   }
 
-  // 純文字物品欄不追蹤彈藥。其餘模式依手上武器與已裝備的彈藥計算，含能自動換上的備用堆。
+  // 只追蹤已裝備且與這把武器相符的彈藥。數量歸零仍追蹤，直到玩家卸下或換裝。
   function getHandAmmo(hand) {
     const inventory = globalScope.Inventory;
     if (!inventory || inventory.isTextOnly()) return null;
     const name = document.getElementById(hand === "main" ? "mainHand" : "offHand")?.value || "";
     const type = globalScope.getWeaponDefinition?.(name)?.ammunition?.ammo;
     if (!type) return null;
-    if (globalScope.TabletopMode?.getShapeForm?.()) return { type, merged: true, available: 0 };
     const ammo = inventory.getEquippedAmmo();
-    if (!ammo || inventory.getAmmunitionType(ammo.itemId) !== type) return { type, available: 0 };
+    if (!ammo || inventory.getAmmunitionType(ammo.itemId) !== type) return null;
+    if (globalScope.TabletopMode?.getShapeForm?.()) return { type, merged: true, available: 0 };
     return { type, label: inventory.getLabel(ammo).replace(ammo.itemId, type), quantity: ammo.quantity, available: inventory.getAvailableAmmoCount() };
   }
 
@@ -501,9 +501,11 @@
       ? getHandAmmo(check.hand || "main") : null;
   }
 
+  const AMMO_REFILL_HINT = "請補充彈藥，或卸下彈藥以停止追蹤。";
+
   function ammoBlocker(ammo, count) {
     if (ammo.merged) return `這次攻擊需要${ammo.type}，但彈藥已融入荒野形態。`;
-    return `這次攻擊需要${ammo.type} ${count} 枚，請裝備或補充彈藥。`;
+    return `這次攻擊需要${ammo.type} ${count} 枚。${AMMO_REFILL_HINT}`;
   }
 
   function getAttackAmmoBlocker(steps) {
@@ -534,7 +536,8 @@
     // 快速擲骰會同步顯示骰點，接著才顯示換裝或補充彈藥的提示。
     const notify = text => queueMicrotask(() => globalScope.AppDialog?.notify?.(text, { tone: "info" }));
     if (used.next) notify(`${used.label}用完了${used.removed ? "，" : "，空的那堆放到身上；"}改用另一筆${used.next.label}（剩 ${used.next.quantity}）。`);
-    else if (used.quantity === 0) notify(`${used.label}用完了${used.removed ? "" : "（×0，仍是裝備中）"}。請補充彈藥才能再次攻擊。`);
+    else if (used.removed) notify(`${used.label}用完了，已停止追蹤彈藥。`);
+    else if (used.quantity === 0) notify(`${used.label}用完了（×0，仍是裝備中）。${AMMO_REFILL_HINT}`);
     return true;
   }
 
@@ -1089,11 +1092,15 @@
     const { regular, pact } = globalScope.TabletopMode.getAttackCounts();
     const count = Math.max(regular, pact);
     if (count < 2) return null;
-    const loading = getUsableHands().map(getEquippedWeapon).filter(weapon => weapon && weaponHasProperty(weapon, "裝填")).map(weapon => weapon.名稱);
+    const hands = getUsableHands();
+    const loading = hands.map(getEquippedWeapon).filter(weapon => weapon && weaponHasProperty(weapon, "裝填"))
+      .map(weapon => globalScope.formatEquipmentName(weapon.名稱));
+    const instructions = globalScope.DiceRoller?.isEnabled?.() ? "每次按一次結算。"
+      : hands.some(hand => getHandAmmo(hand)?.label) ? "只報數值就不用按結算。要扣彈藥或加額外效果時再按。"
+      : "只報數值就不用按結算。要加額外效果時再按。";
     const note = createElement("p", "tabletop-weapon-attack-count");
     note.append(createElement("strong", "", regular < 2 ? `攻擊動作可攻擊 ${pact} 次，只限契約武器。`
-      : `攻擊動作可攻擊 ${regular} 次。` + (pact > regular ? `都用契約武器時可攻擊 ${pact} 次。` : "")), globalScope.DiceRoller?.isEnabled?.() ? "每次按一次結算。"
-      : "只報數值就不用按結算。要扣彈藥或加額外效果時再按。",
+      : `攻擊動作可攻擊 ${regular} 次。` + (pact > regular ? `都用契約武器時可攻擊 ${pact} 次。` : "")), instructions,
       loading.length ? `${[...new Set(loading)].join("、")}要裝填，每個動作只能射 1 次，有能力忽略裝填時除外。` : "");
     return note;
   }
@@ -1435,6 +1442,15 @@
       }));
       return description;
     }
+    if (option.resourceMaxCost && resource) {
+      appendSpendPicker(description, option, resource);
+      return description;
+    }
+    const materialized = actionFormulaSteps(option);
+    if (!materialized.ok) {
+      description.append(createTabletopActionArea({ primary: { label: "結算", disabled: true }, status: materialized.error }));
+      return description;
+    }
     const resolution = getActionResolution(option);
     if (!resource && (resolution?.length || option.classEffect) && !option.resourceKey) {
       const display = option.presentation;
@@ -1518,6 +1534,64 @@
 
   const isGivingInspiration = option => option.resourceKey === "bard-inspiration" && option.key === "dynamic-bonus-class-r7asqs";
 
+  // 自創按鈕的當次點數只存在這個選擇器，以及由它開啟的確認與結算。
+  function spendLimit(action) {
+    const cap = action.resourceMaxCost;
+    if (Number.isInteger(cap)) return { value: cap };
+    const result = globalScope.UserContent.evaluateFormula(cap.formula, action.formulaOwner);
+    if (result.ok && result.kind === "number" && result.value >= 1 && result.value <= 99) return result;
+    return { value: 0, error: result.error || "單次消耗上限須為 1～99 點。" };
+  }
+
+  // 手擲仍可消耗。新公式缺少必要數值時，不能沿用舊版附帶擲骰的扣費行為。
+  function actionDiceError(option, preview) {
+    if (!option.dice || preview?.ok || !globalScope.UserContent?.isFormulaDice?.(option.dice, Boolean(option.resourceMaxCost))) return "";
+    const owner = option.formulaOwner || option.userFeature || option.userClassOption || option.userLibraryOption || option.key;
+    const result = globalScope.UserContent.evaluateFormula(option.dice, owner, option.formulaValues);
+    return result.ok && result.kind === "dice" ? "" : result.error || "骰式無法計算，未消耗資源。";
+  }
+
+  function appendSpendPicker(description, option, pool) {
+    const opened = currentMode;
+    const limit = spendLimit(option);
+    const field = createElement("label", "tabletop-resolution-target", "本次消耗");
+    const select = createElement("select");
+    select.dataset.stateTransient = "true";
+    for (let n = 1; n <= Math.min(pool.remaining, limit.value); n++) select.add(new Option(n + " 點", String(n)));
+    select.disabled = !select.length;
+    field.append(select);
+    const status = createElement("span");
+    status.setAttribute("aria-live", "polite");
+    const button = createElement("button", "", "使用能力");
+    const selected = (action, count) => ({ ...action, resourceCost: count, formulaValues: { 本次消耗: count } });
+    function show() {
+      const count = Number(select.value);
+      const action = selected(option, count);
+      const result = actionFormulaSteps(action);
+      const dice = count && action.dice && !action.resolution?.length ? globalScope.UserContent.describeActionDice(action) : null;
+      const reason = limit.error || pool.unavailable || (!pool.points && "請指定點數池") || (!count && "已耗盡")
+        || (isResourceActionBlockedByIncapacitation(action) && "失能時無法使用動作") || action.resolutionUnavailable
+        || result.error || (!action.resolution?.length && actionDiceError(action, dice));
+      button.disabled = Boolean(reason);
+      const detail = reason || dice?.text || (result.steps?.length && globalScope.TabletopResolution.describeSteps(result.steps).join("、"));
+      status.textContent = [pool.label + "剩餘 " + pool.remaining + "/" + pool.maximum, detail].filter(Boolean).join(" · ");
+      button.setAttribute("aria-label", "使用" + option.label + "，消耗 " + count + " 點，" + status.textContent);
+    }
+    select.addEventListener("change", show);
+    button.addEventListener("click", () => {
+      const count = Number(select.value);
+      const read = () => {
+        const action = getModeOptionSet(opened).visible.find(item => item.preferenceKey === option.preferenceKey);
+        if (!action?.resourceMaxCost || action.resourceKey !== pool.key || spendLimit(action).value !== limit.value) return null;
+        if (!Number.isInteger(count) || count < 1 || count > limit.value) return null;
+        return selected(action, count);
+      };
+      void requestActionResourceUse(selected(option, count), button, read);
+    });
+    show();
+    description.append(field, createTabletopActionArea({ primary: button, status }));
+  }
+
   function getRecoveryActions(option, resource, isInspiration) {
     const secondary = [];
     if (option.freeRoll) {
@@ -1569,6 +1643,11 @@
         const current = getModeOptionSet(opened).visible.find(item => item.preferenceKey === option.preferenceKey);
         return current?.restoreWith === option.restoreWith && current.restoreCost === option.restoreCost && getActionResourceState(current);
       }, option.key, option.restoreCost);
+      if (recovery) secondary.push(recovery);
+    }
+    if (resource.restoreWith) {
+      const recovery = resourceRecoveryAction(resource, resource.restoreWith,
+        () => getActionResourceState(option), option.key, resource.restoreCost);
       if (recovery) secondary.push(recovery);
     }
     return secondary;
@@ -1835,7 +1914,9 @@
         : !rage ? "" : spent >= spec.maximum ? "持久狂暴已用過，長休後可再用。"
         : !rageSpent ? "狂暴次數已滿，無須恢復。" : "",
       // 次數類只允許已核對的職業狀態選項改變消耗，一般按鈕仍扣 1 次。
-      cost: Math.min(points && option.recoveryCost ? 9 : 5, Math.max(1, Number.parseInt(points ? option.resourceCost : option.stateChoiceCost, 10) || 1)),
+      cost: Math.min(points && option.userFeature ? 99 : points && option.recoveryCost ? 9 : 5,
+        Math.max(1, Number.parseInt(points ? option.resourceCost : option.stateChoiceCost, 10) || 1)),
+      ...(spec.restoreWith ? { restoreWith: spec.restoreWith, restoreCost: spec.restoreCost } : {}),
       points,
       recovery: spec.recovery
     };
@@ -1894,8 +1975,15 @@
   const isMonkBonusStrike = ({ featureId, sourceMode }) => featureId === "monk-martial-arts" && sourceMode === "bonus";
   const isSaveStrike = ({ key }) => key === "grapple" || key === "shove";
 
+  function actionFormulaSteps(option) {
+    const steps = option.resolution;
+    if (!steps?.some(step => step.check?.dcFormula || step.effect?.amountFormula)) return { ok: true, steps };
+    const owner = option.formulaOwner || option.userFeature || option.userClassOption || option.userLibraryOption || option.key;
+    return globalScope.UserContent.resolveFormulaSteps(steps, owner, option.formulaValues);
+  }
+
   function getActionResolution(option) {
-    if (option.resolution?.length) return option.resolution;
+    if (option.resolution?.length) return actionFormulaSteps(option).steps;
     if (option.key === "unarmed" || (option.featureId === "monk-martial-arts"
       && (isMonkBonusStrike(option) || globalScope.getUnarmedStrikeEffects?.())
       && globalScope.isMonkMartialArtsActive?.(globalScope.getMonkMartialArtsWeapon().名稱, true))) return [{
@@ -1919,6 +2007,16 @@
     return undefined;
   }
 
+  // 優先結算步驟，只有未設步驟的動作才會擲單次骰式。
+  function getActionRollPreview(option) {
+    const result = actionFormulaSteps(option);
+    if (!result.ok) return result;
+    const steps = result.steps?.length ? result.steps : getActionResolution(option);
+    if (steps?.length || !option.dice) return { steps };
+    const dice = globalScope.UserContent.describeActionDice(option);
+    return { dice, error: actionDiceError(option, dice) };
+  }
+
   function appendActionSpellSlotControl(description, option) {
     const minLevel = option.spellSlotMinLevel;
     const available = globalScope.TabletopMode.getActionSpellSlotChoices(minLevel).length > 0;
@@ -1938,12 +2036,11 @@
     if (!slots.length || runningActions.has(key) || option.resolutionUnavailable) return;
     const openedMode = currentMode;
     const resolution = globalScope.TabletopResolution;
-    const steps = getActionResolution(option);
-    const describeDice = action => !steps?.length && action.dice ? globalScope.UserContent.describeActionDice(action) : null;
-    const dice = describeDice(option);
-    const snapshot = (action, preview) => JSON.stringify([globalScope.WorkspaceCharacters?.getActive()?.id,
-      action.key, action.label, action.spellSlotMinLevel, action.dice, getActionResolution(action), preview?.ok, preview?.text]);
-    const expected = snapshot(option, dice);
+    const { steps, dice, error } = getActionRollPreview(option);
+    if (error) return globalScope.AppDialog.notify(error, { tone: "warning" });
+    const snapshot = (action, effects, preview) => JSON.stringify([globalScope.WorkspaceCharacters?.getActive()?.id,
+      action.key, action.label, action.spellSlotMinLevel, action.dice, effects, preview?.ok, preview?.text]);
+    const expected = snapshot(option, steps, dice);
     const title = option.label.replace(/^等級\s*\d+\s*[：:]\s*/u, "");
     const field = createElement("label", "tabletop-cast-form__field");
     const select = document.createElement("select");
@@ -1974,7 +2071,8 @@
       const { slot, healingTarget } = confirmed;
       const commit = () => {
         const current = getModeOptionSet(openedMode).visible.find(action => action.preferenceKey === key);
-        if (current && !current.resolutionUnavailable && snapshot(current, describeDice(current)) === expected
+        const preview = current && !current.resolutionUnavailable && getActionRollPreview(current);
+        if (preview && !preview.error && snapshot(current, preview.steps, preview.dice) === expected
           && mode.spendActionSpellSlot(minLevel, slot)) return true;
         globalScope.AppDialog.notify("能力或法術位已變更。這次沒有消耗法術位，也沒有擲骰。", { tone: "warning" });
         renderActionPanel(currentMode);
@@ -2035,11 +2133,18 @@
   }
 
   async function requestActionResolutionUse(option, trigger, readCurrentOption = null, free = false) {
+    const materialized = actionFormulaSteps(option);
+    if (!materialized.ok) {
+      globalScope.AppDialog.notify(materialized.error, { tone: "warning" });
+      return;
+    }
     let steps = getActionResolution(option);
     const resolution = globalScope.TabletopResolution;
     if (!steps?.length || !resolution || option.resolutionUnavailable || isResourceActionBlockedByIncapacitation(option)) return;
     const key = option.preferenceKey || option.key || option.userClassOption || option.userLibraryOption || trigger;
     if (runningActions.has(key)) return;
+    const variant = option.resourceMaxCost ? "resource-action-" + option.key : undefined;
+    if (variant) globalScope.AppDialog.dismissToasts({ variant });
     const openedMode = currentMode;
     const getCurrent = readCurrentOption || (option.preferenceKey
       ? () => getModeOptionSet(openedMode).visible.find(action => action.preferenceKey === option.preferenceKey)
@@ -2147,7 +2252,7 @@
           if (!current
             || (health && (selfHealing || target === "self") && JSON.stringify(health) !== JSON.stringify(mode.getLifeStatus()))
             || (!free && resource && !consumeActionResource(current))) {
-            globalScope.AppDialog?.notify(option.spendOnSuccess ? "能力或資源已變更。這次沒有消耗資源。" : "能力或資源已變更。這次沒有消耗資源，也沒有擲骰。", { tone: "warning" });
+            globalScope.AppDialog?.notify(option.spendOnSuccess ? "能力或資源已變更。這次沒有消耗資源。" : "能力或資源已變更。這次沒有消耗資源，也沒有擲骰。", { tone: "warning", variant });
             return false;
           }
           if (option.spendOnSuccess) globalScope.AppDialog.notify(`${title}成功，${getResourceName(resource)}剩 ${resource.remaining - resource.cost}／${resource.maximum} 次。`, { tone: "success" });
@@ -2166,9 +2271,11 @@
   // 動作和持續狀態共用次數兌換。只恢復次數，不代替玩家啟動或重設狀態。
   function resourceRecoveryAction(pool, sourceKey, readCurrentPool, variantKey, cost = 1) {
     const mode = globalScope.TabletopMode;
-    const sourceOption = { resourceKey: sourceKey, resourceCost: cost, classEffect: true, recoveryCost: true };
+    const sourceOption = { resourceKey: sourceKey, resourceCost: cost, classEffect: true, recoveryCost: true,
+      ...(pool?.restoreWith ? { userFeature: pool.key } : {}) };
     const source = getActionResourceState(sourceOption);
-    if (source?.kind !== "stored" || pool?.kind !== "stored" || source.key === pool.key || pool.remaining >= pool.maximum) return null;
+    if (source?.kind !== "stored" || pool?.kind !== "stored" || source.key === pool.key || pool.remaining >= pool.maximum
+      || (pool.restoreWith && (!source.points || source.cost !== cost))) return null;
     const unit = source.points ? "點" : "次";
     async function restore(trigger) {
       const label = pool.label;
@@ -2180,7 +2287,7 @@
       globalScope.AppDialog.dismissToasts({ variant });
       if (!await globalScope.AppDialog.requestDecision({
         title: "恢復" + label + "？", trigger, cancelLabel: "取消", confirmLabel: "恢復 1 次",
-        message: `消耗 ${source.cost} ${unit}${source.label}（${source.remaining} → ${source.remaining - source.cost}）。${source.points ? "無須動作，" : ""}只恢復使用次數，不發動${label}。`
+        message: `消耗 ${source.cost} ${unit}${source.label}（${source.remaining} → ${source.remaining - source.cost}）。${source.points && !pool.restoreWith ? "無須動作，" : ""}只恢復使用次數，不發動${label}。`
       })) return;
       if (before !== snapshot(readCurrentPool(), getActionResourceState(sourceOption))
         || !consumeActionResource(sourceOption, { deferUpdate: true })) return warn();
@@ -2597,13 +2704,18 @@
 
   async function requestActionResourceUse(option, trigger, readCurrentOption = null) {
     if (option.resolutionUnavailable || isResourceActionBlockedByIncapacitation(option)) return;
-    if (option.classEffect || getActionResolution(option)?.length) return requestActionResolutionUse(option, trigger, readCurrentOption);
+    if (option.classEffect || option.resolution?.length || getActionResolution(option)?.length) return requestActionResolutionUse(option, trigger, readCurrentOption);
     const resource = getActionResourceState(option);
     if (!resource || resource.unavailable || resource.remaining < resource.cost || typeof globalScope.AppDialog?.requestDecision !== "function") return;
     // 自訂內容的按鈕有骰式時，確認文字先寫出會擲什麼；扣成功之後才擲。
     // 精簡寫法（規劃 21.18，全站的「使用能力」一致）：「消耗 2 點專注點（6 → 4），擲 1d8+6。」；擲不了時「…；沒有法術命中加值，不會擲骰。」
     const describeDice = action => action.userContent && action.dice ? globalScope.UserContent?.describeActionDice?.(action) || null : null;
     const userDice = describeDice(option);
+    const diceError = actionDiceError(option, userDice);
+    if (diceError) {
+      globalScope.AppDialog.notify(diceError, { tone: "warning" });
+      return;
+    }
     const openedMode = currentMode;
     // 只有對應同一特性、狀態與資源的歸零反應才顯示其他目標的 HP。
     const targetHp = (action, pool) => {
@@ -2660,7 +2772,7 @@
     const hp = targetHp(option, resource);
     // 激勵骰交給對方保管，用法在確認視窗列出，玩家可以直接唸給隊友聽。
     const inspirationDie = isGivingInspiration(option) && globalScope.TabletopBard?.getInspirationSides();
-    const variant = option.restoreWith ? "resource-action-" + option.key : undefined;
+    const variant = option.restoreWith || option.resourceMaxCost ? "resource-action-" + option.key : undefined;
     if (variant) globalScope.AppDialog.dismissToasts({ variant });
     const manualWish = option.wish && !globalScope.DiceRoller.isEnabled();
     // 效果由玩家照法術說明處理，消耗前先讓玩家讀完。
@@ -2697,7 +2809,7 @@
       canSpend = Boolean(currentResource && currentResource.remaining >= currentResource.cost);
       if (!currentOption || currentOption.resolutionUnavailable || isResourceActionBlockedByIncapacitation(currentOption)
         || (canSpend && actionToken(currentOption, currentResource, describeDice(currentOption)) !== expected)) {
-        globalScope.AppDialog?.notify("能力已變更或不再可用。這次沒有消耗資源，也沒有擲骰。", { tone: "warning" });
+        globalScope.AppDialog?.notify("能力已變更或不再可用。這次沒有消耗資源，也沒有擲骰。", { tone: "warning", variant });
         renderActionPanel(currentMode);
         return;
       }
@@ -3437,7 +3549,7 @@
         descriptionInput.setAttribute("aria-describedby", errorId);
         descriptionField.appendChild(descriptionInput);
         globalScope.UserContent?.attachNameTips?.(descriptionField, descriptionInput, { kind: "text", label: "說明" });
-        resolutionEditor = globalScope.TabletopResolutionEditor?.create(action?.resolution) || null;
+        resolutionEditor = globalScope.TabletopResolutionEditor?.create(action?.resolution, { formulas: false }) || null;
 
         error = createElement("p", "tabletop-action-editor__error");
         error.id = errorId;
@@ -4171,14 +4283,26 @@
     else globalScope.AppDialog.notify(`已使用${free.label}，沒有消耗術法點。`);
   }
 
+  function readMetamagicUseOption(id) {
+    const current = globalScope.UserContent?.getActiveMetamagicOptions?.().find(entry => entry.id === id);
+    return current ? getMetamagicUseOption({ ...current, userClassOption: id }) : null;
+  }
+
+  // 施法時先用結算按鈕的作品與角色數值試算，所有選項都通過才能扣款。
+  function getMetamagicRollError(id) {
+    const option = readMetamagicUseOption(id);
+    if (!option) return "找不到這個自創超魔法，請重新選擇。";
+    return getActionRollPreview(option).error || "";
+  }
+
   /**
    * 施法視窗已付清費用的自創超魔法，只執行它的骰式或結算。擲骰視窗開著時，結算接在目前的結果下方。
    * 回傳 { ok, text }，text 是擲骰算式。inline 表示由呼叫端顯示算式，不另發通知。
    */
   async function resolvePaidMetamagic(id, trigger, { inline = false } = {}) {
     const read = () => {
-      const current = globalScope.UserContent?.getActiveMetamagicOptions?.().find(entry => entry.id === id);
-      return current ? { ...getMetamagicUseOption({ ...current, userClassOption: id }), resourceKey: "", resourceCost: 0, append: true } : null;
+      const current = readMetamagicUseOption(id);
+      return current ? { ...current, resourceKey: "", resourceCost: 0, append: true } : null;
     };
     const option = read();
     if (!option) {
@@ -4201,10 +4325,7 @@
 
   function createMetamagicUseControl(item) {
     const option = getMetamagicUseOption(item);
-    const readCurrent = item.custom ? () => {
-      const current = globalScope.UserContent?.getActiveMetamagicOptions?.().find(entry => entry.id === item.userClassOption);
-      return current ? getMetamagicUseOption({ ...current, userClassOption: current.id }) : null;
-    } : null;
+    const readCurrent = item.custom ? () => readMetamagicUseOption(item.userClassOption) : null;
     if (!item.cost) return createTabletopActionArea({
       primary: { label: "結算", run: trigger => requestActionResolutionUse(option, trigger, readCurrent) }
     });
@@ -4532,7 +4653,7 @@ function showActionTab(mode, focusTab) {
     createMagicChargeControl,
     getMode: () => currentMode, setMode, setOnboardingPreview, getActionResourceState, consumeActionResource, getResolutionAttack, getAttackChoices, createAttackSteps, createMasteryReplacement,
     readAttackAbilityModifier, damageAmount,
-    runUnarmedStrike, getAttackAmmoBlocker, spendAttackAmmo, resourceRecoveryAction, requestCheckBonus, resolvePaidMetamagic, restoreSuperiorInspiration
+    runUnarmedStrike, getAttackAmmoBlocker, spendAttackAmmo, resourceRecoveryAction, requestCheckBonus, getMetamagicRollError, resolvePaidMetamagic, restoreSuperiorInspiration
   });
 
   if (typeof document !== "undefined") {
