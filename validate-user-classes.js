@@ -1663,6 +1663,292 @@ async function testDirectClassGrants(browser, url) {
   }
 }
 
+async function testFormulaResources(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 360, height: 800 }, reducedMotion: "reduce" });
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.setDefaultTimeout(7000);
+  try {
+    await boot(page, url);
+    const id = "user-cl-starmage";
+    const record = { id, name: "星術師", shortName: { medium: "星術", narrow: "星", pdf: "星" }, hitDie: 8,
+      primaryAbility: { all: ["智力"] }, saves: ["智力", "感知"], skills: { choose: 2, from: ["察覺", "求生"] },
+      proficiencies: {}, multiclass: {}, subclassLevels: [], spellcasting: { progression: "none" }, featureSeq: 3,
+      formulaSeq: 2, formulas: [{ n: 1, name: "星力上限", expr: "{職業等級}+{智力}", shared: true },
+        { n: 2, name: "護盾值", expr: "〔星力上限〕/2" }],
+      features: [
+        { n: 1, level: 1, name: "星力", text: "花費星力擲骰。", actionSeq: 3,
+          resource: { uses: { kind: "formula", formula: "〔星力上限〕" }, pool: true,
+            recover: { short: { formula: "{熟練}" }, long: { formula: "〔護盾值〕" } } },
+          actions: [{ n: 1, level: 1, mode: "action", label: "星爆", dice: "{本次消耗}d6+{智力}",
+            use: { from: "self", maxCost: { formula: "max(1,{智力})" } } },
+          { n: 2, level: 1, mode: "bonus", label: "星癒", use: { from: "self", maxCost: 7 },
+            resolution: [{ effect: { kind: "healing", amountFormula: "{本次消耗}d6+{智力}", target: "choice" } }] },
+          { n: 3, level: 1, mode: "reaction", label: "星光", use: { from: "self", maxCost: 2 },
+            resolution: [{ effect: { kind: "healing", amountFormula: "{本次消耗}d6+{法術命中}", target: "choice" } }] }] },
+        { n: 2, level: 1, name: "星躍", text: "快速躍起。", resource: { uses: { kind: "fixed", count: 1 },
+          recover: { short: 0 }, restoreUse: { from: "feature", n: 1, cost: 7 } } },
+        { n: 3, level: 1, name: "星盾", text: "消耗星力保護生物。", state: { label: "星盾", shieldDie: 6,
+          start: { use: { from: "feature", n: 1, maxCost: { formula: "〔護盾值〕" } } },
+          temporaryHp: { kind: "formula", formula: "〔護盾值〕" } } }
+      ] };
+    await page.evaluate(async record => {
+      const inspect = UserContent.inspectLibrary({ version: UserContent.VERSION, classes: [record] });
+      if (inspect.status !== "ok") throw new Error(JSON.stringify(inspect));
+      for (const invalid of [
+        features => { features[0].actions[0].use.cost = 1; },
+        features => { features[0].actions[0].use.maxCost = { formula: "{本次消耗}+1" }; },
+        features => { features[0].resource.recover.short = { formula: "1d6" }; },
+        features => { features[1].resource.restoreUse.n = 2; },
+        features => { features[1].resource.restoreUse.cost = 0; },
+        features => { features[2].state.start.use.maxCost = 21; },
+        features => { features[2].state.start.use.n = 2; },
+        features => { features[2].state.keepOnLongRest = true; }
+      ]) {
+        const bad = JSON.parse(JSON.stringify(record));
+        invalid(bad.features);
+        const result = UserContent.inspectLibrary({ version: UserContent.VERSION, classes: [bad] });
+        if (result.status === "ok") throw new Error("未擋下不合法的資源設定 " + String(invalid));
+      }
+      const save = await UserContent.saveClass(record);
+      if (!save.ok) throw new Error(JSON.stringify(save));
+      applyStateObject({ class: record.id, level: "11", int: "18", con: "12", hp: "18", race: "human" });
+      DiceRoller.setEnabled(true);
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("actions");
+    }, record);
+    const pool = id + "-f1-r", leap = id + "-f2-r", ward = id + "-f3";
+    const balance = () => page.evaluate(key => TabletopActions.getActionResourceState({ resourceKey: key }), pool);
+    const spend = (key, used, maximum = 15) => page.evaluate(([key, used, maximum]) =>
+      TabletopMode.setBuiltInResourceSpent(key, used, maximum), [key, used, maximum]);
+    assert.equal((await balance())?.maximum, 15);
+    assert.deepEqual((await balance()).recovery, { shortRest: 4, longRest: 7 });
+    const rolls = () => page.evaluate(() => JSON.parse(localStorage.getItem("dnd.diceRollHistory.v1") || "[]")
+      .map(item => item.expression));
+    const closeRoll = async () => {
+      await page.locator("#dice-roller-close").click();
+      await page.locator("#dice-roller-modal").waitFor({ state: "hidden" });
+    };
+    await page.locator("#tabletop-action-tab-reaction").click();
+    const reaction = page.locator("#tabletop-action-panel-reaction");
+    await expandAction(reaction.locator('[data-action-option-key="' + id + '-f1-a3"]'));
+    const missing = reaction.getByRole("button", { name: /^使用星光/u });
+    assert.ok(await missing.isDisabled(), "未選施法能力時不啟用需要法術命中的治療");
+    assert.match(await reaction.innerText(), /法術命中/u);
+    assert.equal((await balance()).remaining, 15);
+    await page.locator("#tabletop-action-tab-bonus").click();
+    const bonus = page.locator("#tabletop-action-panel-bonus");
+    const hpBefore = await page.inputValue("#hp");
+    const chooseHealing = async () => {
+      await expandAction(bonus.locator('[data-action-option-key="' + id + '-f1-a2"]'));
+      await bonus.getByLabel("本次消耗").selectOption("6");
+      assert.match(await bonus.innerText(), /治療量・6d6\+4/u, "預覽套用本次消耗");
+      await bonus.getByRole("button", { name: /^使用星癒/u }).click();
+      await targetPicker(dialog(page), "這次治療誰？").choose("display");
+    };
+    await chooseHealing();
+    await action(page, "取消").click();
+    assert.equal((await balance()).remaining, 15);
+    await chooseHealing();
+    await spend(pool, 1);
+    await action(page, "使用能力").click();
+    assert.equal((await balance()).remaining, 14, "結算確認前餘額有變動，未扣當次點數");
+    assert.deepEqual(await rolls(), []);
+    await chooseHealing();
+    await action(page, "使用能力").click();
+    await page.locator("#dice-roller-modal").getByText(/治療量/u).first().waitFor();
+    assert.deepEqual(await rolls(), ["6d6+4"]);
+    assert.equal((await balance()).remaining, 8);
+    assert.equal(await page.inputValue("#hp"), hpBefore);
+    await closeRoll();
+    await spend(pool, 12);
+    await page.locator("#tabletop-action-tab-action").click();
+    const panel = page.locator("#tabletop-action-panel-action");
+    const option = panel.locator('[data-action-option-key="' + id + '-f1-a1"]');
+    const choose = async () => {
+      await expandAction(option);
+      const select = panel.getByLabel("本次消耗");
+      await select.locator('option[value="3"]').waitFor({ state: "attached" });
+      await select.locator('option[value="4"]').waitFor({ state: "detached" });
+      assert.equal(await select.locator("option").count(), 3);
+      await select.selectOption("3");
+      await panel.getByRole("button", { name: /^使用星爆/u }).click();
+      assert.match(await dialog(page).innerText(), /3d6\+4/u);
+    };
+    await choose();
+    await action(page, "取消").click();
+    assert.equal((await balance()).remaining, 3);
+    await choose();
+    await spend(pool, 11);
+    await action(page, "使用能力").click();
+    assert.equal((await balance()).remaining, 4, "確認前資源變動時中止");
+    await spend(pool, 12);
+    await choose();
+    await action(page, "使用能力").click();
+    assert.equal((await balance()).remaining, 0);
+    assert.deepEqual(await rolls(), ["3d6+4", "6d6+4"]);
+    if (await page.locator("#dice-roller-modal").isVisible()) await closeRoll();
+    await openRestTab(page);
+    await page.locator('[data-rest="shortRest"]').click();
+    assert.match(await dialog(page).innerText(), /星力：恢復 4 點（0 → 4）/u);
+    await action(page, "取消").click();
+    assert.equal((await balance()).remaining, 0);
+    await shortRest(page);
+    assert.equal((await balance()).remaining, 4);
+    await spend(pool, 0);
+    await spend(leap, 1, 1);
+    await page.locator("#tabletop-resource-tab-character").click();
+    const restore = page.getByRole("button", { name: /花 7 點星力恢復星躍/u });
+    await restore.click();
+    await action(page, "取消").click();
+    assert.equal((await balance()).remaining, 15);
+    await restore.click();
+    await spend(leap, 0, 1);
+    await action(page, "恢復 1 次").click();
+    assert.equal((await balance()).remaining, 15, "目標已滿不扣點");
+    await spend(leap, 1, 1);
+    // 模擬第二筆寫入失敗，確認前一筆暫扣會還原，兌換目標也不變。
+    const rollback = page.evaluate(async key => {
+      const mode = window.TabletopMode;
+      const writes = [];
+      window.TabletopMode = { ...mode, setBuiltInResourceSpent: (id, used, ...args) => {
+        writes.push([id, used]);
+        return id === key ? false : mode.setBuiltInResourceSpent(id, used, ...args);
+      } };
+      try {
+        const read = () => TabletopActions.getActionResourceState({ resourceKey: key });
+        const pool = read();
+        const recovery = TabletopActions.resourceRecoveryAction(pool, pool.restoreWith, read, key, pool.restoreCost);
+        await recovery.button.run(document.getElementById("tabletop-resource-tab-character"));
+        return writes;
+      } finally { window.TabletopMode = mode; }
+    }, leap);
+    await action(page, "恢復 1 次").click();
+    assert.deepEqual(await rollback, [[pool, 7], [leap, 0], [pool, 0]]);
+    assert.equal((await balance()).remaining, 15);
+    assert.equal(await page.evaluate(key => TabletopMode.getBuiltInResourceSpent(key), leap), 1);
+    await restore.click();
+    await action(page, "恢復 1 次").click();
+    assert.equal((await balance()).remaining, 8);
+    assert.equal(await page.evaluate(key => TabletopMode.getBuiltInResourceSpent(key), leap), 0);
+    assert.equal(await restore.count(), 0);
+    const activate = (target, count) => page.evaluate(([id, wardTarget, wardDice]) =>
+      TabletopMode.startState(id, { wardTarget, wardDice, targetName: "同伴" }), [ward, target, count]);
+    const status = () => page.evaluate(id => TabletopMode.getStateDefinitions().find(def => def.id === id)?.wardStatus, ward);
+    assert.equal((await activate("self", 8)).ok, false);
+    await page.evaluate(() => TabletopMode.setPanel("overview"));
+    const card = page.locator('[data-tabletop-state="' + ward + '"]:visible');
+    await card.getByRole("button", { name: /^啟動星盾/u }).click();
+    await targetPicker(dialog(page), "要保護誰？").choose("self");
+    assert.equal(await dialog(page).getByLabel("消耗星力").locator("option").count(), 7);
+    await dialog(page).getByLabel("消耗星力").selectOption("6");
+    await action(page, "啟動星盾").click();
+    assert.equal((await balance()).remaining, 2);
+    assert.equal((await status()).remaining, 6);
+    assert.equal(await page.evaluate(() => TabletopMode.collectState().temporaryHp), 7);
+    assert.equal((await activate("other", 3)).ok, false);
+    const restart = async () => {
+      await card.getByRole("button", { name: "重新啟動星盾" }).click();
+      assert.match(await dialog(page).innerText(), /剩餘的 6d6 不保留/u);
+      await targetPicker(dialog(page), "要保護誰？").choose("other");
+      await dialog(page).getByLabel("保護對象").fill("同伴");
+      assert.equal(await dialog(page).getByLabel("消耗星力").locator("option").count(), 2);
+      await dialog(page).getByLabel("消耗星力").selectOption("2");
+    };
+    await restart();
+    await action(page, "取消").click();
+    assert.equal((await status()).remaining, 6);
+    assert.equal((await balance()).remaining, 2);
+    await restart();
+    await action(page, "啟動星盾").click();
+    assert.equal((await status()).name, "同伴");
+    assert.equal((await balance()).remaining, 0);
+    await page.waitForFunction(id => JSON.parse(getStoredCharacterAutosave())?.activeStates?.some(entry =>
+      entry.id === id && entry.choices["ward-dice"] === "dice-2"), ward);
+    await boot(page, url);
+    assert.equal((await status()).remaining, 2);
+    const backup = JSON.parse(fs.readFileSync(await (await exportCharacter(page)).path(), "utf8"));
+    const protectedState = backup.character.state.activeStates.find(state => state.id === ward);
+    assert.equal(protectedState.choices["ward-dice"], "dice-2");
+    assert.equal(protectedState.choices["ward-die"], "d-6");
+    assert.equal(protectedState.choices["ward-target"], "other");
+    assert.equal(backup.library.classes[0].features[2].state.shieldDie, 6);
+    const life = () => page.evaluate(() => TabletopMode.getLifeStatus());
+    const before = await life();
+    await page.evaluate(() => {
+      DiceRoller.setEnabled(false);
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("overview");
+    });
+    const reduce = card.getByRole("button", { name: "結算減傷" });
+    await reduce.click();
+    await dialog(page).getByLabel("減傷前的傷害").fill("8");
+    await action(page, "選擇骰數").click();
+    await dialog(page).locator("select").selectOption("2");
+    await action(page, "手動擲骰").click();
+    await dialog(page).getByLabel("2d6 的總值").fill("7");
+    await action(page, "計算傷害").click();
+    await action(page, "扣除屏障骰").click();
+    assert.equal((await status()).remaining, 0);
+    assert.equal(await reduce.isDisabled(), true);
+    assert.deepEqual(await life(), before, "他人的傷害不扣自己 HP");
+    await openRestTab(page);
+    await page.locator('[data-rest="longRest"]').click();
+    assert.match(await dialog(page).innerText(), /星力：恢復 7 點（0 → 7）/u);
+    await action(page, "完成長休").click();
+    assert.equal((await balance()).remaining, 7);
+    assert.equal(await status(), undefined);
+    await page.evaluate(classId => {
+      TabletopMode.setMode("sheet");
+      void UserClassEditor.open({ classId });
+    }, id);
+    const editor = dialog(page);
+    await editor.locator(".user-subclass-feature > summary").first().click();
+    await expandUserSettings(editor);
+    const userAction = editor.getByRole("group", { name: "跑團快捷按鈕 1", exact: true }).first();
+    for (const width of [320, 360, 414, 720]) {
+      await page.setViewportSize({ width, height: 800 });
+      assert.ok(await userAction.evaluate(box => box.clientWidth && box.scrollWidth <= box.clientWidth + 1),
+        width + "px 自選消耗欄位超出編輯器範圍");
+    }
+    await page.setViewportSize({ width: 360, height: 800 });
+    await editor.getByLabel("短休恢復量公式", { exact: true }).first().fill("2*{熟練}");
+    assert.equal(await editor.getByLabel("使用上限公式", { exact: true }).first().inputValue(), "〔星力上限〕");
+    await action(page, "儲存職業").click();
+    await page.waitForFunction(() => UserContent.getClasses()[0]?.features[0].resource.recover.short.formula === "2*{熟練}");
+    assert.deepEqual((await balance()).recovery, { shortRest: 8, longRest: 7 });
+    const saved = await page.evaluate(() => UserContent.decodeFormulaWork(UserContent.getClasses()[0]));
+    assert.deepEqual(saved.features[0].actions, record.features[0].actions);
+    assert.deepEqual(saved.features[1].resource, record.features[1].resource);
+    assert.deepEqual(saved.features[2].state, record.features[2].state);
+    const subclass = { id: "user-sc-moonward", class: id, name: "月護者", shortName: "月護", featureSeq: 1,
+      features: [{ n: 1, level: 3, name: "月錨", text: "固定月光。", resource: {
+        uses: { kind: "formula", formula: "〔主職・星力上限〕/2" },
+        recover: { short: { formula: "{熟練}" }, long: { formula: "{職業等級}" } } } }] };
+    const spec = await page.evaluate(async child => {
+      const result = await UserContent.replaceLibrary({ version: UserContent.VERSION,
+        classes: [{ ...UserContent.getClasses()[0], subclassLevels: [3] }], subclasses: [child] });
+      if (!result.ok) throw new Error(JSON.stringify(result));
+      const classEntries = [{ classId: "fighter", level: 5 }, { classId: child.class, level: 7, subclassId: child.id }];
+      return getCharacterResourceSpecs({ level: 12, classEntries, abilityScores: { int: 18 } })
+        .find(item => item.key === child.id + "-f1-r");
+    }, subclass);
+    assert.equal(spec?.maximum, 5, "兼職時引用主職的星力上限使用星術師等級");
+    assert.deepEqual(spec.recovery, { shortRest: 4, longRest: 7 });
+    await page.evaluate(id => { void UserContent.openSubclassEditor(id); }, subclass.id);
+    await editor.locator("summary").filter({ hasText: "等級 3：月錨" }).click();
+    await expandUserSettings(editor);
+    const formula = editor.getByLabel("使用上限公式", { exact: true }).first();
+    assert.equal(await formula.inputValue(), "〔主職・星力上限〕/2");
+    await action(page, "儲存子職").click();
+    await formula.waitFor({ state: "hidden" });
+    assert.deepEqual(await page.evaluate(() =>
+      UserContent.decodeFormulaWork(UserContent.getState().subclasses[0]).features[0].resource), subclass.features[0].resource);
+    assert.deepEqual(errors, []);
+    console.log("星術師的公式上限、短長休、可變消耗、資源兌換與護盾骰存讀通過。");
+  } finally { await page.close(); }
+}
+
 async function testClassToggleStates(browser, url) {
   const device = await browser.newContext({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
   const page = await device.newPage();
@@ -3495,6 +3781,8 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
+    await testFormulaResources(browser, url);
+    if (process.argv.includes("--formula-resources-only")) return;
     await testConditionalHints(browser, url);
     await verifyUserApplication(browser, url);
     await testUnchangedWorks(browser, url);

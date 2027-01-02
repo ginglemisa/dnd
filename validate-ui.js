@@ -2106,17 +2106,28 @@ async function verifyPdf(page, fieldsOnly) {
         scaling: { tiers: { 5: { formula: "2d8" } } } }] };
     const repeatedCantrip = { ...simpleCantrip, spellId: "custom-spell-pdf-repeat", nameZh: "自創連擊",
       resolution: [{ ...simpleCantrip.resolution[0], scaling: { tiers: { 5: { repeat: 2 } } } }] };
+    const formulaCantrip = { ...simpleCantrip, spellId: "custom-spell-pdf-formula", nameZh: "自創冰花", formulaSeq: 2,
+      formulas: [{ n: 1, name: "冰花", expr: "ceil({等級}/4)d6+{感知}+{法術環階}" }, { n: 2, name: "難度", expr: "{法術DC}+1" }],
+      resolution: [{ check: { kind: "target-save", abilities: ["dex"], dcFormula: "〔#2〕" },
+        effect: { kind: "damage", amountFormula: "〔#1〕", damageType: "cold" } }] };
     SpellCatalog.setUserSpells([...SpellCatalog.getAllSpells().filter(spell => spell.source === "user").map(spell => ({
       ...spell, school: SpellCatalog.getSchool(spell.spellId), header: SpellCatalog.getSpellHeader(spell.spellId), classes: SpellCatalog.getClassIds(spell.spellId)
-    })), simpleCantrip, repeatedCantrip]);
+    })), simpleCantrip, repeatedCantrip, formulaCantrip]);
     const originalContent = window.UserContent;
     try {
-      window.UserContent = { ...originalContent, getSpellRecord: id => [simpleCantrip, repeatedCantrip].find(spell => spell.spellId === id) };
+      window.UserContent = { ...originalContent, getSpellRecord: id => [simpleCantrip, repeatedCantrip, formulaCantrip].find(spell => spell.spellId === id) };
       const cantripState = { class: "druid", level: "7", wis: "16", "spell-attack-bonus": "+6", "druid-elemental-fury-potent-spellcasting": true,
         __spellManagement: { version: 2, manual: false, entries: [simpleCantrip, repeatedCantrip].map(({ spellId }) => ({ spellId, spellClass: "druid" })) } };
       const payload = buildPdfFieldPayload(cantripState);
       if (payload["attack-weap-name-1"] !== simpleCantrip.nameZh || payload["dmg_type_1"] !== "2d8+3 火焰"
         || payload.toHit1 !== "+6" || payload["sp-name-1"] !== repeatedCantrip.nameZh) throw new Error("PDF structured damage cantrip");
+      const state = { class: "druid", level: "7", wis: "16", "spell-save-dc": "11",
+        __spellManagement: { version: 2, manual: false, entries: [{ spellId: formulaCantrip.spellId, spellClass: "druid" }] } };
+      const pdf = buildPdfFieldPayload(state, { abilityScores: { wis: "18" }, spellCastingRows: [{ classId: "druid", ability: "wis", saveDc: "15" }] });
+      if (pdf["attack-weap-name-1"] !== formulaCantrip.nameZh || pdf.dmg_type_1 !== "2d6+4 冷凍" || pdf.toHit1 !== "DC16") {
+        throw new Error("PDF formula cantrip " + [pdf["attack-weap-name-1"], pdf.dmg_type_1, pdf.toHit1]);
+      }
+      if (buildPdfFieldPayload({ ...state, wis: "" })["sp-name-1"] !== formulaCantrip.nameZh) throw new Error("PDF missing spell formula input");
     } finally {
       window.UserContent = originalContent;
       SpellCatalog.setUserSpells([{ spellId: "custom-spell-pdf", nameZh: "自創測試", level: 1, school: "evocation", classes: ["wizard"], header: customHeader, desc: "" },
@@ -17886,6 +17897,19 @@ async function verifyUserSubclassResources(browser, url) {
     await editor.waitFor({ state: "detached" });
     assert.deepEqual(await page.evaluate(id => UserContent.getLibrary().feats.find(work => work.id === id).resource.uses.stages, feat.id),
       [...uses.stages, { level: 10, value: 5 }]);
+    const formulaPool = { ...pool, uses: { kind: "formula", formula: "〔印記〕" } };
+    const definition = add => ({ formulaSeq: 1, formulas: [{ n: 1, name: "印記", expr: "ceil({等級}/2)+{感知}+" + add }] });
+    const formulaPack = { version: await page.evaluate(() => UserContent.VERSION),
+      feats: [{ ...feat, ...definition(1), resource: formulaPool }],
+      races: [{ ...race, ...definition(0), traits: [{ ...race.traits[0], resource: formulaPool }] }],
+      optionLibraries: [{ ...attached, ...definition(2), resource: formulaPool }] };
+    const formulaRole = userFeatCharacter({ level: "7", race: race.id, wis: "18", __userContent: formulaPack });
+    await page.evaluate(role => applyWorkspaceCharacterWithLibrary(role), formulaRole);
+    assert.deepEqual(await page.evaluate(([race, feat, attached]) => {
+      const keys = [race + "-t1-r", feat + "-r", attached + "-r"];
+      const specs = getCharacterResourceSpecs({ race, level: 7 });
+      return keys.map(key => specs.find(spec => spec.key === key)?.maximum);
+    }, [race.id, feat.id, attached.id]), [8, 9, 10], "同名公式限於各自作品，專長、種族和選項庫的上限都能使用");
   } finally {
     await context.close();
   }

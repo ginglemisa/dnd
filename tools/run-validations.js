@@ -24,6 +24,8 @@ const SCRIPTS = [
   "validate-onboarding.js",
   "validate-tabletop-rest.js",
   "validate-custom-class-library.js",
+  "tools/formulas.test.js",
+  "validate-user-formulas.js",
   "validate-user-classes.js",
   "validate-custom-class-spell-banks.js",
   "validate-custom-class-crafted-inventory.js",

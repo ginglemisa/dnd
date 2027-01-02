@@ -6,7 +6,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { loadUserContent } = require("./tools/user-content-scripts");
 const { loadDiceTemplateParser, isUserTextName } = require("./tools/content/site-sources");
-const { makeWorkspaceLibrary } = require("./tools/workspace-library-fixture");
+const { makeWorkspaceLibrary, makeSummonLibrary } = require("./tools/workspace-library-fixture");
 const { verifyUserValidation } = require("./tools/regression-user-validation");
 
 // 直接跑網站的資料與規則 API。存檔失敗由儲存介面回傳，角色互動另由瀏覽器回歸驗證。
@@ -395,6 +395,7 @@ const unusedSpell = { ...craftedSpell, spellId: unusedSpellId, nameZh: "亮面�
 }
 
 verifyUserValidation({ api, inside, own, readStored: () => stored });
+require("./tools/regression-formula-links").verifyFormulaLinks({ api, context, own, inside, inspect, replace, record, subclass, optionLibrary });
 
 {
   const types = ["origin", "general"];
@@ -2138,6 +2139,93 @@ const bundle = { version: 2, optionLibraries: [optionLibrary], subclasses: [subc
   assert.deepEqual(secondMerge.referenceRemaps, first.referenceRemaps);
 
   console.log("新上限容量：" + Buffer.byteLength(JSON.stringify(authored.library)) + " bytes（274 件正式作品）、" + bytes + " bytes（含相容欄位）。");
+}
+
+// 從實際掛載的生物與法術驗證引用。公式本身不能把未使用的施法數值加入這張資料卡。
+{
+  const pack = makeSummonLibrary();
+  pack.version = api.VERSION;
+  const [guard] = pack.creatures;
+  const [spell] = pack.spells;
+  Object.assign(guard, { formulaSeq: 4, formulas: [
+    { n: 1, name: "結霜", expr: "{法術環階}" },
+    { n: 2, name: "寒氣", expr: "〔結霜〕d6+1d8-{熟練}" },
+    { n: 3, name: "冰甲", expr: "11+〔結霜〕" },
+    { n: 4, name: "未用", expr: "{智力}" }
+  ], ac: "〔冰甲〕", hp: { value: "30+10*(〔結霜〕-3)" } });
+  guard.actions[0].multiattack[0].count = "ceil(〔結霜〕/2)";
+  guard.actions[1].hit[0].dice = "〔寒氣〕";
+  guard.actions[2].save.failure[0] = { type: "cold", fixed: "2*〔結霜〕" };
+  Object.assign(spell, { formulaSeq: 1, formulas: [{ n: 1, name: "召喚環階", expr: "{法術環階}" }],
+    description: "以〔召喚環階〕環召來{霧中守衛}。" });
+  assert.equal(replace(pack).ok, true);
+  const original = own(api.getLibrary());
+  assert.equal(original.creatures[0].ac, "〔#3〕");
+  assert.equal(original.creatures[0].actions[1].hit[0].dice, "〔#2〕");
+  assert.equal(original.spells[0].description, "以〔#1〕環召來{霧中守衛}。");
+  assert.deepEqual(own(api.decodeFormulaWork(api.getLibrary().creatures[0])), guard);
+  assert.deepEqual(inspect(original).library, original);
+  const values = inside({ 法術環階: 5, 熟練: 3, 法術命中: 7, 法術DC: 15 });
+  assert.equal(api.renderFormulaText(original.spells[0].description, spell.spellId, values, { snapshot: true }), "以5環召來{霧中守衛}。");
+  assert.match(context.SpellCatalog.getSpell(spell.spellId).desc, /〔召喚環階〕/u);
+  const catalog = context.BestiaryCatalog;
+  assert.deepEqual(new Set(catalog.get(guard.id).castNames), new Set(["法術環階", "法術命中", "法術DC", "熟練"]));
+  assert.match(catalog.renderCard(guard.id), /〔冰甲〕/u);
+  const rendered = catalog.renderCard(guard.id, values);
+  assert.match(rendered, /data-bestiary-roll="5d6\+1d8-3"/u);
+  assert.match(rendered, /19（<button/u);
+  assert.doesNotMatch(rendered, /〔#|〔結霜〕/u);
+  assert.equal(api.resolveCreatureNumber("〔#3〕", "ac", inside({ 法術環階: 0 }), guard), 11);
+  assert.equal(api.resolveCreatureNumber("〔#3〕", "ac", inside({ 法術環階: 10 }), guard), null);
+  assert.equal(api.resolveCreatureNumber("〔#3〕+15", "ac", values, guard), null);
+  assert.equal(inspect({ ...pack, creatures: [{ ...guard, ac: "〔寒氣〕" }] }).status, "invalid");
+  assert.equal(inspect({ ...pack, creatures: [{ ...guard, hp: { dice: "〔結霜〕" } }] }).status, "invalid");
+  const fixed = { ...guard, cr: "1/2", initiative: 1, ac: 13, hp: { value: 20 }, passivePerception: 12,
+    saves: {}, skills: [], actions: [{ id: "e1", name: "霜痕", text: "霜痕有〔結霜〕道。" }] };
+  const proseOnly = api.toCreatureCard(inside(fixed));
+  assert.equal(proseOnly.summon, undefined);
+  assert.deepEqual(own(proseOnly.castNames), ["法術環階"]);
+  assert.equal(api.toCreatureCard(inside({ ...fixed, actions: [] })).castNames, undefined);
+  assert.deepEqual(own(api.getLibrary()), original, "試算與顯示不改寫原式");
+}
+
+// 儲存的法術只能使用當時的快照。這個 VM 不提供角色卡欄位，預檢也不得回讀目前角色。
+{
+  for (const file of ["tabletop-custom-spells.js", "tabletop-spells.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, file), "utf8"), context, { filename: file });
+  }
+  const cast = inside({ storedSpell: true, effectiveLevel: 5, numbers: { characterLevel: 11, proficiencyBonus: 4, saveDc: 16, attackBonus: 8 } });
+  const checkCast = expr => context.TabletopSpells.getCustomCastAmmoBlocker(inside({ ...craftedSpell, formulaSeq: 1,
+    formulas: [{ n: 1, name: "回音", expr }], resolution: [{ check: { kind: "target-save", abilities: ["wis"], dcFormula: "{法術DC}" },
+      effect: { kind: "damage", damageType: "cold", amountFormula: "〔#1〕" } }] }), cast);
+  assert.equal(checkCast("{法術環階}d6+{熟練}+{法術攻擊}+{等級}"), "");
+  assert.match(checkCast("{智力}"), /缺少.*智力/u);
+  assert.match(checkCast("1/({法術環階}-5)"), /除數/u);
+  assert.match(checkCast("({等級}*10)d6"), /骰數/u);
+}
+
+// 選項庫讀取主職分享的公式，分開使用職業等級與角色熟練加值。
+{
+  const resource = formula => ({ uses: { kind: "formula", formula }, recover: { short: 0 } });
+  const owner = { ...record, formulaSeq: 1, formulas: [{ n: 1, name: "潮力", expr: "{職業等級}+1", shared: true }] };
+  const library = { ...optionLibrary, attach: { kind: "class", id: ownerId }, resource: { ...resource("〔主職・潮力〕+{熟練}"), label: "潮汐" } };
+  const pack = { version: api.VERSION, classes: [owner], optionLibraries: [library] };
+  const originalEntries = context.getCharacterClassEntries;
+  context.getCharacterClassEntries = () => inside([{ classId: ownerId, level: 3 }]);
+  try {
+    assert.equal(replace(pack).ok, true);
+    const maximum = () => context.getCharacterResourceSpecs(inside({ level: 11, classEntries: context.getCharacterClassEntries(),
+      proficiencyBonus: 5 })).find(item => item.key === library.id + "-r")?.maximum;
+    assert.equal(maximum(), 9);
+    const updated = expr => ({ ...pack, optionLibraries: [{ ...library, resource: { ...resource(expr), label: "潮汐" } }] });
+    for (const expr of ["{法術DC}", "1000", "0", "-1"]) {
+      assert.equal(replace(updated(expr)).ok, true);
+      assert.equal(maximum(), undefined, "缺值或無可用次數時不建立資源列");
+    }
+    for (const expr of ["1d8", "〔找不到〕", "{法術環階}"]) assert.equal(inspect(updated(expr)).status, "invalid");
+  } finally {
+    context.getCharacterClassEntries = originalEntries;
+  }
 }
 
 console.log("自創職業內容庫通過遷移、候選庫驗證、孤兒還原、碰撞重映射、重複加入、儲存失敗、依賴與新容量檢查。");

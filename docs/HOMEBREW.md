@@ -8,7 +8,7 @@
 
 ```json
 {
-  "version": 10,
+  "version": 11,
   "feats": [
     {
       "id": "user-feat-ink7map2",
@@ -79,13 +79,13 @@
 | `hp.dice`、`hit[].dice`、`save.failure[].dice` | 既有固定骰式或含名稱的骰式。以骰子開頭，用加減串接，例如 `{法術環階}d6+2`。乘除與括號只用於數值公式 |
 | `hit[].fixed`、`save.failure[].fixed` | 不擲骰的傷害，填 0～999 的整數或公式，例如 `"2*{法術環階}"`。每段傷害必填 `type`，`fixed` 和 `dice` 只能選一個 |
 
-[數值公式與骰式](../user-content-templates.js)分別查 `parseCreatureFormula` 與 `parseCreatureDice`。數值公式最多 80 字，使用整數、名稱、`+ - * /` 和括號（最多 8 層），常數最大 9999，除數限正整數常數。先乘除後加減，最後向下取整。含名稱的骰式最多 40 字、6 項、4 個名稱。不要寫函式或腳本。
+既有生物填空沿用 [parseCreatureFormula 和 parseCreatureDice](../user-content-templates.js)。原數值公式最多 80 字，使用整數、名稱、`+ - * /` 和括號（最多 8 層），常數最大 9999，除數限正整數常數。先乘除後加減，最後向下取整。含名稱的骰式最多 40 字、6 項、4 個名稱。要用 `min`、`max`、`floor`、`ceil` 或 `〔名稱〕` 時，請參照[共用公式](FORMULAS.md)。
 
 下例可直接匯入。3 環的礁潮衛有 25 點 HP，每升一環增加 10 點。
 
 ```json
 {
-  "version": 10,
+  "version": 11,
   "spells": [{
     "spellId": "custom-spell-reef-warden", "nameZh": "喚潮衛", "level": 3,
     "school": "咒法", "castingTime": "action", "ritual": false,
@@ -136,7 +136,7 @@
 
 ```json
 {
-  "version": 10,
+  "version": 11,
   "subclasses": [{
     "id": "user-sc-tide0001", "class": "fighter", "name": "潮衛", "shortName": "潮衛",
     "featureSeq": 3,
