@@ -869,8 +869,7 @@ async function verifyMainClassFeatChoice(page, classId) {
   const activeSlot = () => page.evaluate(key => getFeatUsageEntries().filter(entry => entry.spec.key === key && entry.usable)
     .map(entry => entry.value), featureId);
   assert.deepEqual(await activeSlot(), ["強韌體魄"]);
-  const hpEffect = await page.evaluate(() => getFeatText("強韌體魄").pdf[1]);
-  for (const text of await classFeatPdfTexts(page)) assert.ok(text.replaceAll("\n", "").includes(hpEffect), "主職專長格印出內建專長的效果");
+  for (const text of await classFeatPdfTexts(page)) assert.match(text, /^HP上限\+8$/mu, "自創主職 4 級的強韌體魄增加 8 點生命值上限");
   assert.equal(await page.evaluate(key => UserContent.setClassFeatSelection(key, "箭術"), featureId), false);
   await source.selectOption("魔法學徒");
   await page.locator(`#derived-feat-${featureId}-magic-initiate-class`).selectOption("wizard");
@@ -906,7 +905,7 @@ async function verifyMainClassFeatChoice(page, classId) {
   assert.ok(active.works.includes(featId));
   for (const text of await classFeatPdfTexts(page)) {
     assert.equal(text.split("\n").filter(line => line === "潮骨之力").length, 1, "兼職的自創專長只印一次名稱");
-    assert.ok(text.replaceAll("\n", "").includes(hpEffect), "保留起始職業的專長");
+    assert.match(text, /^HP上限\+18$/mu, "起始職業的強韌體魄依戰士 4 級與自創兼職 5 級的總等級計算");
     assert.doesNotMatch(text, /user-feat-|cold/u);
   }
   assert.deepEqual(await page.evaluate(id => getFeatChoiceSpecs().filter(spec => spec.classId === id).map(spec => spec.type), classId),
