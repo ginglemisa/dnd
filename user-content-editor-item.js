@@ -670,7 +670,7 @@ const createUserEditorItem = ({
     const propertyChecks = Object.entries(NEW_WEAPON_PROPERTIES).map(([id, text]) => compactCheck(`user-item-weapon-property-${id}`, id, Boolean(propertyOf(id)), text));
     const propertyWrap = element("div", "user-content-ticks user-item-properties");
     propertyWrap.append(...propertyChecks.map(check => check.label));
-    const rangedNote = element("p", "user-content-note", "遠程武器需勾選「投擲」或「彈藥」。攻擊時使用物品欄中已裝備的彈藥。");
+    const rangedNote = element("p", "user-content-note", "遠程武器需勾選「投擲」或「彈藥」。裝備相符的彈藥後，攻擊時才會扣除數量。");
     const weaponMasteries = masteryFields("user-item-weapon-mastery", newWeaponMasteries(weapon0));
     fields.weaponWeight = selectInput("user-item-weapon-weight", [["", "（未列）"], ...NEW_WEAPON_WEIGHTS.map(weight => [weight, weight])], weapon0.weight || "");
     fields.weaponWeight.setAttribute("aria-label", "重量");

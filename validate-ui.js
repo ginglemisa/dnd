@@ -15449,7 +15449,7 @@ async function verifyUserNewGear(browser, url) {
     await editor.locator("#user-item-weapon-category").getByRole("button", { name: "軍用" }).click();
     assert.equal(await editor.locator(".user-item-weapon .user-item-special-note").isVisible(), false);
     await editor.locator("#user-item-weapon-kind-ranged").check();
-    assert.equal(await editor.getByText("遠程武器需勾選「投擲」或「彈藥」。攻擊時使用物品欄中已裝備的彈藥。").isVisible(), true, "the ranged note only shows for ranged weapons");
+    assert.equal(await editor.getByText("遠程武器需勾選「投擲」或「彈藥」。裝備相符的彈藥後，攻擊時才會扣除數量。").isVisible(), true, "the ranged note only shows for ranged weapons");
     await editor.getByRole("button", { name: "儲存物品" }).click();
     assert.equal(await editor.locator("#user-item-weapon-property-light-message").innerText(), "遠程武器需勾選「投擲」或「彈藥」。", "a ranged weapon needs thrown or ammunition");
     await editor.locator("#user-item-weapon-kind-melee").check();

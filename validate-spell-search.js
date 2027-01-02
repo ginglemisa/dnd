@@ -379,18 +379,25 @@ async function validateSpellResolution(page) {
   await seed("wizard", ["true-strike"], { mainHand: "輕弩", __inventory: { version: 1, items: [
     { uid: "crossbow", itemId: "輕弩", quantity: 1 }, { uid: "bolts", itemId: "弩矢", quantity: 2 }
   ] } });
-  const rangedStrike = await openCast("真擊術");
-  const fire = rangedStrike.getByRole("button", { name: "施法", exact: true });
-  const beforeShot = (await history("真擊術")).length;
-  await fire.click();
-  await rangedStrike.getByText(/需要弩矢/u).waitFor();
-  assert.equal((await history("真擊術")).length, beforeShot, "True Strike with an unloaded crossbow makes no attack roll");
+  const missWithCrossbow = async expected => {
+    const beforeShot = (await history("真擊術")).length;
+    const strike = await openCast("真擊術");
+    await strike.getByRole("button", { name: "施法", exact: true }).click();
+    await page.getByRole("button", { name: "未命中", exact: true }).click();
+    await complete("真擊術");
+    assert.equal((await history("真擊術")).length, beforeShot + 1, "the miss records only the attack roll");
+    assert.equal(await page.evaluate(() => Inventory.getEntry("bolts").quantity), expected, "True Strike spends only equipped bolts");
+  };
+  await missWithCrossbow(2);
   await page.evaluate(() => Inventory.setAmmo("bolts", true));
-  await fire.click();
-  await page.getByRole("button", { name: "未命中", exact: true }).click();
-  await complete("真擊術");
-  assert.equal(await page.evaluate(() => Inventory.getEntry("bolts").quantity), 1, "a missed True Strike spends exactly one bolt");
-  assert.equal((await history("真擊術")).length, beforeShot + 1, "the miss records only the attack roll");
+  await missWithCrossbow(1);
+  await missWithCrossbow(0);
+  const beforeEmpty = (await history("真擊術")).length;
+  const emptyStrike = await openCast("真擊術");
+  await emptyStrike.getByRole("button", { name: "施法", exact: true }).click();
+  await emptyStrike.getByText(/需要弩矢.*卸下/u).waitFor();
+  assert.equal((await history("真擊術")).length, beforeEmpty, "an empty equipped stack still blocks True Strike");
+  await emptyStrike.getByRole("button", { name: "取消", exact: true }).click();
 
   await seed("wizard", ["true-strike", "fire-bolt"], { dex: "16",
     activeStates: [{ id: "rogue-steady-aim" }],
@@ -2402,7 +2409,7 @@ async function validateMagicAmmunition(page) {
     await item.waitFor({ state: "detached" });
   };
   await open("a1");
-  const row = item.locator(".inventory-action-row", { hasText: "跑團模式擲短弓、長弓的命中時扣 1 枚。" });
+  const row = item.locator(".inventory-action-row", { hasText: "裝備後，跑團模式擲短弓、長弓的命中時扣 1 枚。" });
   assert.equal(await row.count(), 1, "plain arrows explain which weapons use them");
   assert.equal(await row.getByRole("button", { name: "裝備箭矢" }).getAttribute("aria-pressed"), "false");
   await row.getByRole("button", { name: "裝備箭矢" }).click();

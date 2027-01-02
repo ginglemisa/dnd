@@ -993,6 +993,20 @@ async function checkWildShapeMagicWeaponCard(page) {
   assert.match(worn, /1d10\+3揮砍/u, "the damage adds the sword's +1 to the wolf's Strength modifier");
   assert.equal(await card("merge"), "", "a merged main hand has no weapon card");
   await page.evaluate(() => { TabletopMode.commitDruidOperation("end", {}, TabletopMode.getDruidContext().token); TabletopMode.setMode("sheet"); });
+
+  // 持用的弓仍由玩家選擇是否追蹤。只有已裝備的相符彈藥才受融入限制。
+  await page.evaluate(() => {
+    applyStateObject({ class: "druid", level: "8", wis: "18", hp: "40", mainHand: "短弓", offHand: "",
+      __inventory: { version: 1, items: [{ uid: "bow", itemId: "短弓", quantity: 1 }, { uid: "arrows", itemId: "箭矢", quantity: 2 }] } });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("actions");
+  });
+  assert.match(await card("wear"), /短弓/u);
+  const blocker = () => page.evaluate(() => TabletopActions.getAttackAmmoBlocker([{ check: { kind: "attack", attack: "weapon", hand: "main" } }]));
+  assert.equal(await blocker(), "", "背包裡沒裝備的箭矢不影響持用的短弓");
+  await page.evaluate(() => Inventory.setAmmo("arrows", true));
+  assert.match(await blocker(), /彈藥已融入荒野形態/u);
+  await page.evaluate(() => { TabletopMode.commitDruidOperation("end", {}, TabletopMode.getDruidContext().token); TabletopMode.setMode("sheet"); });
 }
 
 // 魔法物品的跑團按鈕（第 5 步）也跟著變身時每一格的選擇：只有副手選穿著時只剩騎士之盾的按鈕（隱身斗篷在「其他」格，預設融入），併入時都沒有。

@@ -3522,7 +3522,8 @@ async function verifySharedActionResolution(browser, url) {
         "weapon-attack-automation": true, mainHand: "標槍", offHand: "",
         __inventory: { version: 1, items: [
           { uid: "javelin", itemId: "標槍", quantity: 1 }, { uid: "bow", itemId: "長弓", quantity: 1 },
-          { uid: "dagger", itemId: "匕首", quantity: 1 }, { uid: "spear", itemId: "短矛", quantity: 1 }
+          { uid: "dagger", itemId: "匕首", quantity: 1 }, { uid: "spear", itemId: "短矛", quantity: 1 },
+          { uid: "dart", itemId: "飛鏢", quantity: 1 }
         ] },
         __userContent: { version: 1, subclasses: [{ id: "user-sc-resolve1", class: "fighter",
           name: "護衛", shortName: "護衛", featureSeq: 1, features: [{ n: 1, level: 3, name: "警戒", text: "保持警戒。" }] }],
@@ -3581,8 +3582,18 @@ async function verifySharedActionResolution(browser, url) {
       const damageRoll = await page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1"))[0]);
       assert.equal(damageRoll.expression, die + "+3", `${text} uses ${die}`);
     }
+    await equip("飛鏢");
+    await weaponButtons.click();
+    await hit();
+    assert.deepEqual(await page.evaluate(() => {
+      const dart = Inventory.getEntry("dart");
+      return [dart?.quantity, dart?.slot];
+    }), [1, "mainHand"], "throwing a dart keeps it equipped and does not consume it");
     await equip("長弓");
     assert.deepEqual(await attack(), [7, "ranged", "ranged"], "Archery applies once to the selected ranged weapon");
+    // 完全沒有箭矢時，長弓仍能完成攻擊結算。
+    await weaponButtons.click();
+    await hit();
 
     const basics = page.locator("#tabletop-basic-toggle");
     if (await basics.getAttribute("aria-expanded") !== "true") await basics.click();
@@ -3686,10 +3697,66 @@ async function verifySharedActionResolution(browser, url) {
       await summary.getByRole("button", { name: "完成", exact: true }).click();
     }
     await verifyFighterAttackResolution(page);
-    console.log("Shared action resolution: weapon sources, grapple, breath, authored healing targets, multi-step ammunition and Fighter attacks passed.");
+    await verifyHomebrewAmmunition(page);
+    console.log("Shared action resolution: weapon sources, grapple, breath, authored healing targets, multi-step ammunition, Fighter attacks and homebrew crossbow passed.");
   } finally {
     await page.close();
   }
+}
+
+const homebrewCrossbow = { id: "user-item-xbow0001", kind: "weapon", name: "連弩", rarity: "rare",
+  weapon: { category: "simple", kind: "ranged", damage: { dice: "1d6", type: "piercing" },
+    properties: [{ ammunition: { range: [80, 320], ammo: "弩矢" } }, "loading"] } };
+
+async function verifyHomebrewAmmunition(page) {
+  // 從房規庫載入全新武器，確認主手實際拿著它，避免空手未檢查彈藥也通過。
+  assert.deepEqual(await page.evaluate(async item => {
+    TabletopMode.setMode("sheet");
+    await applyCharacterWithLibrary({ class: "fighter", level: "4", str: "12", dex: "16", race: "human", background: "soldier",
+      "weapon-attack-automation": true, mainHand: "連弩(自訂)", offHand: "", __userContent: { version: 1, items: [item] },
+      __inventory: { version: 1, items: [
+        { uid: "xbow", itemId: "連弩(自訂)", quantity: 1, magic: { id: item.id } },
+        { uid: "arrows", itemId: "箭矢", quantity: 3, magic: { id: "ammunition-plus", bonus: 3 } },
+        { uid: "bolts", itemId: "弩矢", quantity: 1, magic: { id: "ammunition-plus", bonus: 1 } }
+      ] } });
+    DiceRoller.setEnabled(true);
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("actions");
+    TabletopActions.setMode("action");
+    const hand = document.getElementById("mainHand").value;
+    return [hand, Inventory.getEntry("xbow")?.slot, getWeaponDefinition(hand)?.ammunition?.ammo];
+  }, homebrewCrossbow), ["連弩(自訂)", "mainHand", "弩矢"]);
+  assert.deepEqual(await page.evaluate(() => ["弩矢", "箭矢"].map(id => Inventory.getAmmunitionWeapons(id).includes("連弩"))),
+    [true, false], "只有相符的彈藥說明會列出自創連弩的顯示名稱");
+
+  const card = page.locator('#tabletop-weapon-summary section[aria-label="主手武器攻擊"]');
+  const ammo = card.locator(".tabletop-weapon-ammo");
+  const hit = card.getByRole("button", { name: "擲主手 連弩命中", exact: true });
+  const history = () => page.evaluate(() => dndStorage.getItem("dnd.diceRollHistory.v1"));
+  const shoot = async (expected, allowed = true) => {
+    assert.deepEqual([await hit.innerText(), await page.inputValue("#atk-main-dmg")], expected);
+    const before = await history();
+    await hit.click();
+    if (!allowed) await page.locator("#app-toast .app-toast__message").filter({ hasText: /需要弩矢.*卸下/u }).waitFor();
+    assert.equal((await history()) !== before, allowed);
+  };
+  const stock = () => page.evaluate(() => [Inventory.getEquippedAmmo()?.uid || "", Inventory.getEntry("arrows").quantity, Inventory.getEntry("bolts").quantity]);
+  const plain = ["+5", "1d6+3穿刺"];
+  await shoot(plain);
+  assert.deepEqual(await stock(), ["", 3, 1], "未裝備時連弩可射擊，不動用背包內的弩矢");
+  await page.evaluate(() => Inventory.setAmmo("arrows", true));
+  await shoot(plain);
+  assert.deepEqual(await stock(), ["arrows", 3, 1], "魔法箭矢不阻擋連弩，也不消耗或加值");
+  await page.evaluate(() => Inventory.setAmmo("bolts", true));
+  await ammo.filter({ hasText: "弩矢+1 剩 1" }).waitFor();
+  await shoot(["+6", "1d6+4穿刺"]);
+  await ammo.filter({ hasText: "弩矢+1 剩 0" }).waitFor();
+  await shoot(plain, false);
+  assert.deepEqual(await stock(), ["bolts", 3, 0], "相符彈藥用完後仍裝備，停止加值並阻止下一擊");
+  await page.evaluate(() => Inventory.setAmmo("bolts", false));
+  await ammo.waitFor({ state: "detached" });
+  await shoot(plain);
+  assert.deepEqual(await stock(), ["", 3, 0], "卸下空的弩矢後連弩恢復射擊");
 }
 
 async function verifyFighterAttackResolution(page) {
@@ -4186,7 +4253,7 @@ async function verifyEquipmentLoadout(browser, url) {
         { uid: "ammo", itemId: ammo, quantity: 20, ammo: true }) });
       await mainCard.getByText(`${expected} 剩 20`, { exact: true }).waitFor();
     }
-    // 跑團武器卡顯示彈藥；無法補充時阻擋命中擲骰，純文字管理仍可擲骰。
+    // 只追蹤已裝備且符合武器的彈藥。用完仍會擋下攻擊，玩家可補充或卸下。
     // 同品名、同魔法選項可自動換堆，普通與魔法及不同加值各自計算。
     const diceWasOn = await page.evaluate(() => DiceRoller.isEnabled());
     await page.evaluate(([base, extra]) => { applyStateObject({ ...base, ...extra }); DiceRoller.setEnabled(true); }, [magicBase, { mainHand: "長弓", ...inventoryOf(
@@ -4196,7 +4263,7 @@ async function verifyEquipmentLoadout(browser, url) {
       { uid: "plain", itemId: "箭矢", quantity: 20 },
       { uid: "plus2", itemId: "箭矢", quantity: 4, magic: { id: "ammunition-plus", bonus: 2 } },
       { uid: "spare", itemId: "箭矢", quantity: 3, in: "quiver", magic: { id: "ammunition-plus", bonus: 1 } },
-      { uid: "bolts", itemId: "弩矢", quantity: 5 }) }]);
+      { uid: "bolts", itemId: "弩矢", quantity: 5, magic: { id: "ammunition-plus", bonus: 3 } }) }]);
     const ammoLine = page.locator("#tabletop-panel-actions .tabletop-weapon-ammo");
     await mainCard.getByText("單擲命中或攻擊結算扣 1 枚", { exact: true }).waitFor();
     assert.deepEqual(await mainCard.locator("dt:visible").allInnerTexts(), ["換武器", "單擲命中", "單擲傷害"]);
@@ -4210,10 +4277,20 @@ async function verifyEquipmentLoadout(browser, url) {
       const before = await history();
       await page.evaluate(() => AppDialog.dismissToasts());
       await fireBow();
-      await waitForToast(/需要箭矢/u);
+      await waitForToast(/需要箭矢.*補充.*卸下/u);
       assert.equal(await history(), before, "a blocked shot adds no dice roll");
     };
     const stacks = () => page.evaluate(() => Inventory.entries().map(entry => [entry.uid, entry.quantity, entry.in || "", Boolean(entry.ammo)]));
+    const expectUntrackedBow = async context => {
+      await ammoLine.waitFor({ state: "detached" });
+      assert.equal(await mainCard.locator('.tabletop-weapon-cost, [aria-describedby^="tabletop-weapon-cost-"]').count(), 0, context);
+      assert.equal(await bowHit(), "+5", context);
+      const before = await history();
+      const inventory = await stacks();
+      await fireBow();
+      assert.notEqual(await history(), before, context);
+      assert.deepEqual(await stacks(), inventory, context);
+    };
     await page.waitForFunction(() => document.querySelector("#tabletop-panel-actions .tabletop-weapon-ammo")?.textContent === "箭矢+1 剩 2");
     assert.equal(await bowHit(), "+6", "the tabletop hit includes the arrow bonus");
     await fireBow();
@@ -4228,20 +4305,18 @@ async function verifyEquipmentLoadout(browser, url) {
     await page.evaluate(() => Inventory.update("spare", { quantity: 1 }));
     await fireBow();
     await page.waitForFunction(() => Inventory.getEntry("spare")?.quantity === 0);
-    await waitForToast(/箭矢\+1用完了.*請補充/u);
+    await waitForToast(/箭矢\+1用完了.*補充/u);
     await page.waitForFunction(() => document.querySelector("#tabletop-panel-actions .tabletop-weapon-ammo")?.textContent === "箭矢+1 剩 0");
     assert.deepEqual([await page.evaluate(() => Inventory.getEquippedAmmo()?.uid), await bowHit()], ["spare", "+5"], "plain and +2 arrows do not replace +1 arrows, and an empty stack gives no bonus");
     await expectBlockedBow();
     assert.deepEqual(await stacks(), [["bow", 1, "", false], ["quiver", 1, "", false], ["arrows", 0, "", false], ["plain", 20, "", false], ["plus2", 4, "", false], ["spare", 0, "quiver", true], ["bolts", 5, "", false]],
       "nothing is used once the equipped ammunition is empty, and empty stacks are kept");
     await page.evaluate(() => Inventory.setAmmo("spare", false));
-    await ammoLine.filter({ hasText: "需要箭矢" }).waitFor();
-    await expectBlockedBow();
+    await expectUntrackedBow("unequipping the empty stack permits shots without using arrows in the pack");
     assert.equal(await page.evaluate(() => Inventory.getEntry("spare")?.quantity), 0, "taking off empty ammunition keeps it");
     await page.evaluate(() => Inventory.setAmmo("bolts", true));
-    await ammoLine.filter({ hasText: "需要箭矢" }).waitFor();
-    await expectBlockedBow();
-    assert.equal(await page.evaluate(() => Inventory.getEntry("bolts").quantity), 5, "bolts are not used by a longbow");
+    assert.equal(await page.evaluate(() => Inventory.getEquippedAmmo()?.uid), "bolts");
+    await expectUntrackedBow("equipped +3 bolts neither block, boost nor supply a longbow shot");
     // 普通箭矢用完時同樣只換普通箭矢，不會換上魔法箭矢。
     await page.evaluate(() => { Inventory.setAmmo("plain", true); Inventory.update("plain", { quantity: 1 }); });
     await page.waitForFunction(() => document.querySelector("#tabletop-panel-actions .tabletop-weapon-ammo")?.textContent === "箭矢 剩 1");
@@ -4258,11 +4333,17 @@ async function verifyEquipmentLoadout(browser, url) {
       return [Boolean(Inventory.getEntry("crafted-arrow")), Inventory.getEquippedAmmo().quantity];
     }), [false, 4], "an expended crafted arrow vanishes and equips the matching stack without consuming it");
 
-    await magicNumbers({ mainHand: "長弓", __inventory: { version: 1, textOnly: true, items: [] } });
-    await ammoLine.waitFor({ state: "detached" });
-    const textOnlyHistory = await history();
+    await magicNumbers({ mainHand: "長弓", ...inventoryOf(bow, arrows({ uid: "last-crafted", crafted, quantity: 1, ammo: true })) });
+    await ammoLine.filter({ hasText: /^箭矢\+1 剩 1$/u }).waitFor();
     await fireBow();
-    assert.notEqual(await history(), textOnlyHistory, "text-only inventory permits the weapon roll");
+    await waitForToast(/箭矢\+1用完了.*停止追蹤/u);
+    assert.equal(await page.evaluate(() => Inventory.getEquippedAmmo()), null);
+    await expectUntrackedBow("the last crafted arrow disappears and the next shot is untracked");
+
+    await magicNumbers({ mainHand: "長弓", ...inventoryOf(bow) });
+    await expectUntrackedBow("a longbow can fire with no ammunition in the inventory");
+    await magicNumbers({ mainHand: "長弓", __inventory: { version: 1, textOnly: true, items: [] } });
+    await expectUntrackedBow("text-only inventory permits the weapon roll");
     assert.deepEqual(await stacks(), [], "text-only inventory does not track ammunition");
     await page.evaluate(on => DiceRoller.setEnabled(on), diceWasOn);
     const hints = extra => page.evaluate(([base, extra]) => {
@@ -8699,7 +8780,7 @@ async function verifyUnarmedStrikes(browser, url) {
       effects: [{ name: "訓練", text: "特殊武器與護甲。" }] }], items: [
       { id: "user-item-blade001", kind: "weapon", name: "鏈刃", rarity: "common", weapon: { category: "martial", kind: "melee", damage: { dice: "1d8", type: "slashing" }, properties: ["finesse", "light"], mastery: "失衡", weight: "3 磅" } },
       { id: "user-item-whip0001", kind: "weapon", name: "妖鞭", rarity: "rare", weapon: { category: "special", kind: "melee", damage: { dice: "1d10", type: "slashing" }, properties: ["reach", { versatile: "1d10" }], mastery: "劃傷" } },
-      { id: "user-item-xbow0001", kind: "weapon", name: "連弩", rarity: "rare", weapon: { category: "simple", kind: "ranged", damage: { dice: "1d6", type: "piercing" }, properties: [{ ammunition: { range: [80, 320], ammo: "弩矢" } }, "loading"] } },
+      homebrewCrossbow,
       { id: "user-item-shell001", kind: "armor", name: "龜甲背心", rarity: "common", armor: { category: "special", ac: 14, dex: "max2", strength: 13, stealthDisadvantage: true, weight: "20 磅" } },
       { id: "user-item-plate001", kind: "armor", name: "鐵皮甲", rarity: "common", armor: { category: "heavy", ac: 17, weight: "60 磅" } }] };
     const gearInventory = { version: 1, items: [["鏈刃", "user-item-blade001"], ["妖鞭", "user-item-whip0001"], ["連弩", "user-item-xbow0001"], ["龜甲背心", "user-item-shell001"], ["鐵皮甲", "user-item-plate001"]]

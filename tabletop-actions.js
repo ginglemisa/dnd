@@ -483,16 +483,16 @@
     };
   }
 
-  // 純文字物品欄不追蹤彈藥。其餘模式依手上武器與已裝備的彈藥計算，含能自動換上的備用堆。
+  // 只追蹤已裝備且與這把武器相符的彈藥。數量歸零仍追蹤，直到玩家卸下或換裝。
   function getHandAmmo(hand) {
     const inventory = globalScope.Inventory;
     if (!inventory || inventory.isTextOnly()) return null;
     const name = document.getElementById(hand === "main" ? "mainHand" : "offHand")?.value || "";
     const type = globalScope.getWeaponDefinition?.(name)?.ammunition?.ammo;
     if (!type) return null;
-    if (globalScope.TabletopMode?.getShapeForm?.()) return { type, merged: true, available: 0 };
     const ammo = inventory.getEquippedAmmo();
-    if (!ammo || inventory.getAmmunitionType(ammo.itemId) !== type) return { type, available: 0 };
+    if (!ammo || inventory.getAmmunitionType(ammo.itemId) !== type) return null;
+    if (globalScope.TabletopMode?.getShapeForm?.()) return { type, merged: true, available: 0 };
     return { type, label: inventory.getLabel(ammo).replace(ammo.itemId, type), quantity: ammo.quantity, available: inventory.getAvailableAmmoCount() };
   }
 
@@ -501,9 +501,11 @@
       ? getHandAmmo(check.hand || "main") : null;
   }
 
+  const AMMO_REFILL_HINT = "請補充彈藥，或卸下彈藥以停止追蹤。";
+
   function ammoBlocker(ammo, count) {
     if (ammo.merged) return `這次攻擊需要${ammo.type}，但彈藥已融入荒野形態。`;
-    return `這次攻擊需要${ammo.type} ${count} 枚，請裝備或補充彈藥。`;
+    return `這次攻擊需要${ammo.type} ${count} 枚。${AMMO_REFILL_HINT}`;
   }
 
   function getAttackAmmoBlocker(steps) {
@@ -534,7 +536,8 @@
     // 快速擲骰會同步顯示骰點，接著才顯示換裝或補充彈藥的提示。
     const notify = text => queueMicrotask(() => globalScope.AppDialog?.notify?.(text, { tone: "info" }));
     if (used.next) notify(`${used.label}用完了${used.removed ? "，" : "，空的那堆放到身上；"}改用另一筆${used.next.label}（剩 ${used.next.quantity}）。`);
-    else if (used.quantity === 0) notify(`${used.label}用完了${used.removed ? "" : "（×0，仍是裝備中）"}。請補充彈藥才能再次攻擊。`);
+    else if (used.removed) notify(`${used.label}用完了，已停止追蹤彈藥。`);
+    else if (used.quantity === 0) notify(`${used.label}用完了（×0，仍是裝備中）。${AMMO_REFILL_HINT}`);
     return true;
   }
 
@@ -1089,11 +1092,15 @@
     const { regular, pact } = globalScope.TabletopMode.getAttackCounts();
     const count = Math.max(regular, pact);
     if (count < 2) return null;
-    const loading = getUsableHands().map(getEquippedWeapon).filter(weapon => weapon && weaponHasProperty(weapon, "裝填")).map(weapon => weapon.名稱);
+    const hands = getUsableHands();
+    const loading = hands.map(getEquippedWeapon).filter(weapon => weapon && weaponHasProperty(weapon, "裝填"))
+      .map(weapon => globalScope.formatEquipmentName(weapon.名稱));
+    const instructions = globalScope.DiceRoller?.isEnabled?.() ? "每次按一次結算。"
+      : hands.some(hand => getHandAmmo(hand)?.label) ? "只報數值就不用按結算。要扣彈藥或加額外效果時再按。"
+      : "只報數值就不用按結算。要加額外效果時再按。";
     const note = createElement("p", "tabletop-weapon-attack-count");
     note.append(createElement("strong", "", regular < 2 ? `攻擊動作可攻擊 ${pact} 次，只限契約武器。`
-      : `攻擊動作可攻擊 ${regular} 次。` + (pact > regular ? `都用契約武器時可攻擊 ${pact} 次。` : "")), globalScope.DiceRoller?.isEnabled?.() ? "每次按一次結算。"
-      : "只報數值就不用按結算。要扣彈藥或加額外效果時再按。",
+      : `攻擊動作可攻擊 ${regular} 次。` + (pact > regular ? `都用契約武器時可攻擊 ${pact} 次。` : "")), instructions,
       loading.length ? `${[...new Set(loading)].join("、")}要裝填，每個動作只能射 1 次，有能力忽略裝填時除外。` : "");
     return note;
   }

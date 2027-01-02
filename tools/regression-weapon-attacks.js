@@ -329,11 +329,18 @@ async function verifyAttackCounts({ page, setup }) {
   await read({ level: "5", mainHand: "巨劍" });
   await page.evaluate(() => DiceRoller.setEnabled(false));
   await note.getByText(/只報數值/u).waitFor();
-  assert.match(await note.innerText(), /只報數值就不用按結算。要扣彈藥或加額外效果時再按。/u);
+  assert.match(await note.innerText(), /只報數值就不用按結算。要加額外效果時再按。/u);
   assert.deepEqual(await cells.evaluateAll(list => list.slice(1).map(cell => cell.querySelectorAll("button").length)), [0, 0]);
   assert.match(await cells.nth(2).innerText(), /^2d6\+\d+揮砍$/u);
   await page.evaluate(() => DiceRoller.setEnabled(true));
   await page.locator('#tabletop-weapon-summary button[aria-label^="擲主手 巨劍命中"]').waitFor();
+  await read({ level: "5", mainHand: "長弓" });
+  await page.evaluate(() => DiceRoller.setEnabled(false));
+  await note.getByText(/要扣彈藥或加額外效果時再按/u).waitFor();
+  await page.evaluate(() => Inventory.setAmmo("arrows", false));
+  await note.getByText(/要加額外效果時再按/u).waitFor();
+  assert.doesNotMatch(await note.innerText(), /扣彈藥/u, "卸下箭矢後，手擲提示不再要求結算彈藥");
+  await page.evaluate(() => DiceRoller.setEnabled(true));
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1));
 }
 
