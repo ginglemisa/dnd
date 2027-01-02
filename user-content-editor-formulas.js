@@ -6,14 +6,12 @@
   const fields = new WeakMap();
   const abilities = ["力量", "敏捷", "體質", "智力", "感知", "魅力"];
   const owner = input => editors.get(input?.closest("[data-formula-editor]"));
+  const isFormulaDice = input => UserFormulas.isFormulaDice(input.value, Boolean(input.closest("[data-formula-spend=true]")));
   function context(input) {
     const editor = owner(input);
     if (!editor) return {};
-    const ctx = editor.context();
-    if (!input.closest(".user-formula-inputs, [data-formula-spend=true]") || input.id.endsWith("-max-cost")) {
-      delete ctx.names.本次消耗;
-      delete ctx.values.本次消耗;
-    }
+    const selectable = Boolean(input.closest(".user-formula-inputs, [data-formula-spend=true]")) && !input.id.endsWith("-max-cost");
+    const ctx = editor.context(undefined, selectable);
     const usage = input.dataset.formulaUsage;
     if (usage === "count" || usage === "passive") {
       ctx.values.熟練 = ctx.values.等級 ? scope.calculateProficiencyBonus(ctx.values.等級) : null;
@@ -89,12 +87,12 @@
     return result.ok || result.missing ? "" : result.error;
   }
   function diceCheck(input) {
-    if (!UserFormulas.isFormulaDice(input.value)) return null;
+    if (!isFormulaDice(input)) return null;
     const error = check(input, "dice");
     return { ok: !error, error };
   }
   function dicePreview(input, target, note) {
-    if (!UserFormulas.isFormulaDice(input.value)) return false;
+    if (!isFormulaDice(input)) return false;
     const result = evaluate(input, "dice");
     target.textContent = result.ok ? "試算會擲：" + result.value : result.error;
     target.classList.toggle("user-content-dice-preview--error", !result.ok && !result.missing);
@@ -321,7 +319,7 @@
       const n = input.valueAsNumber;
       return input.validity.valid && Number.isSafeInteger(n) ? n : null;
     }
-    function getValues(atLevel) {
+    function getValues(atLevel, selectable) {
       const manualTest = mode.value === "manual";
       const current = getContext();
       const hasClass = Boolean(current?.names?.職業等級);
@@ -349,16 +347,20 @@
         values.法術DC = trialValue(testFields.法術DC);
       }
       if (casting) values.法術環階 = manualTest ? trialValue(testFields.法術環階) : null;
-      if (spend) values.本次消耗 = manualTest ? trialValue(testFields.本次消耗) : null;
       const names = Object.fromEntries(Object.keys(values).map(key => [key, { kind: "number" }]));
       Object.assign(names, extra?.names);
-      return { names, values };
+      if (spend && selectable) {
+        names.本次消耗 = { kind: "number" };
+        values.本次消耗 = manualTest ? trialValue(testFields.本次消耗) : null;
+      } else if (spend) delete names.本次消耗;
+      return { names, values, formulaTable: extra?.formulaTable, missingSubclass: extra?.missingSubclass };
     }
-    function editContext(atLevel) {
-      const work = { ...draft, ...source(), table: table(), ...data() };
+    function editContext(atLevel, selectable = true) {
+      const { formulaTable, ...values } = getValues(atLevel, selectable);
+      const work = { ...draft, ...source(), table: formulaTable || table(), ...data() };
       const parent = library.formulaParent(work);
-      const { values, names } = getValues(atLevel);
-      return { work, parent, names, values, allowParent: kind === "subclass" || ["class", "subclass"].includes(work.attach?.kind) };
+      return { work, parent, ...values, canSpend: spend,
+        allowParent: kind === "subclass" || ["class", "subclass"].includes(work.attach?.kind) };
     }
     function references(token, skip) {
       return [...content.querySelectorAll("[data-formula-field]")].filter(node => node !== skip && node.value.includes(token));
@@ -367,7 +369,8 @@
       const token = "{" + oldName + "}";
       for (const input of references(token)) {
         const type = input.dataset.formulaField;
-        if (type === "text" || (type === "dice" && !engine.isFormulaDice(input.value))) continue;
+        if (type === "text" || (type === "dice" && !isFormulaDice(input))) continue;
+        if (spend && oldName === "本次消耗") continue;
         input.value = input.value.split(token).join("{" + newName + "}");
         input.dispatchEvent(new Event("input", { bubbles: true }));
       }
@@ -651,5 +654,5 @@
     schedule();
     return api;
   }
-  scope.UserFormulaEditor = Object.freeze({ create, attach, mark, choices, context, check, diceCheck, dicePreview, uses, closeTips, trackColumn });
+  scope.UserFormulaEditor = Object.freeze({ create, attach, mark, choices, context, check, isFormulaDice, diceCheck, dicePreview, uses, closeTips, trackColumn });
 })(typeof window === "undefined" ? globalThis : window);

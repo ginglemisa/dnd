@@ -8,7 +8,7 @@ const createUserContentBackup = ({
   store: { getExportState },
   kinds: {
     KINDS, isUserClassId, itemId, USER_CLASS_FEATURE_ID_PATTERN, USER_CLASS_OPTION_ID_PATTERN, isClassPickSource,
-    isUserClassOptionId, isUserCreatureId, isUserItemId
+    isUserClassOptionId, isUserCreatureId
   },
   common: { copyState },
   effects: { resolveGrantedRow },
@@ -17,7 +17,7 @@ const createUserContentBackup = ({
     eligibleArmorModeArmor, armorModeOption
   },
   catalogs: {
-    shownBackgrounds, stringsOf, userRuleReferenceIds, referencedCreatureIds, itemCatalogName, itemBaseItemId
+    shownBackgrounds, userRuleReferenceIds, referencedCreatureIds, itemCatalogName, itemBaseItemId
   },
   options: { classOptionById, parseLibraryPickId, libraryAppliesTo }
 }) => {
@@ -107,10 +107,13 @@ const createUserContentBackup = ({
     };
   }
 
+  const actionDescriptions = preferences => Array.isArray(preferences?.customActions)
+    ? preferences.customActions.map(action => action?.description).filter(value => typeof value === "string") : [];
+
   // 純角色備份帶上作品的完整定義。從存檔的值和衍生 ID 找直接參照，再沿作品參照找間接依賴。
   function getBackupDependencies(character, library = getExportState(), { includeAvailable = true, settings = {} } = {}) {
     if (!library) return null;
-    const works = new Map(KINDS.flatMap(kind => (library[kind] || []).map(work => [itemId(kind, work), work])));
+    const works = new Map(KINDS.flatMap(kind => (library[kind] || []).map(work => [itemId(kind, work), { kind, work }])));
     const ruleReferenceIds = userRuleReferenceIds(library);
     const creaturesByName = new Map((library.creatures || []).map(work => [work.name, work.id]));
     const used = new Set();
@@ -137,14 +140,7 @@ const createUserContentBackup = ({
         if (value.includes("custom-spell-") && !works.has(value)) {
           spellIds.forEach(id => { if (value.endsWith(id)) add(id); });
         }
-        if (value.includes("{")) {
-          ruleReferenceIds(value).forEach(add);
-          for (const match of value.matchAll(/\{([^{}\n]{1,17})\}/gu)) {
-            const id = creaturesByName.get(match[1]);
-            const catalogId = id && globalScope.BestiaryCatalog?.findByName?.(match[1]);
-            if (id && (!catalogId || isUserCreatureId(catalogId))) add(id);
-          }
-        }
+        if (value.includes("{")) ruleReferenceIds(value).forEach(add);
       } else if (Array.isArray(value)) value.forEach(scan);
       else if (value && typeof value === "object") {
         for (const [key, child] of Object.entries(value)) {
@@ -155,10 +151,17 @@ const createUserContentBackup = ({
       }
     };
     scan(character);
+    // 大括號也用於表格編號及骰式。只在會連結生物的說明文字中解析名稱。
+    const addCreatures = texts => referencedCreatureIds(texts, creaturesByName).forEach(add);
+    addCreatures(actionDescriptions(character?.__tabletopActionPreferences));
     for (const key of ["dnd.tabletopActionPreferences.v1", "dnd.spellManagementMemories.v1",
       "dnd.spellManagementBackup.v1", "dnd.classOptionMemories.v1"]) {
       if (!settings[key]) continue;
-      try { scan(JSON.parse(settings[key])); } catch (_error) { /* 角色設定的驗證與還原由其模組處理。 */ }
+      try {
+        const preferences = JSON.parse(settings[key]);
+        scan(preferences);
+        if (key === "dnd.tabletopActionPreferences.v1") addCreatures(actionDescriptions(preferences));
+      } catch (_error) { /* 角色設定的驗證與還原由其模組處理。 */ }
     }
     // 舊存檔的穿戴名稱可能沒有綁定物品 UID。
     const equippedNames = new Set(backupEquipmentFields.flatMap(key => [character?.[key], character?.droppedHands?.[key]]).filter(Boolean));
@@ -176,7 +179,11 @@ const createUserContentBackup = ({
           if (attachments.has(optionLibrary.attach?.id) || used.has(optionLibrary.attach?.id)) add(optionLibrary.id);
         });
       }
-      if (cursor < queue.length) scan(queue[cursor]);
+      if (cursor < queue.length) {
+        const { kind, work } = queue[cursor];
+        scan(work);
+        addCreatures(UserFormulaLinks.referenceTexts(work, kind));
+      }
     }
     return { version: VERSION, ...Object.fromEntries(KINDS.map(kind => [kind,
       copyState((library[kind] || []).filter(work => used.has(itemId(kind, work))))])) };
@@ -289,18 +296,16 @@ const createUserContentBackup = ({
     });
     optionLibraries.forEach(library => library.options.forEach(option => (option.spells || []).forEach(row => { if (row.spell) used.add(row.spell); })));
     // 說明可連帶引用其他作品。先加入角色已有的物品、法術、生物，再沿引用查找，每件作品只掃一次。
-    const referenceWorks = new Map([
-      ...session.state.spells.map(spell => [spell.spellId, spell]),
-      ...session.state.items.map(item => [item.id, item]),
-      ...session.state.creatures.map(({ intro: _intro, ...rest }) => [rest.id, rest])
-    ]);
+    const referenceWorks = new Map(["spells", "items", "creatures"].flatMap(kind =>
+      session.state[kind].map(work => [itemId(kind, work), { kind, work }])));
     const ruleReferenceIds = userRuleReferenceIds(session.state);
     const queued = new Set([...referenceWorks.keys()].filter(id => used.has(id)));
-    const queue = [feats, classes, subclasses, races, classOptions, optionLibraries, data?.__tabletopActionPreferences?.customActions || [],
-      ...[...queued].map(id => referenceWorks.get(id))];
+    const queue = Object.entries({ feats, classes, subclasses, races, classOptions, optionLibraries })
+      .flatMap(([kind, works]) => works.map(work => ({ kind, work })));
+    queue.push({ texts: actionDescriptions(data?.__tabletopActionPreferences) }, ...[...queued].map(id => referenceWorks.get(id)));
     for (let cursor = 0; cursor < queue.length; cursor += 1) {
-      const texts = stringsOf(queue[cursor]);
-      const itemSpells = isUserItemId(queue[cursor]?.id) ? (queue[cursor].spells || []).map(row => row.spell) : [];
+      const { kind, work, texts = UserFormulaLinks.referenceTexts(work, kind) } = queue[cursor];
+      const itemSpells = kind === "items" ? (work.spells || []).map(row => row.spell) : [];
       const references = [...itemSpells, ...texts.flatMap(ruleReferenceIds), ...referencedCreatureIds(texts)];
       for (const id of references) {
         if (queued.has(id) || !referenceWorks.has(id)) continue;

@@ -9349,6 +9349,7 @@ function verifyUserDiceTemplates() {
   const accepted = ["1d8+{感知}", "{熟練}d6", "2d6+{力量}+1d4", "1D8 ＋ {感知}", "1d3-1", "1d100+{法術攻擊}", "1d100+{法術命中}", "1d8+0", "{等級}d6+{等級}d6+{等級}d6+{等級}d6+20d6", "１ｄ８＋｛感知｝", "1d8－2"];
   // 調整值最高 10、熟練加值最高 7：四個調整值當骰數再加 40 顆是 80 顆，存得了（用 20 試擲時會被誤擋）。
   accepted.push("{力量}d6+{敏捷}d6+{體質}d6+{智力}d6+20d6+20d6", "{熟練}d6+{熟練}d6+{熟練}d6+{熟練}d6+20d6+20d6");
+  accepted.push("1d8+(2)", "1d6+11/2", "1d6+(2+3)");
   for (const template of accepted) assert.equal(parseDiceTemplate(template).ok, true, `${template} parses`);
   const rejected = {
     "1d7": "骰面只能是 d3、d4、d6、d8、d10、d12、d20、d100。",
@@ -9364,8 +9365,7 @@ function verifyUserDiceTemplates() {
     "1d8-": "＋、－ 後面要接數字或骰子。",
     "{感知}+1d8": "骰式要從骰子開始，例如 1d8+{感知}。",
     "+1d8": "骰式要從骰子開始，例如 1d8+{感知}。",
-    "1d8*2": "骰式只能用數字、d、＋、－ 和下方的名稱。",
-    "1d8+(2)": "骰式只能用數字、d、＋、－ 和下方的名稱。",
+    "1d8*2": "此處只接受數字，骰式只能用來加減。",
     "21d6": "骰數請填 1～20，或用 {熟練}、{等級} 等名稱，例如 {熟練}d6。",
     "0d6": "骰數請填 1～20，或用 {熟練}、{等級} 等名稱，例如 {熟練}d6。",
     "1d8+100": "骰式裡的數字請填 0～99。",
@@ -9387,6 +9387,7 @@ function verifyUserDiceTemplates() {
     const result = resolveDiceTemplate(parseDiceTemplate(template).terms, values);
     return [result.ok, result.expression, result.note, result.reason, result.skipped.map(item => `${item.name}:${item.count}`).join(",")];
   };
+  for (const template of ["1d6+11/2", "1d6+(2+3)"]) assert.equal(resolve(template)[1], "1d6+5");
   assert.deepEqual(resolve("1d8+{感知}"), [true, "1d8+3", "感知 +3", "", ""]);
   assert.deepEqual(resolve("1d8+{力量}"), [true, "1d8-1", "力量 −1", "", ""], "a negative value merges into the sign");
   assert.deepEqual(resolve("1d8-{力量}"), [true, "1d8+1", "力量 −1", "", ""]);

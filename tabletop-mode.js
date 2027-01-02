@@ -1195,6 +1195,7 @@
     if (!targets.length) return fail("目前沒有符合條件的物品。");
     const spell = spells.find(choice => choice.key === spellKey);
     if (!spell) return fail("請選擇法術。");
+    if (spell.blocked) return fail(spell.blocked);
     const target = targets.find(({ entry }) => entry.uid === uid);
     if (!target) return fail("請選擇物品。");
     const previous = target.entry.storedSpell || null;

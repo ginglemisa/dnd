@@ -1,8 +1,19 @@
 # 共用公式分支交叉審查
 
-審查範圍為 `main` 的 `c45044e2` 至 `codex/unified-formulas` 的 `ed068250`。三路獨立檢查公式核心、資料相容與跑團結算。以下合併相同根因，列出 7 項 P1、4 項 P2 和 1 項效能觀察。這輪只審查和製作[星術師試玩包](../examples/star-adept/README.md)，下列產品問題仍待修正。
+審查範圍為 `main` 的 `c45044e2` 至 `codex/unified-formulas` 的 `ed068250`。三路獨立檢查公式核心、資料相容與跑團結算，共確認 7 項 P1、4 項 P2 和 1 項效能觀察。下方保留修正前的重現方式和驗收目標，檔案行號以受審提交為準。
 
-建議先處理 1～4，保住房規庫的可讀性與分享邊界。接著處理 5～7，確保扣款前能結算並取用正確的施法來源。完成回歸前保留在分支，以隔離資料測試。檔案行號以受審提交為準。
+## 修復紀錄
+
+公式分支已修復第 1～11 項，房規庫維持 v11。可以用[星術師試玩包](../examples/star-adept/README.md)驗收作者端與玩家端。
+
+| 項目 | 修正後的行為 | 主要回歸入口 |
+| --- | --- | --- |
+| 1、2、4 | 將名稱轉為編號後再驗證完整候選庫與寫入容量。只沿已知欄位讀取公式與敘述。公式中的表欄不會把同名生物帶進備份或分享。 | `validate-custom-class-library.js`、同腳本的 `--workspace-editors`、`validate-ui.js --creatures-only` |
+| 3、9、10 | 舊骰式保留同名表欄與零骰組的處理。新骰式支援括號及純數字運算。暫缺來源保留尚未確定的型別。 | `tools/formulas.test.js`、`validate-action-metadata.js --only verifyUserDiceTemplates`、`validate-user-formulas.js` |
+| 5、6、11 | 在消耗法術位或術法點前檢查所選項目的實際公式。儲法用釋放時的快照試算，無法結算就保留原法術和次數。 | `validate-user-classes.js --formula-resources-only`、`validate-action-metadata.js --sorcerer-only`、`validate-custom-class-stored-spell.js` |
+| 7、8 | 授予法術依實際引用追蹤施法屬性。選項庫說明、給予、結算共用掛載來源的等級表，子職欄與庫內欄的編號互不干擾。 | `validate-user-formulas.js` 及其 `--webkit` 模式 |
+
+相同的說明引用只在該作品的同一次檢查、同一種扣點條件下驗證一次。渲染期間重用同一段文字內相同引用的結果。以 16 層、每層重用 15 次和 400 個相同引用重測，連續更換等級後兩次結果都符合各自的等級。
 
 ## P1　資料相容與分享
 
@@ -50,9 +61,9 @@
 | 10 | 核心可將 `1d6+11/2` 與 `1d6+(2+3)` 算成 `1d6+5`，動作的單次骰式卻交給舊解析器而被拒絕。 | [分流判定](../user-content-formulas.js#L13)與[編輯器](../user-content-editor-formulas.js#L91)需有一致的支援範圍。用編輯、匯入及實際擲骰驗收，同時保留舊骰式。 |
 | 11 | 一環治療 `1d6+{智力}` 一般施放成功。儲法快照只有施法屬性和調整值等摘要，沒有六項屬性，仍可覆蓋舊儲法，之後無法釋放。 | 在[儲入](../tabletop-spells.js#L91)前用[釋放所用快照](../tabletop-custom-spells.js#L87)試算，缺值時解釋並保留舊儲法。驗收時換角色數值，確認不會借用現值。 |
 
-## 效能與驗證邊界
+## 原審查的效能與驗證邊界
 
-在隔離 VM 以 16 層公式、每層引用前式 15 次、同一段說明重複引用最末式 400 次測量，檢查約 131 ms，渲染約 126 ms。這是壓力案例。可先在[同一次檢查與渲染](../user-content-formula-links.js#L144)內重用同一脈絡的結果，避免跨角色、跨環階或跨次消耗共用。
+在隔離 VM 以 16 層公式、每層引用前式 15 次、同一段說明重複引用最末式 400 次測量，檢查約 131 ms，渲染約 126 ms。這是修正前的壓力案例。修正後的[引用處理](../user-content-formula-links.js)不會跨角色、跨環階或跨次消耗共用結果。
 
 三路審查用合成資料和隔離 VM，比對既有測試與呼叫端。`node --test tools/formulas.test.js`、`node validate-custom-class-library.js` 及原分支的 `git diff --check` 通過。另以 Chromium 確認第 1、4 項。其餘發現依 VM 或函式層重現，未逐項做瀏覽器端到端操作。
 

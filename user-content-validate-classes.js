@@ -260,8 +260,9 @@ const createUserValidateClasses = ({
       const label = cleanName(action.label);
       if (!label || !Object.hasOwn(ACTION_MODES, action.mode) || !Number.isInteger(action.level) || action.level < item.level || action.level > MAX_LEVEL) return null;
       const normalized = { n: action.n, mode: action.mode, label, level: action.level };
+      const validDice = dice => parseDiceTemplate(dice, context, action.use?.maxCost !== undefined).ok;
       if (action.dice !== undefined) {
-        if (typeof action.dice !== "string" || !parseDiceTemplate(action.dice.trim(), context).ok) return null;
+        if (typeof action.dice !== "string" || !validDice(action.dice.trim())) return null;
         normalized.dice = action.dice.trim();
       }
       if (action.use !== undefined) {
@@ -277,7 +278,7 @@ const createUserValidateClasses = ({
         normalized.while = action.while;
       }
       copyFeatureCondition(normalized, action);
-      const upgrades = normalizeActionUpgrades(action, budget, action.level, dice => parseDiceTemplate(dice, context).ok, true);
+      const upgrades = normalizeActionUpgrades(action, budget, action.level, validDice, true);
       if (!upgrades) return null;
       actions.push({ ...normalized, ...resolution, ...upgrades, ...extras });
     }

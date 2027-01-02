@@ -404,6 +404,8 @@ const UserLibraryFormat = (() => {
     if (outcome?.fail) return { ok: false, ...outcome.fail };
     const { library, path } = inspectLibrary(outcome?.next);
     if (!library) return { ok: false, reason: "invalid", ...(path ? { path } : {}) };
+    const capacity = checkLibrarySize(library, current.library);
+    if (capacity) return { ok: false, ...capacity };
     let saved = false;
     try { saved = globalScope.dndStorage?.setItem(LIBRARY_KEY, JSON.stringify(library)) === true; } catch (_error) { saved = false; }
     if (!saved) return { ok: false, reason: "storage" };
@@ -682,7 +684,7 @@ const UserLibraryFormat = (() => {
     getState,
     getLibrary: () => copyState(session.state),
     subclassNameContext: templates.subclassNameContext,
-    ...UserFormulaLinks.api({ session, templates, globalScope, kinds }),
+    ...UserFormulaLinks.api({ session, templates, globalScope, kinds, libraryNameContext: options.libraryNameContext }),
     getStatus,
     writeFailureMessage,
     getExportState,

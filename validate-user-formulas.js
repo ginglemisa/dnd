@@ -164,6 +164,50 @@ async function verifyClass(page) {
   assert.deepEqual(await page.evaluate(id => UserContent.getClassRecord(id), sample.id), stored);
 }
 
+async function verifyDice(page) {
+  const action = { n: 1, level: 1, mode: "action", label: "舊星骰", dice: "2{本次消耗}", note: "保留" };
+  const record = { ...sample, tableSeq: 1,
+    table: [{ n: 1, label: "本次消耗", kind: "die", values: [{ level: 1, value: "d6" }] }],
+    features: [{ n: 1, level: 1, name: "星力", text: "擲骰。", actionSeq: 1, actions: [action] }] };
+  const added = await page.evaluate(record => UserContent.replaceLibrary({ version: 10, classes: [record] }), record);
+  assert.equal(added.ok, true);
+  await page.evaluate(id => { void UserClassEditor.open({ classId: id }); }, record.id);
+  const form = page.locator(".user-class-form");
+  const add = form.getByText("＋ 新增快捷按鈕", { exact: true });
+  await add.evaluate(el => {
+    for (let node = el.parentElement; node; node = node.parentElement) if (node.tagName === "DETAILS") node.open = true;
+  });
+  const expressions = ["1d6+11/2", "1d6+(2+3)"];
+  for (const [index, expr] of expressions.entries()) {
+    await add.click();
+    const prefix = "#user-cl-feature-1-action-" + (index + 2);
+    await form.locator(prefix + "-label").fill("流星" + (index + 1));
+    await form.locator(prefix + "-dice").fill(expr);
+    assert.equal(await form.locator(prefix + "-dice-preview").textContent(), "試算會擲：1d6+5");
+  }
+  await named(page, "儲存職業").click();
+  await form.waitFor({ state: "detached" });
+  const results = await page.evaluate(id => {
+    const lib = UserContent.inspectLibrary(UserContent.getLibrary());
+    const actions = lib.library.classes[0].features[0].actions;
+    const enabled = DiceRoller.isEnabled();
+    applyStateObject({ class: id, level: "1" });
+    DiceRoller.setEnabled(true);
+    try {
+      return { actions, rolls: actions.map(action => {
+        const option = { userFeature: id + "-f1", dice: action.dice };
+        return UserContent.rollUserDice(action.dice, action.label, option, { notify: false })?.expression;
+      }) };
+    } finally {
+      DiceRoller.setEnabled(enabled);
+      applyStateObject({ class: "", level: "1" });
+    }
+  }, record.id);
+  assert.deepEqual(results.actions[0], action);
+  assert.deepEqual(results.actions.slice(1).map(row => row.dice), expressions);
+  assert.deepEqual(results.rolls, ["2d6", "1d6+5", "1d6+5"]);
+}
+
 async function verifyShared(page) {
   await page.evaluate(() => { void UserContent.openSubclassEditor(); });
   const sub = page.locator('[data-formula-editor="subclass"]');
@@ -292,11 +336,121 @@ async function verifyEditors(page) {
   }
 }
 
+async function verifyOptionValues(page) {
+  const view = await page.evaluate(async () => {
+    const user = window.UserContent;
+    const column = (label, start, last) => ({ n: 1, kind: "number", label, values: [{ level: 1, value: start }, { level: 11, value: last }] });
+    const subclass = { id: "user-sc-tide1101", name: "知潮者", shortName: "知潮", class: "fighter", featureSeq: 1,
+      features: [{ n: 1, level: 3, name: "知潮", text: "感覺潮水。" }], tableSeq: 1, table: [column("潮數", 2, 6)] };
+    const library = (id, attach, name, expr) => ({
+      id, attach, name, shortName: name, picks: [{ level: 1, value: 1 }], optionSeq: 1,
+      formulaSeq: 1, formulas: [{ n: 1, name: "潮汐", expr }], tableSeq: 1, table: [column("浪數", 1, 3)],
+      options: [{ n: 1, name: "海風", text: "上限〔潮汐〕", grants: { acBonus: { value: { formula: "〔潮汐〕" } } },
+        use: { resolution: [{ effect: { kind: "healing", amountFormula: "〔潮汐〕" } }] } }]
+    });
+    const attached = library("user-ol-tide1101", { kind: "subclass", id: subclass.id }, "聽潮", "{潮數}+{浪數}");
+    const racial = library("user-ol-tide1102", { kind: "race", id: "dwarf" }, "聽風", "{浪數}");
+    racial.table = [column("浪數", 1, 4)];
+    const pack = { version: user.VERSION, subclasses: [subclass], optionLibraries: [attached, racial] };
+    const first = user.inspectLibrary(pack);
+    if (first.status !== "ok") throw new Error(JSON.stringify(first));
+    const normalized = first.library;
+    const encoded = normalized.optionLibraries[0].formulas[0].expr;
+    const without = user.inspectLibrary({ ...normalized, subclasses: [] });
+    const waiting = user.inspectLibrary({ ...pack, subclasses: [], optionLibraries: [
+      { ...attached, formulas: [{ n: 1, name: "潮汐", expr: "{職業等級}+{潮數}" }] }
+    ] });
+    // 子職改名碰到庫內原有欄名。兩張表的第一欄仍是不同來源。
+    subclass.table[0].label = "浪數";
+    const changed = { ...normalized, subclasses: [subclass] };
+    const ok = await user.replaceLibrary(changed);
+    if (!ok.ok) throw new Error(JSON.stringify(ok));
+    const now = user.getState();
+    const draft = user.decodeFormulaWork(now.optionLibraries[0]);
+    const decoded = draft.formulas[0].expr;
+    const reencoded = user.encodeFormulaWork(draft).formulas[0].expr;
+    const at = async level => {
+      applyStateObject({ class: "fighter", level: String(level), subclass: subclass.id, race: "dwarf", int: "16",
+        __multiclass: { enabled: true, classes: [{ classId: "wizard", level: 4 }] },
+        __userClassOptions: { libraries: { [attached.id]: [attached.id + "-o1"], [racial.id]: [racial.id + "-o1"] } } });
+      await Promise.resolve();
+      const ac = getActiveEffectBonusList("acBonus").map(entry => entry.value);
+      const results = now.optionLibraries.map(lib => {
+        const key = lib.id + "-o1";
+        const step = user.resolveFormulaSteps(lib.options[0].use.resolution, key);
+        return [user.getLibraryOptionTabletopText(key).text, user.evaluatePassiveFormula("〔潮汐〕", key).value,
+          step.ok ? step.steps[0].effect.fixed : step.error];
+      });
+      return { ac, results };
+    };
+    const low = await at(7);
+    const high = await at(11);
+    return { encoded, decoded, reencoded, waiting: waiting.status, without: without.status, low, high };
+  });
+  assert.equal(view.encoded, "{#子職1}+{#1}");
+  assert.equal(view.decoded, "{子職・浪數}+{浪數}");
+  assert.equal(view.reencoded, view.encoded);
+  assert.equal(view.without, "ok");
+  assert.equal(view.waiting, "ok");
+  assert.deepEqual(view.low, { ac: [3, 4], results: [["上限3", 3, 3], ["上限4", 4, 4]] },
+    "戰士 7 級兼法師 4 級時，子職庫取 7 級，種族庫取 11 級");
+  assert.deepEqual(view.high, { ac: [9, 4], results: [["上限9", 9, 9], ["上限4", 4, 4]] },
+    "說明、給予與結算的表格來源一致");
+}
+
+async function verifyCastingSource(page) {
+  const result = await page.evaluate(async () => {
+    const user = window.UserContent;
+    const damage = dcFormula => [{ check: { kind: "target-save", abilities: ["dex"], dcFormula },
+      effect: { kind: "damage", amountFormula: "1d6", damageType: "radiant" } }];
+    const template = { level: 1, school: "塑能", castingTime: "action", castingTimeText: "", ritual: false,
+      rangeType: "60", rangeFeet: 60, rangeText: "", verbal: true, somatic: true, material: false, materials: "",
+      duration: "instant", durationText: "", concentration: false, classes: [], description: "一道光芒。",
+      formulaSeq: 2, formulas: [{ n: 1, name: "星門", expr: "{法術DC}" }, { n: 2, name: "星光", expr: "〔星門〕" }] };
+    const spells = [{ resolution: damage("{法術DC}") }, { resolution: damage("〔星光〕") },
+      { description: "難度〔星光〕。" }, { resolution: [{ effect: { kind: "healing", amountFormula: "1d6+{法術攻擊}" } }] },
+      { description: "照亮附近。" }].map((entry, index) =>
+      ({ ...template, spellId: "custom-spell-shine-" + index, nameZh: "微光" + index, ...entry }));
+    const feats = spells.slice(0, 2).map((spell, index) => ({
+      id: "user-feat-shine00" + index, name: "觀星" + index, type: "general", effects: [{ name: "微光", text: "獲得微光。" }],
+      spellSeq: 1, spells: [{ n: 1, spell: spell.spellId, use: "longRest" }],
+      spellAbility: index ? { kind: "choose", from: ["wis", "cha"] } : { kind: "fixed", ability: "wis" }
+    }));
+    const saved = await user.mergeLibrary({ version: user.VERSION, spells, feats });
+    if (!saved.ok) throw new Error(JSON.stringify(saved));
+    applyStateObject({ class: "wizard", level: "8", int: "18", wis: "12", cha: "14", "spellcasting-ability": "int",
+      "derived-feat-wizard-level-4": feats[0].id, "derived-feat-wizard-level-8": feats[1].id,
+      "derived-feat-wizard-level-8-user-pick-spellAbility-1": "wis" });
+    const entries = SpellManagement.getEntries().filter(entry => entry.spellSource === "granted");
+    return { needs: spells.map(spell => user.spellUsesCastingNumbers(spell.spellId)),
+      hidden: document.getElementById("derived-feat-wizard-level-8-user-pick-spellAbility-1")?.closest("[data-user-feat-line]")?.hidden,
+      primary: collectStateObject()["spell-save-dc"],
+      entries: entries.map(entry => {
+        const numbers = TabletopSpells.getResolutionCastNumbers(entry);
+        const record = user.getSpellRecord(entry.spellId);
+        const step = user.resolveFormulaSteps(record.resolution, record, { 法術DC: numbers.saveDc });
+        return [entry.spellId, numbers.ability, step.steps[0].check.dc];
+      }) };
+  });
+  assert.deepEqual(result.needs, [true, true, true, true, false], "只有實際用到施法數值的敘述、DC 和效果才詢問屬性");
+  assert.equal(result.hidden, false);
+  assert.equal(result.primary, "15");
+  assert.deepEqual(result.entries, [["custom-spell-shine-0", "wis", 12], ["custom-spell-shine-1", "wis", 12]],
+    "直接與間接引用法術 DC 都使用專長指定或玩家選取的感知");
+}
+
 async function main() {
   const server = await serve();
   let browser;
   try {
     browser = await (process.argv.includes("--webkit") ? webkit : chromium).launch({ headless: true });
+    const role = await browser.newPage();
+    const roleErrors = await open(role, server.url);
+    await verifyOptionValues(role);
+    await verifyCastingSource(role);
+    assert.deepEqual(roleErrors, []);
+    await role.close();
+    console.log("選項庫跨作品表格、兼職等級及專長授予的施法屬性通過。");
     for (const width of [320, 720]) {
       const page = await browser.newPage({ viewport: { width, height: 844 }, reducedMotion: "reduce",
         hasTouch: width === 320, colorScheme: width === 320 ? "light" : "dark" });
@@ -304,6 +458,7 @@ async function main() {
       if (width === 320) {
         await verifyEditors(page);
         await verifyCreature(page);
+        await verifyDice(page);
       }
       await verifySpell(page);
       await verifyClass(page);

@@ -17400,6 +17400,7 @@ async function verifySummonEditor(browser, url) {
   try {
     await gotoWorkspaceSheet(page, url);
     await page.evaluate(creature => window.seedWorkspaceTestLibrary({ version: 9, creatures: [creature] }), fixed);
+    const currentVersion = await page.evaluate(() => UserContent.VERSION);
     const editor = page.locator('.app-dialog[data-variant="user-creature-editor"]');
     const open = async () => {
       await page.evaluate(id => { void UserContent.openCreatureEditor(id); }, guard.id);
@@ -17411,7 +17412,7 @@ async function verifySummonEditor(browser, url) {
       assert.deepEqual(await page.evaluate(async () => {
         const { version, creatures } = (await Twd20Data.readLibrary()).value;
         return [version, creatures];
-      }), [10, [expected]], "重存 V10 保留數值型別、公式原文與額外欄位");
+      }), [currentVersion, [expected]], "重存為目前房規庫版本，保留數值型別、公式原文與額外欄位");
     };
     await open();
     await save(fixed);

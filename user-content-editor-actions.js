@@ -593,11 +593,13 @@ const createUserEditorActions = ({
       const dice = textInput(id + "dice", value.dice, DICE_TEMPLATE_MAX_LENGTH, { truncate: false });
       dice.spellcheck = false;
       dice.placeholder = "例如 2d6";
-      const diceField = labeled("骰式", dice, counter(dice, () => DICE_TEMPLATE_MAX_LENGTH).output);
+      const diceCounter = counter(dice, () => DICE_TEMPLATE_MAX_LENGTH);
+      const diceField = labeled("骰式", dice, diceCounter.output);
       attachNameTips(diceField, dice, { kind: "dice", context: editorContext });
       const preview = element("p", "user-content-note user-content-dice-preview");
       preview.setAttribute("aria-live", "polite");
       const refreshPreview = () => {
+        diceCounter.update();
         if (!globalScope.UserFormulaEditor.dicePreview(dice, preview)) preview.textContent = dice.value.trim() ? dicePreviewText(dice.value.trim(), editorContext()) : "";
       };
       dice.addEventListener("input", refreshPreview);
@@ -720,6 +722,7 @@ const createUserEditorActions = ({
         for (const target of [diceField, upgrades.box, resolutionEditor.element]) {
           target.dataset.formulaSpend = String(Boolean(resource.variable()));
         }
+        diceCounter.update();
         upgrades.sync();
         updateDicePreview();
       };

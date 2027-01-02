@@ -869,7 +869,7 @@ const createUserValidateLibrary = ({
     return inspectVersion(value, source => validateLibrary(source, value.version < 10));
   }
 
-  function validateLibrary(source, legacyHints) {
+  function validateLibrary(source, legacyHints, encoded = false) {
     const invalid = { status: "invalid", library: null };
     // 仍在第一件不合格的作品停止。path 保留作品位置，issues 是該作品內的相對欄位。
     const issues = [];
@@ -1048,8 +1048,10 @@ const createUserValidateLibrary = ({
         if (itemIndex >= 0) return { ...invalid, path: `classes[${index}].features[${featureIndex}].optionSet.items[${itemIndex}].template` };
       }
     }
-    const formulaError = UserFormulaLinks.inspect(library, KINDS, templates);
-    if (formulaError) return { ...invalid, ...formulaError };
+    const formulas = UserFormulaLinks.inspect(library, KINDS, templates);
+    if (formulas.issues) return { ...invalid, ...formulas };
+    // 名稱換成編號可能變長，補回主職也會改到既有的子職。用原驗證器核對轉換後整庫的各欄與合計額度。
+    if (formulas.changed) return encoded ? invalid : validateLibrary({ ...library, ...extras }, false, true);
     return { status: "ok", library: { ...library, ...extras } };
   }
 

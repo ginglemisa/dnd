@@ -405,9 +405,15 @@ async function verifyProficiencySnapshot(browser, url) {
     const author = { ...CLASS, features: CLASS.features.map(feature => ({ ...feature,
       actionSeq: 1, actions: [{ n: 1, level: 1, mode: "action", label: "霧刺練習", resolution }] })) };
     const setup = await page.evaluate(async ({ author, feature, spell }) => {
-      if (!(await UserContent.replaceLibrary({ version: 3, classes: [author], spells: [spell] })).ok) throw new Error("無法掛自創法術");
+      const heal = { ...spell, spellId: "custom-spell-stored-heal", nameZh: "霧中療癒",
+        resolution: [{ effect: { kind: "healing", amountFormula: "1d6+{智力}", target: "display" } }] };
+      const burst = { ...spell, spellId: "custom-spell-stored-burst", nameZh: "凝霧爆",
+        resolution: [{ effect: { kind: "damage", amountFormula: "1+{熟練}" } }] };
+      const spells = [spell, heal, burst];
+      const saved = await UserContent.replaceLibrary({ version: UserContent.VERSION, classes: [author], spells });
+      if (!saved.ok) throw new Error(JSON.stringify(saved));
       applyStateObject({ __saveVersion: 9, class: author.id, level: "4", race: "human", background: "soldier", int: "16", "spellcasting-ability": "int" });
-      if (!SpellManagement.addPlayerSpell(spell.spellId, { spellClass: author.id })) throw new Error("無法準備自創法術");
+      for (const item of spells) if (!SpellManagement.addPlayerSpell(item.spellId, { spellClass: author.id })) throw new Error("無法準備自創法術");
       Inventory.add({ itemId: "長劍", quantity: 1 });
       const uid = Inventory.entries().find(entry => entry.itemId === "長劍").uid;
       const available = TabletopMode.getSpellStorageContext(feature);
@@ -415,7 +421,7 @@ async function verifyProficiencySnapshot(browser, url) {
       const preview = TabletopMode.getSpellStoragePreview(available, choice.key, uid);
       if (!(await TabletopMode.commitSpellStorage(feature, choice.key, uid, preview.token)).ok) throw new Error("無法儲存自創法術");
       DiceRoller.setEnabled(false);
-      return { uid, bonus: Inventory.getEntry(uid).storedSpell.stats.proficiencyBonus };
+      return { uid, bonus: Inventory.getEntry(uid).storedSpell.stats.proficiencyBonus, heal, burst };
     }, { author, feature: FEATURE, spell });
     assert.equal(setup.bonus, 2);
     await page.locator("#level").selectOption("5");
@@ -429,6 +435,39 @@ async function verifyProficiencySnapshot(browser, url) {
     assert.equal(await spellResult.locator("li").innerText(), "傷害 3", "儲法結算用物品上的 +2 快照");
     assert.equal(await page.evaluate(uid => Inventory.getEntry(uid).storedSpell.used, setup.uid), 1);
     await spellResult.getByRole("button", { name: "完成", exact: true }).click();
+
+    const rejected = await page.evaluate(async ({ feature, uid, heal }) => {
+      const before = Inventory.getEntry(uid).storedSpell;
+      document.getElementById("int").value = "18";
+      const context = TabletopMode.getSpellStorageContext(feature);
+      const choice = context.spells.find(item => item.record.spellId === heal.spellId);
+      const preview = TabletopMode.getSpellStoragePreview(context, choice.key, uid);
+      const commit = await TabletopMode.commitSpellStorage(feature, choice.key, uid, preview.token);
+      const direct = Inventory.setStoredSpell(uid, { ...choice.record, featureId: feature, maxUses: context.feature.uses });
+      return { before, after: Inventory.getEntry(uid).storedSpell, preview, committed: commit.ok, direct,
+        cast: TabletopSpells.getCustomCastAmmoBlocker(heal, { effectiveLevel: 1 }, { spellId: heal.spellId, spellClass: context.feature.classId }),
+        release: TabletopSpells.getCustomCastAmmoBlocker(heal, { effectiveLevel: 1, storedSpell: true, numbers: choice.record.stats }) };
+    }, { ...setup, feature: FEATURE });
+    assert.equal(rejected.cast, "", "一般施法可以使用目前的智力");
+    assert.match(rejected.release, /缺少「\{智力\}」/u, "釋放時不能借用目前的智力");
+    assert.match(rejected.preview.reason, /儲法快照.*缺少「\{智力\}」/u);
+    assert.deepEqual([rejected.preview.ok, rejected.committed, rejected.direct], [false, false, false]);
+    assert.deepEqual(rejected.after, rejected.before, "未覆蓋舊法術與已用次數");
+
+    await page.evaluate(async ({ feature, uid, burst }) => {
+      const context = TabletopMode.getSpellStorageContext(feature);
+      const choice = context.spells.find(item => item.record.spellId === burst.spellId);
+      const preview = TabletopMode.getSpellStoragePreview(context, choice.key, uid);
+      if (!(await TabletopMode.commitSpellStorage(feature, choice.key, uid, preview.token)).ok) throw new Error("可從快照計算的法術應能儲入");
+    }, { ...setup, feature: FEATURE });
+    await page.locator("#level").selectOption("4");
+    await page.evaluate(uid => InventoryUI.openItemDialog(uid), setup.uid);
+    await itemDialog.locator('[data-item-spell="stored-spell"]').getByRole("button", { name: /^從.*施放/u }).click();
+    await page.locator('[data-variant="stored-spell-cast"]').getByRole("button", { name: "施放", exact: true }).click();
+    const burstResult = page.getByRole("dialog", { name: `${setup.burst.nameZh}施法結果`, exact: true });
+    assert.equal(await burstResult.locator("li").innerText(), "傷害 4", "結算公式使用儲入時的熟練 +3");
+    await burstResult.getByRole("button", { name: "完成", exact: true }).click();
+    await page.locator("#level").selectOption("5");
 
     await page.evaluate(() => {
       TabletopMode.setMode("tabletop");

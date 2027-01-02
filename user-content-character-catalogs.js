@@ -594,18 +594,8 @@ const createUserCharacterCatalogs = ({
 
   // ── {生物名稱}（21.28 第 9 項）：說明裡寫怪物資料或自創生物的名稱，角色卡與跑團變成可點開資料卡的名稱（BestiaryViewer.linkCreatureNames）。
   // 名稱指的是誰：怪物資料優先（BestiaryCatalog.findByName）。改名不會自動改其他作品的文字；編輯視窗列出這台裝置上寫到舊名稱的地方。
-  const CREATURE_REFERENCE_KINDS = Object.freeze({ feats: "專長", classes: "職業", subclasses: "子職", races: "種族", spells: "法術", creatures: "生物" });
-  function stringsOf(value, out = []) {
-    if (typeof value === "string") out.push(value);
-    else if (Array.isArray(value)) value.forEach(item => stringsOf(item, out));
-    else if (value && typeof value === "object") {
-      for (const [key, item] of Object.entries(value)) {
-        if (key !== "nameEn") stringsOf(item, out);
-      }
-    }
-    return out;
-  }
-
+  const CREATURE_REFERENCE_KINDS = Object.freeze({ feats: "專長", classes: "職業", subclasses: "子職", races: "種族",
+    spells: "法術", creatures: "生物", items: "物品", optionLibraries: "選項庫" });
   function userRuleReferenceIds(library) {
     // 舊庫可能有同名法術，保留所有同名作品，讓分享與備份還原後仍照法術目錄的順序解析。
     const spellsByName = new Map();
@@ -624,18 +614,16 @@ const createUserCharacterCatalogs = ({
   // 寫到 {name} 的作品與跑團自訂按鈕：[「專長「霧中契約」」…]（library 預設是記憶體裡的內容庫；exceptId 略過那一隻生物自己）。
   function creatureNameReferences(name, { exceptId = "", library = session.state } = {}) {
     const token = `{${name}}`;
-    const mentions = value => stringsOf(value).some(text => text.includes(token));
+    const mentions = (item, kind) => UserFormulaLinks.referenceTexts(item, kind).some(text => text.includes(token));
     const found = [];
     Object.entries(CREATURE_REFERENCE_KINDS).forEach(([kind, label]) => {
       (library[kind] || []).forEach(item => {
         if (kind === "creatures" && item.id === exceptId) return;
-        const { id: _id, spellId: _spellId, name: _name, nameZh: _nameZh, ...rest } = item;
-        if (kind === "creatures") delete rest.intro;
-        if (mentions(rest)) found.push(`${label}「${kind === "spells" ? item.nameZh : item.name}」`);
+        if (mentions(item, kind)) found.push(`${label}「${kind === "spells" ? item.nameZh : item.name}」`);
       });
     });
     (library.classOptions || []).forEach(option => {
-      if (mentions([option.text, option.summary])) found.push(`${CLASS_OPTION_KINDS[option.kind]?.label || "職業選項"}「${option.name}」`);
+      if (mentions(option, "classOptions")) found.push(`${CLASS_OPTION_KINDS[option.kind]?.label || "職業選項"}「${option.name}」`);
     });
     let actions = [];
     try { actions = globalScope.TabletopMode?.getTabletopActionPreferences?.()?.customActions || []; } catch (_error) { actions = []; }
@@ -643,14 +631,16 @@ const createUserCharacterCatalogs = ({
     return found;
   }
 
-  // 分享：作品、跑團自訂按鈕說明裡寫到的 {名稱} 指到的自創生物（怪物資料同名時不算）。
-  function referencedCreatureIds(values) {
+  // 分享用目前目錄，角色備份用指定的作品庫。兩者都優先保留怪物資料的同名連結。
+  function referencedCreatureIds(texts, creaturesByName) {
     const ids = new Set();
     const pattern = /\{([^{}\n]{1,17})\}/gu;
-    stringsOf(values).forEach(text => {
+    texts.forEach(text => {
       for (const match of text.matchAll(pattern)) {
         const id = globalScope.BestiaryCatalog?.findByName?.(match[1]);
-        if (isUserCreatureId(id)) ids.add(id);
+        if (id && !isUserCreatureId(id)) continue;
+        const target = creaturesByName ? creaturesByName.get(match[1]) : id;
+        if (target) ids.add(target);
       }
     });
     return ids;
@@ -885,7 +875,7 @@ const createUserCharacterCatalogs = ({
     shownBackgrounds, builtinBackgroundNameList, MAGIC_INITIATE_ID, toolGroupOf, setTransientBackgrounds,
     getBackgroundSelectOptions, MISSING_BACKGROUND_TEXT, renderBackgroundFeature, getBackgroundIssues,
     backgroundsUsingFeat, backgroundInUse, featUsedBySelectedBackground, creatureById, toCreatureCard,
-    creatureMetaText, stringsOf, userRuleReferenceIds, creatureNameReferences, referencedCreatureIds,
+    creatureMetaText, userRuleReferenceIds, creatureNameReferences, referencedCreatureIds,
     itemCatalogName, itemById, toItemRule, getActiveItemEffectSources, getUserItemHintEntries,
     renderUserItemDetail, ITEM_SLOT_LABELS, itemUsage, itemUsageText, itemMetaText, getItemPickerEntries,
     itemBaseItemId

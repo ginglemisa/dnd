@@ -613,6 +613,11 @@ const createUserCharacterEffects = ({
 
   const diceRollerEnabled = () => globalScope.DiceRoller?.isEnabled?.() === true;
   const skippedCountText = item => `骰數是 ${item.count < 0 ? "−" : ""}${Math.abs(item.count)}（${item.name}）`;
+  function resolveActionDice(terms, context, option) {
+    const values = getUserTextValues(context);
+    if (terms[0]?.kind === "formula" && option?.userFeature) delete values.本次消耗;
+    return resolveDiceTemplate(terms, { ...values, ...option?.formulaValues });
+  }
 
   /**
    * 擲按鈕的骰式：按下時才讀角色卡的值，代入後交給 DiceRoller.rollExpression()。紀錄名稱「按鈕名稱 代入後骰式（代入來源；不擲的那組）」。
@@ -620,10 +625,10 @@ const createUserCharacterEffects = ({
    */
   function rollUserDice(template, label, option = null, { notify: announce } = {}) {
     const context = contextForOption(option);
-    const parsed = parseDiceTemplate(String(template || "").trim(), context);
+    const parsed = parseDiceTemplate(String(template || "").trim(), context, Boolean(option?.resourceMaxCost));
     if (!parsed.ok) return null;
     const notify = message => globalScope.AppDialog?.notify(message, { tone: "warning" });
-    const resolved = resolveDiceTemplate(parsed.terms, { ...getUserTextValues(context), ...option?.formulaValues });
+    const resolved = resolveActionDice(parsed.terms, context, option);
     if (!resolved.ok) {
       if (resolved.reason === "missing") notify(`角色卡沒有${nameWord(resolved.name, context)}，請手動擲 ${template}。`);
       else if (resolved.reason === "noDice") notify(`${resolved.skipped.map(skippedCountText).join("、")}，這次沒有骰子可擲。`);
@@ -650,9 +655,9 @@ const createUserCharacterEffects = ({
    */
   function describeActionDice(option) {
     const context = contextForOption(option);
-    const parsed = parseDiceTemplate(String(option?.dice || "").trim(), context);
+    const parsed = parseDiceTemplate(String(option?.dice || "").trim(), context, Boolean(option?.resourceMaxCost));
     if (!parsed.ok) return null;
-    const resolved = resolveDiceTemplate(parsed.terms, { ...getUserTextValues(context), ...option?.formulaValues });
+    const resolved = resolveActionDice(parsed.terms, context, option);
     if (resolved.ok) {
       if (!diceRollerEnabled()) return { ok: false, text: `擲骰功能已關閉，請手動擲 ${resolved.expression}` };
       if (!globalScope.DiceRoller?.canRollExpression?.(resolved.expression)) return { ok: false, text: "骰子太多，請手動擲" };
@@ -944,15 +949,19 @@ const createUserCharacterEffects = ({
   }
 
   // 法術用不用得到施法屬性的數字（豁免 DC、法術攻擊、加施法調整值）：內建法術看法術目錄（SpellCatalog.usesCastingNumbers），
-  // 自創法術看敘述和所連結的生物是否使用施法數值。
-  const CASTING_NUMBER_NAMES = /\{(法術DC|法術命中|法術攻擊)\}/u;
+  // 自創法術只追蹤敘述、結算和連結生物實際用到的數值，略過尚未引用的共用公式。
+  const usesCastingNumber = name => name === "法術DC" || name === "法術命中" || name === "法術攻擊";
   function spellUsesCastingNumbers(spellId) {
     if (isUserSpellId(spellId)) {
       const spell = session.state.spells.find(spell => spell.spellId === spellId);
-      return CASTING_NUMBER_NAMES.test(spell?.description || "")
-        || globalScope.BestiaryCatalog?.linkedCastNames?.(spell?.description).some(name => name === "法術DC" || name === "法術命中")
-        || Boolean(spell?.resolution?.some(({ check, effect }) =>
-        check?.attack === "spell" || check?.ability === "spellcasting" || check?.dc?.source === "spell" || effect?.add?.source === "spellcasting"));
+      if (!spell) return false;
+      const work = { formulas: spell.formulas };
+      const needsAbility = text => Boolean(text && UserFormulas.dependencies(text, { work }).some(usesCastingNumber));
+      return needsAbility(spell.description)
+        || Boolean(globalScope.BestiaryCatalog?.linkedCastNames?.(spell.description).some(usesCastingNumber))
+        || Boolean(spell.resolution?.some(({ check, effect }) =>
+          check?.attack === "spell" || check?.ability === "spellcasting" || check?.dc?.source === "spell" || effect?.add?.source === "spellcasting"
+          || needsAbility(check?.dcFormula) || needsAbility(effect?.amountFormula)));
     }
     return globalScope.SpellCatalog?.usesCastingNumbers?.(spellId) === true;
   }

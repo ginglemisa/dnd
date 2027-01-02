@@ -397,6 +397,117 @@ const unusedSpell = { ...craftedSpell, spellId: unusedSpellId, nameZh: "亮面�
 verifyUserValidation({ api, inside, own, readStored: () => stored });
 require("./tools/regression-formula-links").verifyFormulaLinks({ api, context, own, inside, inspect, replace, record, subclass, optionLibrary });
 
+// 編號可能比名稱長。新增、補回主職和合併都必須先驗證整庫實際寫入的值，失敗不得改動原庫。
+{
+  const sum = (name, count) => Array(count).fill("〔" + name + "〕").join("+");
+  const star = { n: 1, name: "星", expr: "1", shared: true };
+  const owner = count => ({ ...record, formulaSeq: 2, formulas: [star, { n: 2, name: "光", expr: sum("星", count) }] });
+  const parent = { ...record, formulaSeq: 999, formulas: [{ ...star, n: 999 }] };
+  const child = count => ({ ...subclass, formulaSeq: 1, formulas: [{ n: 1, name: "光", expr: sum("主職・星", count) }] });
+  const incoming = { version: api.VERSION, classes: [parent] };
+  const pending = { version: api.VERSION, subclasses: [child(14)] };
+  const reread = () => {
+    const saved = JSON.parse(stored);
+    assert.deepEqual(inspect(saved).library, saved);
+    assert.equal(api.load(), "ok");
+    assert.deepEqual(own(api.getLibrary()), saved);
+    return saved;
+  };
+  const reject = (operation, reason = "invalid") => {
+    const before = stored;
+    assert.equal(operation().reason, reason);
+    assert.equal(stored, before);
+    assert.deepEqual(own(api.getLibrary()), JSON.parse(before));
+  };
+  assert.equal(replace(null).ok, true);
+  reject(() => api.saveClass(inside(owner(30))));
+  const tips = owner(1);
+  tips.features = [{ ...record.features[0], summary: "〔星〕".repeat(31) }];
+  reject(() => api.saveClass(inside(tips)));
+  const feat = { id: "user-feat-star0001", name: "星光", type: "general", formulaSeq: 1, formulas: [{ n: 1, name: "星", expr: "1" }],
+    effects: ["甲", "乙", "丙"].map(name => ({ name, text: "〔星〕".repeat(400) })) };
+  reject(() => replace({ version: api.VERSION, feats: [feat] }));
+  assert.equal(api.saveClass(inside(owner(24))).ok, true);
+  assert.equal(reread().classes[0].formulas[1].expr, sum("#1", 24));
+  assert.equal(replace(pending).ok, true);
+  assert.equal(reread().subclasses[0].formulas[0].expr, sum("主職・星", 14));
+  reject(() => api.saveClass(inside(parent)));
+  reject(() => merge(incoming));
+  assert.equal(api.planMerge(inside(incoming), inside(pending)).reason, "invalid");
+  assert.equal(replace({ ...pending, subclasses: [child(12)] }).ok, true);
+  assert.equal(merge(incoming).ok, true);
+  assert.equal(reread().subclasses[0].formulas[0].expr, sum("主職・#999", 12));
+
+  const data = context.Twd20Data;
+  const ascii = owner(24);
+  ascii.formulas[0] = { ...star, name: "A" };
+  ascii.formulas[1].expr = sum("A", 24);
+  const encoded = inspect({ version: api.VERSION, classes: [ascii] }).library;
+  const limit = data.bytes(encoded) - 1;
+  assert.equal(replace(null).ok, true);
+  try {
+    context.Twd20Data = { ...data, LIMITS: { ...data.LIMITS, libraryBytes: limit } };
+    reject(() => api.saveClass(inside(ascii)), "bytes");
+    assert.equal(api.planMerge(null, inside({ version: api.VERSION, classes: [ascii] })).reason, "bytes");
+  } finally {
+    context.Twd20Data = data;
+  }
+}
+
+// 額外資料只占保留欄位的額度，不能當成公式、表格或作品編號。
+{
+  const extra = { amountFormula: "請保留", dice: "〔不啟用〕", future: { kind: "formula", formula: "請保留" },
+    options: [{ text: "〔星〕" }], effect: { amountFormula: "請保留" } };
+  const legacy = { ...record, features: [{ ...record.features[0], ...extra }] };
+  const spell = { ...craftedSpell, id: 42, classes: ["wizard"], resolution: [{ effect: { kind: "healing", formula: "1d6" } }],
+    table: [{ n: 1, label: "假表", kind: "number", values: [{ level: 1, value: 5 }] }], class: ownerId };
+  assert.equal(replace({ version: 10, classes: [legacy], spells: [spell] }).ok, true);
+  const decorated = { ...legacy, formulaSeq: 1, formulas: [{ n: 1, name: "星", expr: "1" }] };
+  assert.equal(api.saveClass(inside(decorated)).ok, true);
+  const edit = { ...spell, formulaSeq: 1, formulas: [{ n: 1, name: "星", expr: "2" }], description: "亮度〔星〕" };
+  assert.equal(api.saveSpell(inside(edit), spell.spellId).ok, true);
+  assert.equal(api.load(), "ok");
+  const exported = own(api.getExportState());
+  for (const [key, value] of Object.entries(extra)) assert.deepEqual(exported.classes[0].features[0][key], value);
+  assert.equal(exported.spells[0].id, 42);
+  assert.deepEqual(exported.spells[0].table, spell.table);
+  assert.equal(exported.spells[0].description, "亮度〔#1〕");
+  assert.equal(api.renderFormulaText("〔#1〕", spell.spellId), "2");
+  assert.deepEqual(inspect(exported).library, exported);
+  for (const expr of ["{假表}", "〔主職・星〕", "〔找不到〕"]) {
+    const invalid = { ...edit, resolution: [{ effect: { kind: "healing", amountFormula: expr } }] };
+    assert.equal(inspect({ ...exported, spells: [invalid] }).status, "invalid");
+  }
+}
+
+// 生物連結只取自敘述。表格序號、未啟用欄位與自訂按鈕標題不能把其他資料卡帶入分享或備份。
+{
+  const [guard] = makeSummonLibrary().creatures;
+  const bird = { ...guard, name: "星渡燕" };
+  const privateCard = { ...guard, id: "user-creature-private1", name: "#1", intro: "不相干的介紹" };
+  const owner = { ...record, formulaSeq: 1, formulas: [{ n: 1, name: "星", expr: "{星距}+1" }],
+    tableSeq: 1, table: [{ n: 1, label: "星距", kind: "number", values: [{ level: 1, value: 2 }] }],
+    features: [{ ...record.features[0], name: "引星燕", text: "距離〔星〕，召來{星渡燕}。", future: { text: "{#1}" } }] };
+  const item = { id: "user-item-lantern1", kind: "wondrous", name: "潮音燈", rarity: "common", use: "carried",
+    actionSeq: 1, uses: [{ n: 1, name: "招引", type: "action", cost: 0, text: "引來{星渡燕}。" }] };
+  const spell = { ...craftedSpell, classes: ["wizard"], description: "召來{星渡燕}。",
+    resolution: [{ effect: { kind: "manual", text: "手動記錄 {#1}" } }] };
+  assert.equal(replace({ version: api.VERSION, classes: [owner], creatures: [bird, privateCard], items: [item], spells: [spell] }).ok, true);
+  assert.equal(api.getLibrary().classes[0].formulas[0].expr, "{#1}+1");
+  assert.equal(context.BestiaryCatalog.findByName("#1"), privateCard.id);
+  const preferences = { customActions: [{ label: "{#1}", description: "叫來{星渡燕}" }] };
+  const role = { class: ownerId, level: "3" };
+  const action = { __tabletopActionPreferences: preferences };
+  for (const state of [role, action, { __inventory: { items: [{ magic: { id: item.id } }] } }, { spell: spell.spellId }]) {
+    const shared = own(api.getShareState(inside(state)));
+    const backup = own(api.getBackupDependencies(inside(state)));
+    for (const library of [shared, backup]) assert.deepEqual(library.creatures.map(row => row.id), [bird.id]);
+  }
+  const settings = { "dnd.tabletopActionPreferences.v1": JSON.stringify(preferences) };
+  assert.deepEqual(own(api.getBackupDependencies(inside({}), undefined, { settings })).creatures.map(row => row.id), [bird.id]);
+  assert.deepEqual(own(api.creatureNameReferences("#1")), []);
+}
+
 {
   const types = ["origin", "general"];
   const feature = { n: 1, level: 4, name: "屬性值提升", text: "選擇一個專長。", feat: types };
@@ -2266,6 +2377,35 @@ async function verifyWorkspaceEditors() {
     const errors = [];
     for (const tab of [page, peer]) tab.on("pageerror", error => errors.push(error.message));
     const url = "http://127.0.0.1:" + server.address().port + "/?analytics=owner";
+    const isolated = await browser.newPage();
+    try {
+      await isolated.goto(url);
+      await isolated.locator("#workspace-home").waitFor();
+      const result = await isolated.evaluate(async ({ owner, guard }) => {
+        const bird = { ...guard, name: "星渡燕" };
+        const other = { ...guard, id: "user-creature-private1", name: "#1", intro: "不相干的介紹" };
+        const initial = await UserContent.replaceLibrary({ version: UserContent.VERSION, creatures: [bird, other] });
+        const before = await Twd20Data.readLibrary();
+        const star = { n: 1, name: "星", expr: "{星距}+1" };
+        owner.tableSeq = 1;
+        owner.table = [{ n: 1, label: "星距", kind: "number", values: [{ level: 1, value: 2 }] }];
+        owner.features[0].text = "距離〔星〕，召來{星渡燕}。";
+        const oversized = await UserContent.saveClass({ ...owner, formulaSeq: 2, formulas: [
+          star, { n: 2, name: "光", expr: Array(30).fill("〔星〕").join("+") }
+        ] });
+        const after = await Twd20Data.readLibrary();
+        const saved = await UserContent.saveClass({ ...owner, formulaSeq: 1, formulas: [star] });
+        const { value } = await Twd20Data.readLibrary();
+        const role = { class: owner.id, level: "3" };
+        return [initial.ok, oversized.reason, before.revision === after.revision, saved.ok,
+          UserContent.inspectLibrary(value).status, value.classes[0].formulas[0].expr,
+          UserContent.getShareState(role).creatures.map(item => item.name),
+          UserContent.getBackupDependencies(role).creatures.map(item => item.name)];
+      }, { owner: record, guard: makeSummonLibrary().creatures[0] });
+      assert.deepEqual(result, [true, "invalid", true, true, "ok", "{#1}+1", ["星渡燕"], ["星渡燕"]]);
+    } finally {
+      await isolated.close();
+    }
     await Promise.all([page.goto(url), peer.goto(url)]);
     await Promise.all([page.locator("#workspace-home").waitFor(), peer.locator("#workspace-home").waitFor()]);
     const button = (name, surface = page) => surface.getByRole("button", { name, exact: true });

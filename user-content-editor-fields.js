@@ -80,7 +80,7 @@ const createUserEditorFields = ({
     if (input.id) output.id = `${input.id}-counter`;
     counters.set(input, output);
     const update = () => {
-      const max = input.dataset.formulaField === "dice" && UserFormulas.isFormulaDice(input.value)
+      const max = input.dataset.formulaField === "dice" && globalScope.UserFormulaEditor.isFormulaDice(input)
         ? UserFormulas.limits.expr : limit();
       output.textContent = `${input.value.length}／${max}`;
       output.classList.toggle("user-content-counter--full", input.value.length >= max);
@@ -224,7 +224,7 @@ const createUserEditorFields = ({
   const NAME_TIP_GRANT_NAMES = Object.freeze({ saves: "豁免", languages: "語言", resistances: "抗性", advantage: "優勢", disadvantage: "劣勢" });
   // 灰字：說明照跑團顯示的樣子（textNameInfo 的 signed），骰式照骰式說明（DICE_TEMPLATE_NAMES 的 signed）。
   // context（自訂子職，4b）：多兩組，「〔職業名〕」（{職業等級}＋這個職業的特性表欄位）與「等級表」（編輯中的欄名）；按鈕名稱沒有。
-  function nameTipGroups(kind, grantKeys, values, context = null) {
+  function nameTipGroups(kind, grantKeys, values, context = null, selectable = false) {
     const shown = name => {
       const value = values[name];
       if (isDiceValue(value)) return diceValueText(value);
@@ -236,7 +236,8 @@ const createUserEditorFields = ({
     const grants = Object.entries(NAME_TIP_GRANT_NAMES).filter(([key]) => grantKeys().includes(key)).map(([, name]) => ({ name }));
     const grantGroup = grants.length ? [{ title: "已設定的效果", chips: grants }] : [];
     if (kind === "label") return grantGroup;
-    const extraNames = group => Object.entries(context?.names || {}).filter(([, info]) => info.group === group).map(([name]) => name);
+    const extraNames = group => Object.entries(context?.names || {})
+      .filter(([name, info]) => info.group === group && !(selectable && name === "本次消耗")).map(([name]) => name);
     const subclassGroups = [
       ...(extraNames("class").length ? [{ title: context.classTitle || "職業", chips: chips(extraNames("class")) }] : []),
       ...(extraNames("table").length ? [{ title: "等級成長表", chips: chips(extraNames("table")) }] : [])
@@ -400,7 +401,7 @@ const createUserEditorFields = ({
       }
       if (kind !== "label") panel.appendChild(element("p", "user-name-tips__example", nameTipExample(values)));
       if (kind !== "label") globalScope.UserFormulaEditor.choices(panel, input, { close: () => handle.close() });
-      const groups = nameTipGroups(kind, grantKeys, values, extra);
+      const groups = nameTipGroups(kind, grantKeys, values, extra, Boolean(input.closest("[data-formula-spend=true]")));
       if (kind === "label" && !groups.length) panel.appendChild(element("p", "user-name-tips__lead", "請先設定自動套用的效果，再插入對應的名稱。"));
       groups.forEach(group => {
         const box = element("div", "user-name-tips__group");

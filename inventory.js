@@ -1246,7 +1246,7 @@
     const index = entries.findIndex(entry => entry.uid === uid);
     if (!feature || index < 0 || stored.maxUses !== feature.uses || stored.level > feature.maxLevel
       || !isStoredSpellTarget(entries[index], feature.target, feature.classId)) return false;
-    const valid = globalScope.TabletopSpells?.getSpellStorageChoices?.(feature)?.some(({ record }) =>
+    const valid = globalScope.TabletopSpells?.getSpellStorageChoices?.(feature)?.some(({ record, blocked }) => !blocked &&
       JSON.stringify(normalizeStoredSpell({ ...record, featureId: feature.featureId, maxUses: feature.uses })) === JSON.stringify(stored));
     if (!valid) return false;
     const next = entries.map(copyEntry);

@@ -533,10 +533,12 @@ const createUserCharacterOptions = ({
     const source = draftAttach ? { ...library, attach: draftAttach } : library;
     const ownTable = draftTable || source.table || [];
     const info = libraryAttachInfo(source);
-    const subclassTable = source.attach?.kind === "subclass" ? subclassById(source.attach.id)?.table || [] : [];
-    const table = [...subclassTable, ...ownTable];
+    const attached = source.attach?.kind === "subclass" ? subclassById(source.attach.id) : null;
+    const table = [...(attached?.table || []), ...ownTable];
     const atLevel = level === undefined ? (libraryAppliesTo(source)?.level ?? null) : level;
-    if (info.classId) return { ...subclassNameContext(info.classId, table, atLevel), work: library };
+    const classId = info.classId || attached?.class;
+    if (classId) return { ...subclassNameContext(classId, table, atLevel), work: library,
+      formulaTable: UserFormulaLinks.optionFormulaTable(ownTable, attached?.table) };
     const names = {};
     const values = {};
     table.forEach(column => {
@@ -544,7 +546,8 @@ const createUserCharacterOptions = ({
       names[column.label] = { word: column.label, kind: column.kind === "number" ? "number" : "dice", max: tableColumnMax(column), group: "table" };
       values[column.label] = atLevel ? tableValueAt(column, atLevel) : null;
     });
-    return { names, values, classTitle: "", work: library };
+    const missingSubclass = source.attach?.kind === "subclass" && isUserSubclassId(source.attach.id);
+    return { names, values, classTitle: "", work: library, missingSubclass };
   }
 
   // 先決條件：等級（照掛的位置的等級）與同庫的另一個選項（勾著而且它自己的條件也成立，最多往下看 4 層）。

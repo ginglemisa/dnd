@@ -99,6 +99,10 @@
       const stats = Object.fromEntries(Object.entries(values).filter(([, value]) => value !== null && value !== undefined && value !== ""));
       const record = globalScope.Inventory?.normalizeStoredSpell({ featureId: feature.featureId, spellId, source, level: spell.level, maxUses: feature.uses, stats });
       if (!record) continue;
+      // 儲法只保存施法摘要。用釋放時的快照檢查結算公式，不要求儲入時已備妥彈藥。
+      const blocked = entry.customSpell?.resolution?.length && customFormulaSteps(entry.customSpell, entry, {
+        storedSpell: true, effectiveLevel: record.level, numbers: record.stats
+      }).error;
       const className = spellClass && globalScope.getClassRules?.(spellClass)?.name;
       const label = (entry.sourceLabel || entry.source || "").replace(/^來源[：:]\s*/u, "");
       const detail = className && label === "職業法表" ? "" : label;
@@ -106,6 +110,7 @@
         || (entry.spellSource === "manual" ? "手動管理" : "角色法術");
       seen.add(key);
       results.push({ key, label: [spell.nameZh, sourceLabel].filter(Boolean).join("・"), name: spell.nameZh, sourceLabel,
+        ...(blocked ? { blocked: "儲法快照無法結算這個法術。" + blocked } : {}),
         record: { spellId, source: record.source, level: record.level, stats: record.stats } });
     }
     return results;

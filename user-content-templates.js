@@ -82,14 +82,20 @@ const createUserContentTemplates = ({
    * 編輯視窗與 normalize 共用；全形＋、−、－先換成半形，空白忽略，d 大小寫都可以。
    */
   const isFormulaDice = UserFormulas.isFormulaDice;
-  function parseDiceTemplate(text, context = null) {
+  function parseDiceTemplate(text, context = null, selectable = false) {
     const fail = error => ({ ok: false, error, terms: [] });
     const extra = isPlainObject(context?.names) ? context.names : {};
     const extraInfo = name => Object.hasOwn(extra, name) ? extra[name] : null;
     if (typeof text !== "string") return fail(DICE_MESSAGES.characters);
     // 作品可能尚未整份讀完，引用的來源及型別由整庫驗證統一檢查。
-    if (isFormulaDice(text)) return text.length <= UserFormulas.limits.expr
-      ? { ok: true, terms: [{ kind: "formula", expr: text, work: context?.work }] } : fail(DICE_MESSAGES.tooLong);
+    if (isFormulaDice(text, selectable)) {
+      if (text.length > UserFormulas.limits.expr) return fail("公式最多 " + UserFormulas.limits.expr + " 字。");
+      if (!/[〔{｛]/u.test(text)) {
+        const result = UserFormulas.evaluate(text, { kind: "dice", checkOnly: true });
+        if (!result.ok) return fail(result.error);
+      }
+      return { ok: true, terms: [{ kind: "formula", expr: text, work: context?.work }] };
+    }
     if (text.length > DICE_TEMPLATE_MAX_LENGTH) return fail(DICE_MESSAGES.tooLong);
     const source = toHalfWidth(text).replace(/\s+/gu, "");
     if (!source) return fail(DICE_MESSAGES.firstTerm);
@@ -179,7 +185,7 @@ const createUserContentTemplates = ({
   function resolveDiceTemplate(terms, values) {
     if (terms[0]?.kind === "formula") {
       const { expr, work } = terms[0];
-      const result = globalScope.UserContent.evaluateFormula(expr, work, values);
+      const result = work ? globalScope.UserContent.evaluateFormula(expr, work, values) : UserFormulas.evaluate(expr, { values });
       return result.ok && result.kind === "dice" ? { ok: true, expression: result.value, note: "", skipped: [] }
         : { ok: false, reason: "missing", name: result.error || "需要骰式", skipped: [] };
     }
@@ -461,10 +467,16 @@ const createUserContentTemplates = ({
     });
     return { names, values, classTitle: displayName };
   }
-  function formulaNames(classId, kind, work, library) {
-    const attached = work.attach?.kind === "subclass" && library.subclasses.find(item => item.id === work.attach.id);
+  // 驗證匯入檔時不得向本機借用同 ID 的自創子職。只有內建子職需要查職業目錄。
+  function builtinSubclassClassId(id) {
+    if (!id || id.startsWith("user-")) return "";
+    return globalScope.getCharacterClassCatalog?.().find(rule => rule.subclasses?.some(sub => sub.id === id))?.id || "";
+  }
+  function formulaNames(classId, kind, work) {
     const names = { ...TEXT_NAMES, ...Object.fromEntries(Object.entries(NAME_ALIASES).map(([alias, key]) => [alias, TEXT_NAMES[key]])) };
-    if (classId) Object.assign(names, subclassNameContext(classId, attached?.table, null).names);
+    if (classId || (kind === "optionLibraries" && work.attach?.kind === "subclass")) {
+      Object.assign(names, subclassNameContext(classId, work.table, null).names);
+    }
     if (kind === "spells" || kind === "creatures") Object.assign(names, castingContext.names);
     return names;
   }
@@ -489,6 +501,6 @@ const createUserContentTemplates = ({
     diceValueText, DICE_MESSAGES, toHalfWidth, parseDiceTemplate, signedNumber, plainNumber, resolveDiceTemplate,
     describeSkippedDice, textNameInfo, nameInfo, describeUserText, substituteUserText, classOptionNameContext,
     libraryDiceSyntaxOk, parseTableCell, tableColumnKind, tableValueAt, tableColumnMax, tableLabelProblem,
-    formulaNames, NAME_ALIASES, characterClassLevel, subclassNameContext, contextForSubclass, resolveActionUpgrades
+    formulaNames, builtinSubclassClassId, NAME_ALIASES, characterClassLevel, subclassNameContext, contextForSubclass, resolveActionUpgrades
   });
 };

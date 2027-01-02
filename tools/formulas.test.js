@@ -53,6 +53,44 @@ test("骰式只產生規格，組合與重複引用各保留骰數和正負號",
   reject("〔護盾值〕", { kind: "dice" }, /骰式/u);
 });
 
+test("一次性算式與舊骰式按語法及動作消耗設定分流", () => {
+  for (const expr of ["1d6+11/2", "1d6+(2+3)", "１ｄ６＋（２＋３）", "1d6+2.5×2", "1d6+5.9"]) {
+    assert.equal(api.isFormulaDice(expr), true, expr);
+    check(expr, "1d6+5");
+  }
+  for (const expr of ["1d6+{智力}", "2{本次消耗}", "{本次消耗}d6+1d4", "｛本次消耗｝ｄ６"]) {
+    assert.equal(api.isFormulaDice(expr), false, expr);
+  }
+  assert.equal(api.isFormulaDice("{本次消耗}d6", true), true);
+  assert.equal(api.isFormulaDice("｛ 本次消耗 ｝ｄ６", true), true);
+  assert.equal(api.isFormulaDice("{智力}d6+1d4", true), false);
+});
+
+test("暫缺的來源可能提供正骰組，仍檢查獨立的語法、型別和常數錯誤", () => {
+  const parent = { formulaSeq: 1, formulas: [{ n: 1, name: "星爆", shared: true, expr: "3d6" }] };
+  const child = { formulaSeq: 2, formulas: [{ n: 1, name: "借骰", expr: "〔主職・#1〕" },
+    { n: 2, name: "抵消", expr: "〔#1〕-1d4" }] };
+  const pending = { work: child, allowParent: true };
+  assert.equal(api.validate(child, pending), "");
+  assert.equal(api.evaluate("〔#1〕", { ...pending, checkOnly: true }).kind, "unknown");
+  assert.equal(api.evaluate("〔#2〕", { ...pending, checkOnly: true, kind: "dice" }).ok, true);
+  assert.equal(reject("〔#2〕", pending, /主職暫缺/u).missing, true);
+  check("〔#2〕", "3d6-1d4", { ...pending, parent });
+  parent.formulas[0].expr = "3";
+  reject("〔#2〕", { ...pending, parent }, /正的骰子/u);
+  for (const expr of ["〔#1〕+", "〔#1〕/0", "〔#1〕-1d7", "ceil(〔#1〕)-1d4", "〔#1〕*2-1d4", "〔#2〕+1d6*2"]) {
+    reject(expr, { ...pending, checkOnly: true });
+  }
+  reject("〔#2〕", { ...pending, checkOnly: true, kind: "number" }, /數字/u);
+  for (const field of ["{#子職1}", "{潮骰}"]) {
+    const options = { missingSubclass: true, names };
+    assert.equal(api.evaluate(field + "-1d4", { ...options, checkOnly: true, kind: "dice" }).ok, true);
+    assert.equal(reject(field + "-1d4", options, /子職暫缺/u).missing, true);
+    reject(field + "-1d4");
+  }
+  reject("{#子職0}", { missingSubclass: true });
+});
+
 test("欄位白名單與結果範圍沿相依鏈生效，缺值仍檢查完整語法", () => {
   check("〔護盾值〕", 7, { min: 7, max: 7 });
   reject("〔護盾值〕", { min: 8 });

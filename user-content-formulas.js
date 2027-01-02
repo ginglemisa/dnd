@@ -10,8 +10,12 @@ const UserFormulas = (() => {
     .replace(/[−‐‑–—]/gu, "-").replace(/×/gu, "*").replace(/÷/gu, "/").replace(/[·･]/gu, "・");
   const isExpression = text => typeof text === "string" && /[〔〕]|[{｛]\s*[#＃]/u.test(text);
   // 原骰式有獨立的省略、上限和缺值行為。只有明確使用新寫法的按鈕才改走公式。
-  const isFormulaDice = text => typeof text === "string" && (isExpression(text) ||
-    /\{本次消耗\}|(?:ceil|floor|min|max)\s*\(|\)\s*[dD]|[*/].*\{|\{.*[*/]/u.test(half(text)));
+  // 「本次消耗」可能是舊等級表的欄名，只有啟用自選消耗的動作才把它當成操作參數。
+  function isFormulaDice(text, selectable = false) {
+    if (typeof text !== "string") return false;
+    const source = half(text);
+    return isExpression(text) || /[()*/.]/u.test(source) || (selectable && /\{\s*本次消耗\s*\}/u.test(source));
+  }
   const lookup = (items, key, field) => Array.isArray(items) && items.find(item =>
     key.startsWith("#") ? "#" + item?.n === key : item?.[field] === key);
   const formula = (work, key) => lookup(work?.formulas, key, "name");
@@ -25,17 +29,19 @@ const UserFormulas = (() => {
       return visit(parent ? key.slice(3) : key, Boolean(ref), Boolean(parent)) ?? whole;
     });
   }
-  function convert(text, work, parent, toName) {
+  function convert(text, work, parent, toName, reserveSpend) {
     return mapReferences(text, (key, ref, fromParent) => {
       if (key.startsWith("#") !== toName) return;
       const entry = ref ? formula(fromParent ? parent : work, key) : column(work, key);
       if (!entry || (fromParent && entry.shared !== true)) return;
+      // 新的職業算式以名稱取操作參數。已綁定的同名舊表欄維持編號，重開編輯時也不混用。
+      if (reserveSpend && !ref && entry.label === "本次消耗") return;
       const target = toName ? (ref ? entry.name : entry.label) : "#" + entry.n;
       return ref ? "〔" + (fromParent ? "主職・" : "") + target + "〕" : "{" + target + "}";
     });
   }
-  const encode = (text, work, parent) => convert(text, work, parent, false);
-  const decode = (text, work, parent) => convert(text, work, parent, true);
+  const encode = (text, work, parent, reserveSpend = false) => convert(text, work, parent, false, reserveSpend);
+  const decode = (text, work, parent, reserveSpend = false) => convert(text, work, parent, true, reserveSpend);
 
   // 也用於敘述。只追蹤實際寫到的公式，未使用的定義不影響召喚物資格或試算欄位。
   function dependencies(text, { work, parent } = {}) {
@@ -89,7 +95,8 @@ const UserFormulas = (() => {
     const dice = a.dice.concat(op === "+" ? b.dice : b.dice.map(item => ({ ...item, sign: -item.sign })));
     if (dice.reduce((total, die) => total + (die.count ?? 1), 0) > 100) fail("骰式最多 100 顆骰子。");
     const n = a.n === null || b.n === null ? null : a.n * b.d + (op === "+" ? 1n : -1n) * b.n * a.d;
-    return { n, d: a.d * b.d, dice, hasConstant: Boolean(!a.dice.length || !b.dice.length || a.hasConstant || b.hasConstant) };
+    return { n, d: a.d * b.d, dice, unknownDice: a.unknownDice || b.unknownDice,
+      hasConstant: Boolean(!a.dice.length || !b.dice.length || a.hasConstant || b.hasConstant) };
   }
   function die(count, sides) {
     if (count !== null && (!Number.isInteger(count) || count < 1 || count > 100)) fail("骰數須為 1～100 的整數。");
@@ -133,7 +140,7 @@ const UserFormulas = (() => {
       args.forEach(scalar);
       if (fn === "ceil" || fn === "floor") {
         if (args.length !== 1) fail(fn + " 只能放一個數值。");
-        return rounded(args[0], fn === "ceil");
+        return args[0].unknownDice ? number(null) : rounded(args[0], fn === "ceil");
       }
       if (args.some(arg => arg.n === null)) return number(null);
       return args.reduce((a, b) => (a.n * b.d < b.n * a.d) === (fn === "min") ? a : b);
@@ -169,7 +176,7 @@ const UserFormulas = (() => {
     }
     const value = rounded(sum(0));
     if (i < tokens.length) fail("請檢查「" + tokens[i] + "」前後的運算符號。");
-    if (value.dice.length && !value.dice.some(item => item.sign > 0)) fail("骰式至少要有一組正的骰子。");
+    if (!value.unknownDice && value.dice.length && !value.dice.some(item => item.sign > 0)) fail("骰式至少要有一組正的骰子。");
     return value;
   }
 
@@ -201,15 +208,26 @@ const UserFormulas = (() => {
     const stack = [];
     const memo = new Map();
     let missing = "";
-    let missingParent = false;
+    // 暫缺的來源可能提供數值或正骰組。只有加減保留這個可能，乘除與函式都只會產生數值。
+    function missingSource(message) {
+      missing ||= message;
+      return { ...number(null), unknownDice: true };
+    }
     function readField(key, owner) {
       const fromParent = parent && owner === parent;
-      const field = column(owner, key);
-      const label = field ? field.label : key;
       const allowed = fromParent ? options.parentNames || names : names;
+      const reserveSpend = fromParent || options.canSpend;
+      const spend = reserveSpend && key === "本次消耗";
+      if (spend && allowed && (!own(allowed, key) || allowed[key].group)) fail("只有自選消耗的動作能使用「{本次消耗}」。");
+      const field = spend ? null : column(owner, key);
+      if (options.missingSubclass && owner === work && !field &&
+          (/^#子職[1-9]\d{0,2}$/u.test(key) || (validName(key) && names && !own(names, key)))) {
+        return missingSource("子職暫缺，無法取得「{" + key + "}」。");
+      }
+      const label = field ? field.label : key;
       if (!field && (!validName(key) || (allowed && !own(allowed, key)))) fail("不認得數值名稱「{" + key + "}」。");
-      const context = fromParent && options.parentValues ? options.parentValues : values;
-      const raw = checkOnly ? null : field && ((fromParent && !options.parentValues) || !own(context, label))
+      const context = spend ? options.spendValues || values : fromParent && options.parentValues ? options.parentValues : values;
+      const raw = checkOnly ? null : field && ((reserveSpend && label === "本次消耗") || (fromParent && !options.parentValues) || !own(context, label))
         ? tableValue(field, context?.職業等級) : own(context, label) ? context[label] : null;
       if (raw === null || raw === undefined) {
         missing ||= "缺少「{" + label + "}」的數值。";
@@ -226,11 +244,7 @@ const UserFormulas = (() => {
       const id = fromParent ? key.slice(3) : key;
       if (!validName(id) && !/^#[1-9]\d{0,2}$/u.test(id)) fail("公式引用「〔" + key + "〕」格式不正確。");
       if (fromParent && (!allowParent || (parent && owner === parent))) fail("這裡不能引用主職公式。");
-      if (fromParent && !parent) {
-        missingParent = true;
-        missing ||= "主職暫缺，無法取得〔" + key + "〕。";
-        return number(null);
-      }
+      if (fromParent && !parent) return missingSource("主職暫缺，無法取得〔" + key + "〕。");
       const target = fromParent ? parent : owner;
       const entry = formula(target, id);
       if (!entry) fail("找不到公式〔" + key + "〕。");
@@ -252,8 +266,8 @@ const UserFormulas = (() => {
     }
     try {
       const value = parse(expr, (key, ref) => read(key, ref, work));
-      const type = value.dice.length ? "dice" : "number";
-      if (!missingParent && kind && kind !== "either" && kind !== type) fail(kind === "number" ? "此欄只接受數字，不能使用骰式。" : "此欄需要骰式。");
+      const type = value.dice.length ? "dice" : value.unknownDice ? "unknown" : "number";
+      if (type !== "unknown" && kind && kind !== "either" && kind !== type) fail(kind === "number" ? "此欄只接受數字，不能使用骰式。" : "此欄需要骰式。");
       if (type === "number" && value.n !== null && (Number(value.n) < min || Number(value.n) > max)) {
         fail("計算結果須在 " + (min ?? "−∞") + "～" + (max ?? "∞") + " 之間。");
       }

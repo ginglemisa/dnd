@@ -2382,11 +2382,14 @@ async function testSpellSlotActions(browser, url) {
       const classes = [{ id, name: "潮光術士", shortName: { medium: "潮光", narrow: "潮", pdf: "潮" }, hitDie: 8,
         primaryAbility: { all: ["感知"] }, saves: ["敏捷", "感知"], skills: { choose: 2, from: ["察覺", "求生"] },
         proficiencies: {}, multiclass: {}, subclassLevels: [3], spellcasting: { progression: "none" }, featureSeq: 1,
-        features: [{ ...feature, actions: [{ n: 1, level: 3, mode: "action", label: "引潮", dice: "1d6" }] }] }];
+        formulaSeq: 1, formulas: [{ n: 1, name: "星爆", expr: "{智力}d6" }],
+        features: [{ ...feature, actionSeq: 2, actions: [{ n: 1, level: 3, mode: "action", label: "引潮", dice: "1d6" },
+          { n: 2, level: 3, mode: "action", label: "星潮", dice: "〔星爆〕", use: { from: "spellSlot", minLevel: 1 } }] }] }];
       const subclasses = [{ id: subclassId, class: id, name: "潮光學派", shortName: "潮光", featureSeq: 1,
         features: [{ ...feature, name: "潮光餘波", actions: [{ n: 1, level: 3, mode: "action", label: "放出餘光",
           resolution: [{ effect: { kind: "damage", fixed: 3, damageType: "radiant" } }] }] }] }];
-      if (!(await UserContent.replaceLibrary({ version: 3, classes, subclasses })).ok) throw new Error("Could not create spell slot action fixtures.");
+      const saved = await UserContent.replaceLibrary({ version: UserContent.VERSION, classes, subclasses });
+      if (!saved.ok) throw new Error(JSON.stringify(saved));
       void UserClassEditor.open({ classId: id });
     }, { id, subclassId });
     const configureCost = async (button, level) => {
@@ -2413,7 +2416,7 @@ async function testSpellSlotActions(browser, url) {
     assert.deepEqual(await page.evaluate(() => [UserContent.getClasses()[0], UserContent.getState().subclasses[0]]
       .map(work => work.features[0].actions[0].use)), [{ from: "spellSlot", minLevel: 2 }, { from: "spellSlot", minLevel: 3 }]);
     await page.evaluate(async ({ id, subclassId }) => {
-      await applyStateObject({ class: id, level: "3", subclass: subclassId, race: "human", background: "sage",
+      await applyStateObject({ class: id, level: "3", subclass: subclassId, race: "human", background: "sage", int: "10",
         __multiclass: { enabled: true, classes: [{ classId: "sorcerer", level: 5 }, { classId: "warlock", level: 3 }] } });
       DiceRoller.setEnabled(true);
       TabletopMode.setMode("tabletop");
@@ -2428,6 +2431,12 @@ async function testSpellSlotActions(browser, url) {
       const state = collectStateObject();
       return [state.__spellSlotsUsed, state.__pactSlotsUsed || 0, JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1") || "[]").length];
     });
+    const star = panel.locator(`[data-action-option-key="${id}-f1-a2"]`);
+    await expandAction(star);
+    await use.click();
+    await page.getByText(/骰數須為 1～100/u).waitFor();
+    assert.equal(await slot().count(), 0);
+    assert.deepEqual(await spent(), [{}, 0, 0], "公式無法計算時不扣法術位也不寫歷史");
     await chooseAction(id);
     assert.equal(await panel.locator(".tabletop-user-dice__roll").count(), 0, "the authored dice cannot bypass the slot cost");
     await use.click();
@@ -2463,9 +2472,25 @@ async function testSpellSlotActions(browser, url) {
     await action(page, "使用能力").click();
     await page.waitForFunction(() => collectStateObject().createdSpellSlots?.[2]?.used === 1);
     assert.deepEqual(await spent(), [{ 3: 2 }, 1, 3], "the temporary slot is spent before a regular 2nd-level slot");
+    if (await page.locator("#dice-roller-modal").isVisible()) await page.locator("#dice-roller-close").click();
+    await page.evaluate(() => {
+      document.getElementById("int").value = "14";
+      DiceRoller.setEnabled(false);
+    });
+    await expandAction(star);
+    await use.click();
+    await dialog(page).getByText(/請手動擲 2d6/u).waitFor();
+    await page.evaluate(() => { document.getElementById("int").value = "10"; });
+    await action(page, "使用能力").click();
+    await page.getByText("能力或法術位已變更。這次沒有消耗法術位，也沒有擲骰。", { exact: true }).waitFor();
+    assert.deepEqual(await spent(), [{ 3: 2 }, 1, 3], "確認前公式失效時不扣費");
+    await page.evaluate(() => { document.getElementById("int").value = "14"; });
+    await use.click();
+    await action(page, "使用能力").click();
+    assert.deepEqual(await spent(), [{ 1: 1, 3: 2 }, 1, 3], "合法的手擲仍扣位，不寫擲骰歷史");
     assert.equal(await page.evaluate(() => flushPendingAutosave()), true);
     await boot(page, url);
-    assert.deepEqual(await spent(), [{ 3: 2 }, 1, 3]);
+    assert.deepEqual(await spent(), [{ 1: 1, 3: 2 }, 1, 3]);
     assert.deepEqual(await page.evaluate(() => collectStateObject().createdSpellSlots), { 2: { count: 1, used: 1 } });
     console.log("自創職業與子職按鈕：編輯最低法術位環階、一般／契約／臨時法術位、取消、確認前資源變更、擲骰結算與重開通過。");
   } finally {
@@ -3782,13 +3807,13 @@ async function main() {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
     await testFormulaResources(browser, url);
+    await testSpellSlotActions(browser, url);
     if (process.argv.includes("--formula-resources-only")) return;
     await testConditionalHints(browser, url);
     await verifyUserApplication(browser, url);
     await testUnchangedWorks(browser, url);
     await testClassOptionChoices(browser, url);
     await testIndependentState(browser, url);
-    await testSpellSlotActions(browser, url);
     await testFeatToggleState(browser, url);
     await testRaceToggleState(browser, url);
     await test(browser, url);

@@ -1538,7 +1538,7 @@
 
   // 手擲仍可消耗。新公式缺少必要數值時，不能沿用舊版附帶擲骰的扣費行為。
   function actionDiceError(option, preview) {
-    if (!option.dice || preview?.ok || !globalScope.UserContent?.isFormulaDice?.(option.dice)) return "";
+    if (!option.dice || preview?.ok || !globalScope.UserContent?.isFormulaDice?.(option.dice, Boolean(option.resourceMaxCost))) return "";
     const owner = option.formulaOwner || option.userFeature || option.userClassOption || option.userLibraryOption || option.key;
     const result = globalScope.UserContent.evaluateFormula(option.dice, owner, option.formulaValues);
     return result.ok && result.kind === "dice" ? "" : result.error || "骰式無法計算，未消耗資源。";
@@ -2000,6 +2000,16 @@
     return undefined;
   }
 
+  // 優先結算步驟，只有未設步驟的動作才會擲單次骰式。
+  function getActionRollPreview(option) {
+    const result = actionFormulaSteps(option);
+    if (!result.ok) return result;
+    const steps = result.steps?.length ? result.steps : getActionResolution(option);
+    if (steps?.length || !option.dice) return { steps };
+    const dice = globalScope.UserContent.describeActionDice(option);
+    return { dice, error: actionDiceError(option, dice) };
+  }
+
   function appendActionSpellSlotControl(description, option) {
     const minLevel = option.spellSlotMinLevel;
     const available = globalScope.TabletopMode.getActionSpellSlotChoices(minLevel).length > 0;
@@ -2019,14 +2029,11 @@
     if (!slots.length || runningActions.has(key) || option.resolutionUnavailable) return;
     const openedMode = currentMode;
     const resolution = globalScope.TabletopResolution;
-    const materialized = actionFormulaSteps(option);
-    if (!materialized.ok) return globalScope.AppDialog.notify(materialized.error, { tone: "warning" });
-    const steps = getActionResolution(option);
-    const describeDice = action => !steps?.length && action.dice ? globalScope.UserContent.describeActionDice(action) : null;
-    const dice = describeDice(option);
-    const snapshot = (action, preview) => JSON.stringify([globalScope.WorkspaceCharacters?.getActive()?.id,
-      action.key, action.label, action.spellSlotMinLevel, action.dice, getActionResolution(action), preview?.ok, preview?.text]);
-    const expected = snapshot(option, dice);
+    const { steps, dice, error } = getActionRollPreview(option);
+    if (error) return globalScope.AppDialog.notify(error, { tone: "warning" });
+    const snapshot = (action, effects, preview) => JSON.stringify([globalScope.WorkspaceCharacters?.getActive()?.id,
+      action.key, action.label, action.spellSlotMinLevel, action.dice, effects, preview?.ok, preview?.text]);
+    const expected = snapshot(option, steps, dice);
     const title = option.label.replace(/^等級\s*\d+\s*[：:]\s*/u, "");
     const field = createElement("label", "tabletop-cast-form__field");
     const select = document.createElement("select");
@@ -2057,7 +2064,8 @@
       const { slot, healingTarget } = confirmed;
       const commit = () => {
         const current = getModeOptionSet(openedMode).visible.find(action => action.preferenceKey === key);
-        if (current && !current.resolutionUnavailable && snapshot(current, describeDice(current)) === expected
+        const preview = current && !current.resolutionUnavailable && getActionRollPreview(current);
+        if (preview && !preview.error && snapshot(current, preview.steps, preview.dice) === expected
           && mode.spendActionSpellSlot(minLevel, slot)) return true;
         globalScope.AppDialog.notify("能力或法術位已變更。這次沒有消耗法術位，也沒有擲骰。", { tone: "warning" });
         renderActionPanel(currentMode);
@@ -4268,14 +4276,26 @@
     else globalScope.AppDialog.notify(`已使用${free.label}，沒有消耗術法點。`);
   }
 
+  function readMetamagicUseOption(id) {
+    const current = globalScope.UserContent?.getActiveMetamagicOptions?.().find(entry => entry.id === id);
+    return current ? getMetamagicUseOption({ ...current, userClassOption: id }) : null;
+  }
+
+  // 施法時先用結算按鈕的作品與角色數值試算，所有選項都通過才能扣款。
+  function getMetamagicRollError(id) {
+    const option = readMetamagicUseOption(id);
+    if (!option) return "找不到這個自創超魔法，請重新選擇。";
+    return getActionRollPreview(option).error || "";
+  }
+
   /**
    * 施法視窗已付清費用的自創超魔法，只執行它的骰式或結算。擲骰視窗開著時，結算接在目前的結果下方。
    * 回傳 { ok, text }，text 是擲骰算式。inline 表示由呼叫端顯示算式，不另發通知。
    */
   async function resolvePaidMetamagic(id, trigger, { inline = false } = {}) {
     const read = () => {
-      const current = globalScope.UserContent?.getActiveMetamagicOptions?.().find(entry => entry.id === id);
-      return current ? { ...getMetamagicUseOption({ ...current, userClassOption: id }), resourceKey: "", resourceCost: 0, append: true } : null;
+      const current = readMetamagicUseOption(id);
+      return current ? { ...current, resourceKey: "", resourceCost: 0, append: true } : null;
     };
     const option = read();
     if (!option) {
@@ -4298,10 +4318,7 @@
 
   function createMetamagicUseControl(item) {
     const option = getMetamagicUseOption(item);
-    const readCurrent = item.custom ? () => {
-      const current = globalScope.UserContent?.getActiveMetamagicOptions?.().find(entry => entry.id === item.userClassOption);
-      return current ? getMetamagicUseOption({ ...current, userClassOption: current.id }) : null;
-    } : null;
+    const readCurrent = item.custom ? () => readMetamagicUseOption(item.userClassOption) : null;
     if (!item.cost) return createTabletopActionArea({
       primary: { label: "結算", run: trigger => requestActionResolutionUse(option, trigger, readCurrent) }
     });
@@ -4629,7 +4646,7 @@ function showActionTab(mode, focusTab) {
     createMagicChargeControl,
     getMode: () => currentMode, setMode, setOnboardingPreview, getActionResourceState, consumeActionResource, getResolutionAttack, getAttackChoices, createAttackSteps, createMasteryReplacement,
     readAttackAbilityModifier, damageAmount,
-    runUnarmedStrike, getAttackAmmoBlocker, spendAttackAmmo, resourceRecoveryAction, requestCheckBonus, resolvePaidMetamagic, restoreSuperiorInspiration
+    runUnarmedStrike, getAttackAmmoBlocker, spendAttackAmmo, resourceRecoveryAction, requestCheckBonus, getMetamagicRollError, resolvePaidMetamagic, restoreSuperiorInspiration
   });
 
   if (typeof document !== "undefined") {

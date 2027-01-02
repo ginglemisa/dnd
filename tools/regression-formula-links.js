@@ -59,6 +59,7 @@ function verifyFormulaLinks({ api, context, own, inside, inspect, replace, recor
   const saved = own(api.getLibrary());
   const classes = context.getCharacterClassEntries;
   try {
+    verifyActionDice({ api, own, inside, inspect, replace, record, subclass });
     assert.equal(replace(renamed).ok, true);
     assert.equal(api.load(), "ok");
     assert.equal(api.decodeFormulaWork(inside(canonical.subclasses[0])).formulas[0].expr, "〔主職・改名〕/2");
@@ -97,5 +98,72 @@ function verifyFormulaLinks({ api, context, own, inside, inspect, replace, recor
     context.getCharacterClassEntries = classes;
     assert.equal(replace(saved).ok, true);
   }
+}
+
+function verifyActionDice({ api, own, inside, inspect, replace, record, subclass }) {
+  for (const [kind, value, dice, expression] of [
+    ["die", "d6", "2{本次消耗}", "2d6"], ["number", 0, "{本次消耗}d6+1d4", "1d4"]
+  ]) {
+    const work = { ...own(record), tableSeq: 1, table: [{ n: 1, label: "本次消耗", kind, values: [{ level: 1, value }] }] };
+    const feature = work.features[0];
+    const action = feature.actions[0];
+    action.dice = dice;
+    action.upgrades = [{ level: 2, dice, note: "舊欄位" }];
+    action.use.maxCost = "舊的額外欄位";
+    const legacy = inspect({ version: 10, classes: [work] });
+    assert.equal(legacy.status, "ok", JSON.stringify(legacy.issues));
+    const stored = legacy.library.classes[0].features[0].actions[0];
+    assert.equal(stored.use.MAXCOST, action.use.maxCost);
+    assert.equal(stored.dice, dice);
+    assert.deepEqual(stored.upgrades, action.upgrades);
+    assert.deepEqual(inspect(legacy.library).library, legacy.library);
+    const ctx = api.subclassNameContext(work.id, inside(work.table), 1);
+    const parsed = api.parseDiceTemplate(stored.dice, ctx);
+    assert.equal(parsed.ok, true);
+    const result = api.resolveDiceTemplate(parsed.terms, ctx.values);
+    assert.equal(result.expression, expression);
+    assert.equal(result.skipped.length, kind === "number" ? 1 : 0);
+    feature.resource.pool = true;
+    work.formulaSeq = 2;
+    work.formulas = [{ n: 1, name: "耗骰", expr: "{本次消耗}d6", shared: true },
+      { n: 2, name: "表值", expr: "{#1}" }];
+    action.use = { from: "self", maxCost: 3 };
+    action.dice = "{本次消耗}d6";
+    action.upgrades[0].dice = "〔#1〕+1";
+    const data = { version: api.VERSION, classes: [work] };
+    const current = inspect(data);
+    assert.equal(current.status, "ok", JSON.stringify(current.issues));
+    assert.deepEqual(current.library.classes[0].features[0].actions[0], action);
+    assert.deepEqual(current.library.classes[0].formulas, work.formulas);
+    assert.deepEqual(own(api.decodeFormulaWork(inside(current.library.classes[0]))).formulas, work.formulas);
+    assert.equal(replace(current.library).ok, true);
+    const rolled = api.parseDiceTemplate(action.dice, { ...ctx, work: work.id }, true);
+    assert.equal(api.resolveDiceTemplate(rolled.terms, { 本次消耗: 3 }).expression, "3d6");
+    const level = { 職業等級: 1 };
+    const spent = { ...level, 本次消耗: 3 };
+    assert.equal(api.evaluateFormula(action.dice, work.id, level).missing, true);
+    assert.equal(api.evaluateFormula("〔#1〕", work.id, level).missing, true);
+    assert.equal(api.evaluateFormula(action.upgrades[0].dice, work.id, spent).value, "3d6+1");
+    assert.equal(api.evaluateFormula("〔#2〕", work.id, spent).value, kind === "number" ? 0 : "1d6");
+    assert.equal(api.evaluateFormula("〔主職・#1〕", inside(subclass), spent).value, "3d6");
+    assert.equal(api.evaluateFormula("〔主職・#1〕", inside(subclass), level).missing, true);
+    action.use.maxCost = { formula: "{本次消耗}+1" };
+    assert.equal(inspect(data).status, "invalid");
+    action.use = { from: "self" };
+    action.dice = "〔#1〕";
+    assert.equal(inspect(data).status, "invalid", "固定消耗不能間接使用耗骰");
+  }
+  const parent = { ...own(record), formulaSeq: 1, formulas: [{ n: 1, name: "星爆", expr: "3d6", shared: true }] };
+  const child = { ...own(subclass), formulaSeq: 1, formulas: [{ n: 1, name: "星光", expr: "〔主職・#1〕-1d4" }] };
+  child.features[0].actions[0].dice = "〔#1〕";
+  const full = { version: api.VERSION, classes: [parent], subclasses: [child] };
+  assert.equal(replace(full).ok, true);
+  assert.equal(replace({ ...full, classes: [] }).ok, true);
+  assert.equal(api.evaluateFormula("〔#1〕", child.id).missing, true);
+  assert.deepEqual(own(api.getLibrary()).subclasses[0].formulas, child.formulas);
+  assert.equal(replace(full).ok, true);
+  assert.equal(api.evaluateFormula("〔#1〕", child.id).value, "3d6-1d4");
+  parent.formulas[0].expr = "3";
+  assert.equal(inspect(full).status, "invalid");
 }
 module.exports = { verifyFormulaLinks };

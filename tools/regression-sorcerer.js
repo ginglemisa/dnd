@@ -365,9 +365,10 @@ async function verifyDraconicActions(browser, url) {
 
 // 自創超魔法和內建選項共用名額與扣點。卷軸、魔法物品與儲存法術也能選用，消耗要和來源一起定案。
 async function verifyMetamagicSources(browser, url) {
-  const { page, errors, dialog, results, setup, rollValues, spent, setSpent, button, option, available, open, confirm, roll, close } =
+  const { page, errors, dialog, results, setup, rollValues, spent, setSpent, innate, button, option, available, open, confirm, roll, close } =
     await openSorcerer(browser, url, 320);
   const TEXT = "user-co-textonly", DICE = "user-co-dicerol1", STEPS = "user-co-resolve1", SECOND = "user-co-resolve2", LONG = "user-co-longtxt1";
+  const HEAL = "user-co-formula1", BURST = "user-co-formula2";
   const user = ids => ({ __userClassOptions: { metamagic: ids } });
   const summary = () => dialog.locator(".tabletop-cast-summary").innerText();
   const warning = root => root.locator(".tabletop-cast-metamagic__warning");
@@ -377,10 +378,12 @@ async function verifyMetamagicSources(browser, url) {
   try {
     const customId = await page.evaluate(async ids => {
       const make = (id, name, extra) => ({ id, kind: "metamagic", name, text: "目標的影子慢半拍。", cost: 1, ...extra });
-      const merged = await UserContent.mergeLibrary({ version: 1, classOptions: [
+      const merged = await UserContent.mergeLibrary({ version: UserContent.VERSION, classOptions: [
         make(ids[0], "殘影法術", { text: "目標的影子慢 {魅力} 拍" }), make(ids[1], "回響法術", { dice: "1d4", cost: 2 }),
         make(ids[2], "餘燼法術", { resolution: [{ effect: { kind: "damage", formula: "1d6", damageType: "fire" } }] }),
         make(ids[4], "雙生餘燼", { resolution: [{ effect: { kind: "damage", formula: "1d8", damageType: "cold" } }] }),
+        make(ids[5], "癒光法術", { resolution: [{ effect: { kind: "healing", amountFormula: "{智力}d6", target: "self" } }] }),
+        make(ids[6], "星爆法術", { dice: "〔星爆〕", formulaSeq: 1, formulas: [{ n: 1, name: "星爆", expr: "{智力}d6" }] }),
         make(ids[3], "長篇法術", { text: "第一段說明。\n" + "很長的效果。".repeat(30) })
       ] });
       if (!merged.ok) throw new Error(JSON.stringify(merged));
@@ -390,7 +393,27 @@ async function verifyMetamagicSources(browser, url) {
           abilities: ["con"], dc: { source: "spell" } }, effect: { kind: "damage", formula: "2d6", damageType: "cold" }, scaling: { perSlot: { dice: "1d6" } } }] });
       if (!saved.ok) throw new Error(JSON.stringify(saved));
       return saved.spell.spellId;
-    }, [TEXT, DICE, STEPS, LONG, SECOND]);
+    }, [TEXT, DICE, STEPS, LONG, SECOND, HEAL, BURST]);
+
+    // 同時選兩個超魔法，第二個的結算或單次骰式錯誤時，整次施法維持原狀。
+    await setup(10, [], user([STEPS, HEAL, BURST]));
+    assert.equal(await innate(), true);
+    await page.evaluate(() => TabletopMode.setConcentrationSpellId("detect-magic"));
+    const beforeCast = () => page.evaluate(key => ({
+      points: TabletopMode.getBuiltInResourceSpent(key), slots: collectStateObject().__spellSlotsUsed,
+      concentration: TabletopMode.getConcentrationSpellId(), history: dndStorage.getItem("dnd.diceRollHistory.v1")
+    }), POINTS);
+    const before = await beforeCast();
+    assert.equal(before.concentration, "detect-magic");
+    for (const id of [HEAL, BURST]) {
+      await open("haste");
+      await option(STEPS).check();
+      await option(id).check();
+      await confirm();
+      await dialog.getByText(/(?:癒光|星爆)法術：骰數須為 1～100/u).waitFor();
+      assert.deepEqual(await beforeCast(), before);
+      await button("取消").click();
+    }
 
     // 沒有運算機制的也列出，數值照角色填入，並占用同一個名額。
     await setup(10, ["quickened"], user([TEXT, DICE, STEPS]));
