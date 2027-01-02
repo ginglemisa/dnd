@@ -155,13 +155,17 @@ const createUserContentKinds = ({
 
   // ── 自訂背景（backgrounds，規劃第 19 節第 8 步、21.35）：資料形狀與檢查 ──
   // 一筆：{ id: user-bg-<8 碼>, name（結尾的編號「(2)」不算）, intro?（純文字；舊資料轉換來的最多 2000）,
-  //   abilities: [3 個不重複的屬性 ID], feat: { id: 起源專長 ID（內建專長名稱或 user-feat-…）, spellList?: cleric|druid|wizard（魔法學徒的預設法術列表）},
-  //   skills: [2 個不重複的技能], tool: { fixed: 工具名稱 } | { chooseFrom: artisan|instrument|gaming }, equipmentA（裝備 (A) 的文字；舊資料可以是空的、最多 500） }。
+  //   abilities?: [3 個不重複的屬性 ID], feat?: { id: 起源專長 ID（內建專長名稱或 user-feat-…）, spellList?: cleric|druid|wizard（魔法學徒的預設法術列表）},
+  //   skills: [2 個不重複的技能], tool?: 一項工具，或兩項不同工具的陣列, grants?: { languages?, languageNames? }（寫法同種族特質）,
+  //   equipmentA（裝備 (A) 的文字；舊資料可以是空的、最多 500） }。
+  // 一項工具：{ fixed: 內建工具 } | { chooseFrom: artisan|instrument|gaming } | { name: 自填名稱 }。只有一項時存成物件，和第 11 版以前相同。
+  // abilities、feat、tool 省略代表作者不提供。feat 有寫但查不到代表作品暫缺，兩者的提醒不同。
   // 裝備 (B) 固定 50 金幣，不存。形狀和內建背景（backgroundRules）一樣，attach() 掛成 backgroundRules[作品 ID]；起源專長找不到時作品照留（21.35 #9）。
   // 角色選的（屬性加值怎麼分、專長裡的玩家選、工具類別選哪一種、拿哪一組裝備）照內建背景存在角色資料。不認得的欄位原樣保存。
-  const BACKGROUND_LIMITS = Object.freeze({ backgrounds: 12, name: 6, intro: 1200, legacyIntro: 2000, equipmentA: 300, legacyEquipmentA: 500 });
+  const BACKGROUND_LIMITS = Object.freeze({ backgrounds: 12, name: 6, intro: 1200, legacyIntro: 2000, equipmentA: 300, legacyEquipmentA: 500, tools: 2, toolName: 12 });
   const BACKGROUND_ID_PATTERN = /^user-bg-[a-z0-9]{8}$/u;
-  const BACKGROUND_KEYS = Object.freeze(["id", "name", "nameEn", "intro", "abilities", "feat", "skills", "tool", "equipmentA"]);
+  const BACKGROUND_KEYS = Object.freeze(["id", "name", "nameEn", "intro", "abilities", "feat", "skills", "tool", "grants", "equipmentA"]);
+  const BACKGROUND_GRANT_KEYS = Object.freeze(["languages", "languageNames"]);
   const BACKGROUND_TOOL_GROUPS = Object.freeze(["artisan", "instrument", "gaming"]);
   const BACKGROUND_SPELL_LISTS = Object.freeze({ cleric: "牧師", druid: "德魯伊", wizard: "法師" });
   const BACKGROUND_GOLD_B = 50;
@@ -358,7 +362,7 @@ const createUserContentKinds = ({
     SPELL_BOOLEAN_KEYS, SPELL_SHORT_TEXT_KEYS, emptyLibrary, EMPTY_LIBRARY, SUBCLASS_LIMITS, SUBCLASS_ID_PATTERN,
     CLASS_RESOURCE_KEY_PATTERN, CLASS_LIMITS, isUserClassId, RACE_LIMITS, RACE_TRAIT_ID_PATTERN, RACE_KEYS,
     RACE_TRAIT_KEYS, RACE_TRAIT_LEVELS, RACE_SIZES, RACE_SPEEDS, RACE_DARKVISION, RACE_SHORT_RECOVERY,
-    isUserRaceId, BACKGROUND_LIMITS, BACKGROUND_KEYS, BACKGROUND_TOOL_GROUPS, BACKGROUND_SPELL_LISTS,
+    isUserRaceId, BACKGROUND_LIMITS, BACKGROUND_KEYS, BACKGROUND_GRANT_KEYS, BACKGROUND_TOOL_GROUPS, BACKGROUND_SPELL_LISTS,
     BACKGROUND_GOLD_B, isUserBackgroundId, CLASS_OPTION_LIMITS, CLASS_OPTION_ADD_LIMITS, CLASS_OPTION_ID_PATTERN,
     CLASS_OPTION_KINDS, CLASS_OPTION_LISTS, CLASS_OPTION_KEYS, INVOCATION_ONLY_KEYS, METAMAGIC_ONLY_KEYS,
     CLASS_OPTION_SPELL_USES, CLASS_OPTION_SPELL_ID_PATTERN, GRANTED_SPELL_USES, GRANTED_SPELL_USE_SHORT,

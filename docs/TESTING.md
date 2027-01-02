@@ -95,6 +95,7 @@ npm run test:one -- validate-ui.js --only verifySaveFormat,verifyTabLock
 - 遊俠與獵人用 `node validate-action-metadata.js --ranger-only` 核對不知疲倦、自然帷幕、破陣者的第二擊（含彈藥、裝填、手擲與真擊術）、卓越狩獵目標與斬殺者的命中勾選和重複提醒、卓越狩獵防禦的減傷與復原、附贈頁的獵人印記卡，以及藉機攻擊的精準追獵提醒，可加 `--webkit`。獵人印記與斬殺者的命中結算、追蹤檢定和藤縛閃的後續傷害見 `node validate-tabletop-spellcasting.js`。兼職語言、越野與盲視見 `node validate-ui.js --class-picks-only`，休息改選與力竭見 `node validate-tabletop-rest.js`。
 - 戰士用 `node validate-action-metadata.js --fighter-only` 驗證回氣、戰術思維、動作如潮和不屈。戰術大師與勇士重擊走同腳本的 `--resolution-only`。回合開始、死亡豁免與兼職重擲用 `node validate-tabletop-rest.js --champion-only`。三者都可加 `--webkit`。
 - 內建職業提示用 `node validate-action-metadata.js --class-actions-only` 核對選項、資源、狀態、分頁與法術來源。此案例也比對公開版的專長動作名稱，本機有私人包時改用 `npm run test:one` 執行。
+- 自創背景省略屬性加值、專長與工具，以及給語言、合併撞號和兩張角色共用，用 `node validate-ui.js --only verifyUserBackgroundLanguages,verifyUserBackgroundWithoutAbilities,verifyUserBackgroundOptionalEditor`。基本語言格數、背景第 2 項工具與自填工具用 `--only verifyBaseLanguageSlots,verifyBackgroundToolSlots`。自創職業的公式準備數、晚開始施法與指名武器用 `node validate-user-classes.js --class-2014-only`。改到格式或版本轉換時，另跑 `node validate-custom-class-library.js`。
 - 房規提示用 `node validate-ui.js --hints-only` 核對各類作品的選項與狀態，另跑 `node validate-user-classes.js` 檢查新增、刪除、重存多筆提示，以及狀態切換前後的分頁結果。
 - 內建召喚物用 `node validate-spellbook.js` 核對資料卡試算，用 `node validate-tabletop-spellcasting.js` 核對升環、施法數值、取消與施放後的擲骰紀錄。從物品儲法施放時，另跑 `node validate-custom-class-stored-spell.js` 確認沿用儲法當時的數值。
 

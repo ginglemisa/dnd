@@ -10,7 +10,7 @@ const createUserValidateLibrary = ({
     SPELL_ID_PATTERN, SPELL_CLASS_IDS, SPELL_OPTIONS, SPELL_KEYS, SPELL_LEGACY_KEYS, SPELL_BOOLEAN_KEYS,
     SPELL_SHORT_TEXT_KEYS, SUBCLASS_LIMITS, CLASS_RESOURCE_KEY_PATTERN, CLASS_LIMITS, isUserClassId, RACE_LIMITS,
     RACE_KEYS, RACE_TRAIT_KEYS, RACE_TRAIT_LEVELS, RACE_SIZES, RACE_SPEEDS, RACE_DARKVISION, isUserRaceId,
-    BACKGROUND_LIMITS, BACKGROUND_KEYS, BACKGROUND_TOOL_GROUPS, BACKGROUND_SPELL_LISTS, isUserBackgroundId,
+    BACKGROUND_LIMITS, BACKGROUND_KEYS, BACKGROUND_GRANT_KEYS, BACKGROUND_TOOL_GROUPS, BACKGROUND_SPELL_LISTS, isUserBackgroundId,
     CLASS_OPTION_LIMITS, CLASS_OPTION_ID_PATTERN, CLASS_OPTION_KINDS, CLASS_OPTION_KEYS, INVOCATION_ONLY_KEYS,
     METAMAGIC_ONLY_KEYS, CLASS_OPTION_SPELL_USES, CLASS_OPTION_SPELL_ID_PATTERN, GRANTED_SPELL_MAX,
     OPTION_LIBRARY_LIMITS, OPTION_LIBRARY_ATTACH_KINDS, OPTION_LIBRARY_KEYS, LIBRARY_OPTION_KEYS,
@@ -20,7 +20,7 @@ const createUserValidateLibrary = ({
     featTypes, invalidField, invalidWorkId, cleanName, nameBase, cleanItemName, TEXT_CONTROL_CHARS, cleanText, takeExtras,
     normalizeResolutionField, normalizeActionUpgrades, isFeatReference, normalizePrerequisite, CLASS_ID_PATTERN, SPELL_LEVEL_MAX,
     damageTypes, classIds, damageLabel, classLabel, normalizeIdList, isKnownSkill, isKnownTool,
-    normalizeTabletopHint, tabletopHints, normalizeRawKind
+    normalizeTabletopHint, tabletopHints, normalizeRawKind, onlyKeys
   },
   grants: {
     formulaRule, normalizeCombinedUses, normalizeResource, normalizeWorkFields, GRANT_TEXT_NAMES, BUILTIN_STATE_IDS,
@@ -281,6 +281,28 @@ const createUserValidateLibrary = ({
     return name && base && Array.from(base).length <= BACKGROUND_LIMITS.name && !CONTROL_CHARS.test(name) ? name : null;
   }
 
+  // 背景的一項工具。內建清單之後可能變長，和內建工具同名的自填名稱照樣讀入，由編輯器引導改選。
+  function normalizeBackgroundTool(tool) {
+    if (!isPlainObject(tool) || Object.keys(tool).length !== 1) return null;
+    if (Object.hasOwn(tool, "fixed")) return isKnownTool(tool.fixed) ? { fixed: tool.fixed } : null;
+    if (Object.hasOwn(tool, "chooseFrom")) return BACKGROUND_TOOL_GROUPS.includes(tool.chooseFrom) ? { chooseFrom: tool.chooseFrom } : null;
+    const name = typeof tool.name === "string" ? tool.name.trim() : "";
+    return name && Array.from(name).length <= BACKGROUND_LIMITS.toolName && !CONTROL_CHARS.test(name) ? { name } : null;
+  }
+
+  function normalizeBackgroundTools(value, budget) {
+    if (!Array.isArray(value)) {
+      const tool = normalizeBackgroundTool(value);
+      return tool || !Object.hasOwn(Object(value), "name") ? tool
+        : invalidField(budget, "tool", `自填的工具請只填 name，名稱 1～${BACKGROUND_LIMITS.toolName} 字。`);
+    }
+    const tools = value.map(normalizeBackgroundTool);
+    if (tools.length !== BACKGROUND_LIMITS.tools || tools.some(tool => !tool) || new Set(tools.map(tool => JSON.stringify(tool))).size !== tools.length) {
+      return invalidField(budget, "tool", `兩項工具請用陣列列出兩個不同的物件，每個只填 fixed（內建工具）、chooseFrom（${BACKGROUND_TOOL_GROUPS.join("、")}）或 name（自填名稱，最多 ${BACKGROUND_LIMITS.toolName} 字）。只有一項時直接填物件，不提供時省略 tool。`);
+    }
+    return tools;
+  }
+
   function normalizeBackground(value, budget = { left: EXTRA_LIMIT }) {
     if (!isPlainObject(value)) return null;
     const extras = normalizeWorkFields(value, [...BACKGROUND_KEYS], budget);
@@ -294,27 +316,35 @@ const createUserValidateLibrary = ({
       if (!intro) return invalidField(budget, "intro", `請填寫背景介紹，最多 ${BACKGROUND_LIMITS.legacyIntro} 字。`);
     }
     const abilities = value.abilities;
-    if (!Array.isArray(abilities) || abilities.length !== 3 || new Set(abilities).size !== 3 || abilities.some(id => !Object.hasOwn(ABILITY_LABELS, id))) {
+    if (abilities !== undefined && (!Array.isArray(abilities) || abilities.length !== 3 || new Set(abilities).size !== 3
+      || abilities.some(id => !Object.hasOwn(ABILITY_LABELS, id)))) {
       return invalidField(budget, "abilities", `請用陣列列出 3 種不同屬性，可用 ${Object.keys(ABILITY_LABELS).join("、")}。`);
     }
     const skills = value.skills;
     if (!Array.isArray(skills) || skills.length !== 2 || new Set(skills).size !== 2 || !skills.every(isKnownSkill)) {
       return invalidField(budget, "skills", "請用陣列列出 2 種不同的技能。");
     }
-    if (!isPlainObject(value.feat)) return invalidField(budget, "feat", "請用物件指定起源專長，並填入 id。");
-    const featExtras = takeExtras(value.feat, ["id", "spellList"], budget);
-    const featId = value.feat.id;
-    if (!featExtras || !isFeatReference(featId)) return null;
-    if (value.feat.spellList !== undefined && !Object.hasOwn(BACKGROUND_SPELL_LISTS, value.feat.spellList)) return null;
-    const feat = { id: featId, ...(value.feat.spellList ? { spellList: value.feat.spellList } : {}), ...featExtras };
-    const tool = value.tool;
-    if (!isPlainObject(tool) || Object.keys(tool).length !== 1) return null;
-    if (Object.hasOwn(tool, "fixed") ? !isKnownTool(tool.fixed) : !BACKGROUND_TOOL_GROUPS.includes(tool.chooseFrom)) return null;
+    let feat;
+    if (value.feat !== undefined) {
+      if (!isPlainObject(value.feat)) return invalidField(budget, "feat", "請用物件指定起源專長，並填入 id。");
+      const featExtras = takeExtras(value.feat, ["id", "spellList"], budget);
+      const featId = value.feat.id;
+      if (!featExtras || !isFeatReference(featId)) return null;
+      if (value.feat.spellList !== undefined && !Object.hasOwn(BACKGROUND_SPELL_LISTS, value.feat.spellList)) return null;
+      feat = { id: featId, ...(value.feat.spellList ? { spellList: value.feat.spellList } : {}), ...featExtras };
+    }
+    const tool = value.tool === undefined ? undefined : normalizeBackgroundTools(value.tool, budget);
+    if (tool === null) return null;
+    let grants;
+    if (value.grants !== undefined) {
+      grants = onlyKeys(value.grants, BACKGROUND_GRANT_KEYS) ? normalizeGrants(value.grants, budget) : null;
+      if (!grants) return invalidField(budget, "grants", "背景的 grants 只能用 languages 和 languageNames 給語言，至少填一項，寫法同種族特質。不給語言時省略 grants。");
+    }
     if (typeof value.equipmentA !== "string") return null;
     const equipmentA = value.equipmentA.trim() ? cleanText(value.equipmentA, BACKGROUND_LIMITS.legacyEquipmentA) : "";
     if (equipmentA === null) return null;
-    return { id: value.id, name, ...(intro ? { intro } : {}), abilities: [...abilities], feat, skills: [...skills],
-      tool: Object.hasOwn(tool, "fixed") ? { fixed: tool.fixed } : { chooseFrom: tool.chooseFrom }, equipmentA, ...extras };
+    return { id: value.id, name, ...(intro ? { intro } : {}), ...(abilities ? { abilities: [...abilities] } : {}), ...(feat ? { feat } : {}),
+      skills: [...skills], ...(tool ? { tool } : {}), ...(grants ? { grants } : {}), equipmentA, ...extras };
   }
 
   // 先決條件「需要另一個祈喚」寫內建祈喚的名稱（內容庫格式；判斷時換成小節 ID，見 builtinInvocationByName），所以自訂不能和內建同名。

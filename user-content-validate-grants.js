@@ -17,9 +17,9 @@ const createUserValidateGrants = ({
     normalizeWithProperty, cleanToggleStateLabel, invalidField
   }
 }) => {
-  // 先檢查欄位結構。完整作品及上層職業都讀入後，才有足夠資料驗證名稱、循環與型別。
+  // 先檢查欄位結構。完整作品及上層職業都讀入後，才有足夠資料驗證名稱、循環與型別，並以存檔的編號計算 120 字上限。
   const formulaAmount = value => isPlainObject(value) && Object.keys(value).length === 1 &&
-    typeof value.formula === "string" && value.formula.trim() && value.formula.length <= UserFormulas.limits.expr;
+    typeof value.formula === "string" && value.formula.trim() && value.formula.length <= UserFormulas.limits.source;
   const formulaRule = value => value.kind === "formula" && Object.keys(value).length === 2 && formulaAmount({ formula: value.formula });
   // 有作品等級表時保存欄位序號；專長和種族沒有共用表，將級距保存在規則內。
   function normalizeCombinedUses(uses, table) {

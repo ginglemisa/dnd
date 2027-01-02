@@ -103,6 +103,7 @@ html[data-theme="dark"] body {
 .language-section > *,
 .language-base-grid > *,
 .language-field > *,
+.language-slots > *,
 .language-extra-container > *,
 .language-extra-container > div > *,
 .language-extra-row > *,
@@ -1099,6 +1100,19 @@ details > summary::-webkit-details-marker,
 /* 職業特性表：沿用裝備清單的獨立橫向捲動容器，避免擠壓下方內容。 */
 :where(html[data-ui-theme="warm"]) .class-feature-table-wrap {
   border-radius: var(--radius-sm);
+}
+
+/* 特性表下的公式說明：跟著可見寬度換行，不撐寬表格，橫向捲動時停在左側。 */
+.class-feature-table-note {
+  position: sticky;
+  left: 0;
+  width: 0;
+  min-width: 100%;
+  margin: 0;
+  padding: 0.4rem 0.6rem;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
 }
 
 .class-feature-table {
@@ -2749,6 +2763,7 @@ button:disabled {
 
 /* 語言與工具每項一行：來源標籤固定寬度對齊，選單占剩餘空間。 */
 .language-field,
+.language-slots,
 .language-extra-row,
 .tool-proficiency-row {
   display: grid;
@@ -2761,6 +2776,7 @@ button:disabled {
 }
 
 .language-field > label,
+.language-slots > label,
 .language-extra-row > label,
 .tool-proficiency-row > label {
   margin: 0;
@@ -2787,7 +2803,39 @@ button:disabled {
   padding-inline-start: 0.4rem;
 }
 
-/* 自填語言（語言 1、2 選「自填…」）：文字框接在下拉下面、和下拉同一欄（窄時標籤自成一行也跟著），右邊灰字計數「N／8」；
+/* 基本語言格數：− 數字 ＋。收起的選擇仍在時，下面一行說明會保留。 */
+.language-slots__control {
+  display: grid;
+  grid-template-columns: 2.75rem 2.75rem auto 2.75rem;
+  justify-content: start;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.language-slots__button {
+  width: 2.75rem;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0;
+}
+
+.language-slots .language-slots__control > .language-slots__count {
+  width: 100%;
+  height: 2.75rem;
+  margin: 0;
+  padding: 0;
+  text-align: center;
+}
+
+.language-slots__kept {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+
+/* 自填語言與工具（選「自填…」）：文字框接在下拉下面、和下拉同一欄（窄時標籤自成一行也跟著），右邊灰字計數「N／8」；
    名稱和其他語言欄位重複時整行提醒（同給予語言的重複提醒）。 */
 .language-custom {
   grid-column: -2 / -1;
@@ -2905,6 +2953,7 @@ button:disabled {
 
 @container skill-section (max-width: 15rem) {
   .language-field,
+  .language-slots,
   .language-extra-row {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -2921,6 +2970,7 @@ button:disabled {
 
   @media (max-width: 296px) {
     .language-field,
+    .language-slots,
     .language-extra-row {
       grid-template-columns: minmax(0, 1fr);
     }

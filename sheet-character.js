@@ -349,7 +349,11 @@ function keepMissingUserBackgroundOption(select, value) {
 
 // 自訂背景改了（新增、編輯、刪除、其他分頁）：選單、背景頁、專長列、工具列、法術與提醒重算（同換背景，不觸發 change、不動背景選擇記憶）。
 function applyUserBackgroundChange() {
+  // 作品被移除時，背景專長列會跟著重建。重畫前先記下工具與魔法學徒的選擇，補回作品後沿用。
+  // 掛載新的房規庫時選單可能已經換成「找不到」，畫面上的欄位仍是原本的；記過的不覆蓋。
+  const choices = readBackgroundChoiceFields();
   syncUserBackgroundOptions();
+  if (!document.getElementById("background")?.selectedOptions[0]?.savedChoices) keepMissingBackgroundChoices(choices);
   updateBackgroundFeature();
   updateSpellsByClassLevel();
   updateBackgroundToolRow();

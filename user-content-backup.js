@@ -8,7 +8,7 @@ const createUserContentBackup = ({
   store: { getExportState },
   kinds: {
     KINDS, isUserClassId, itemId, USER_CLASS_FEATURE_ID_PATTERN, USER_CLASS_OPTION_ID_PATTERN, isClassPickSource,
-    isUserClassOptionId, isUserCreatureId
+    isUserClassOptionId, isUserCreatureId, isUserBackgroundId
   },
   common: { copyState },
   effects: { resolveGrantedRow },
@@ -150,7 +150,9 @@ const createUserContentBackup = ({
         }
       }
     };
-    scan(character);
+    // 背景的自選語言按作品 ID 保存。只有目前選用的背景算相依，之前選過的不帶。
+    scan(character?.__userContentPicks ? { ...character, __userContentPicks: Object.fromEntries(Object.entries(character.__userContentPicks)
+      .filter(([id]) => !isUserBackgroundId(id) || id === character.background)) } : character);
     // 大括號也用於表格編號及骰式。只在會連結生物的說明文字中解析名稱。
     const addCreatures = texts => referencedCreatureIds(texts, creaturesByName).forEach(add);
     addCreatures(actionDescriptions(character?.__tabletopActionPreferences));
@@ -191,7 +193,10 @@ const createUserContentBackup = ({
 
   // 分享只帶主職能力目前生效的選項與能還原穿戴 UID 的護甲模式。JSON 和自動存檔保留所有選擇。
   function getShareContentPicks(data) {
-    const picks = isPlainObject(data?.__userContentPicks) ? data.__userContentPicks : {};
+    const stored = isPlainObject(data?.__userContentPicks) ? data.__userContentPicks : {};
+    // 自創背景只帶目前選用而且找得到的那一個的自選語言。
+    const picks = Object.fromEntries(Object.entries(stored).filter(([id]) => !isUserBackgroundId(id)
+      || (id === data.background && shownBackgrounds().some(background => background.id === id))));
     if (!Object.keys(picks).some(isClassPickSource)) return picks;
     const active = new Map(classChoiceSources(activeUserClassFeatures(globalScope.getCharacterClassEntries?.(data, { blank: 0 }) || [], picks), picks)
       .map(entry => [entry.id, entry]));
@@ -250,7 +255,7 @@ const createUserContentBackup = ({
     });
     // 自訂背景（第 8 步）：角色的背景欄（#background）的值（含本機搬家還沒寫進內容庫的）；起源專長是自創專長時一起帶，分享頁才給得出背景專長。
     const backgrounds = shownBackgrounds().filter(background => used.has(background.id));
-    backgrounds.forEach(background => used.add(background.feat.id));
+    backgrounds.forEach(background => { if (background.feat) used.add(background.feat.id); });
     const feats = session.state.feats.filter(feat => used.has(feat.id));
     // 自訂子職：角色的子職欄（#subclass）的值。
     const subclasses = (session.state.subclasses || []).filter(subclass => used.has(subclass.id));

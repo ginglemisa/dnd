@@ -533,6 +533,8 @@
       cancelRoll();
       let rolls = [];
       let sortedRolls = [];
+      // 背景不提供屬性加值時收起加值區。已存的加值選擇留在紀錄裡，換回有加值的背景時沿用。
+      const noBonusNote = String(options.noBonusNote || "");
       const form = document.createElement("form");
       form.className = "dice-ability-form";
       form.innerHTML = `
@@ -552,6 +554,11 @@
         </fieldset>
         <p class="dice-ability-status" aria-live="polite"></p>
         <button type="submit" class="dice-ability-apply" disabled>套用至角色卡</button>`;
+      if (noBonusNote) {
+        const background = form.querySelector(".dice-ability-background");
+        background.hidden = true;
+        background.after(Object.assign(document.createElement("p"), { className: "dice-ability-hint dice-ability-no-bonus", textContent: noBonusNote }));
+      }
       const results = form.querySelector(".dice-ability-results");
       const rerollButton = form.querySelector(".dice-ability-reroll");
       const startButton = document.createElement("button");
@@ -587,9 +594,9 @@
       };
       const getBonuses = () => form.querySelector('input[name="ability-bonus-pattern"]:checked').value.split(",").map(Number);
       const getScores = () => {
-        const increments = getBonuses();
+        const increments = noBonusNote ? [] : getBonuses();
         return Object.fromEntries(abilities.map(({ key }, index) => [key,
-          rolls[Number(assignments[index].value)].total + bonuses.reduce((sum, select, i) => sum + (select.value === key ? increments[i] : 0), 0)
+          rolls[Number(assignments[index].value)].total + bonuses.reduce((sum, select, i) => sum + (select.value === key ? increments[i] || 0 : 0), 0)
         ]));
       };
       const updateForm = () => {
@@ -604,13 +611,13 @@
           select.previousElementSibling.textContent = isActive ? `+${increments[index]}` : "不加值";
         });
         populateRemaining(bonuses, abilities.map(ability => ({ value: ability.key, label: ability.label })), "選屬性");
-        const activeBonuses = bonuses.filter((_, index) => increments[index] > 0);
+        const activeBonuses = noBonusNote ? [] : bonuses.filter((_, index) => increments[index] > 0);
         const complete = rolls.length === 6 && [...assignments, ...activeBonuses].every(select => select.value !== "");
         form.querySelector(".dice-ability-apply").disabled = !complete;
         const scores = complete ? getScores() : null;
         form.querySelector(".dice-ability-status").textContent = complete
           ? abilities.map(({ key, label }) => `${label} ${scores[key]}`).join(" · ")
-          : `分配六個數值，並選擇${activeBonuses.length === 3 ? "三" : "兩"}個不同的背景屬性。`;
+          : noBonusNote ? "分配六個數值。" : `分配六個數值，並選擇${activeBonuses.length === 3 ? "三" : "兩"}個不同的背景屬性。`;
         rerollButton.hidden = rolls.length !== 6;
         // 重擲動畫期間不寫入，中途關閉時保留上一次的結果。
         if (rolls.length === 6) saveAbilityRoll({
@@ -665,7 +672,7 @@
         const session = abilitySession;
         const confirmed = window.AppDialog ? await window.AppDialog.requestDecision({
           title: "重新擲骰？",
-          message: "目前的六個數值會換成新擲出的結果，屬性分配要重選，背景加值保留。舊的數值仍可在擲骰紀錄查看。",
+          message: `目前的六個數值會換成新擲出的結果，屬性分配要重選${noBonusNote ? "" : "，背景加值保留"}。舊的數值仍可在擲骰紀錄查看。`,
           cancelLabel: "取消",
           confirmLabel: "重新擲骰",
           trigger: rerollButton
@@ -682,11 +689,11 @@
       form.addEventListener("submit", event => {
         event.preventDefault();
         const increments = getBonuses();
-        const activeBonuses = bonuses.filter((_, index) => increments[index] > 0);
+        const activeBonuses = noBonusNote ? [] : bonuses.filter((_, index) => increments[index] > 0);
         if (rolls.length !== 6 || [...assignments, ...activeBonuses].some(select => select.value === "")) return;
         options.onApply(getScores());
         closeModal();
-        window.AppDialog?.notify("已套用六項屬性，含背景加值。", { tone: "success" });
+        window.AppDialog?.notify(noBonusNote ? "已套用六項屬性。" : "已套用六項屬性，含背景加值。", { tone: "success" });
       });
       abilitySession = { form };
       currentRoll = null;

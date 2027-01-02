@@ -68,7 +68,7 @@ const UserFormulaLinks = (() => {
     onHit: { escapeDc: true, until: "text" }, multiattack: { count: true },
     save: { dc: true, targetText: "text", failure: damage, onFail: { until: "text" } } };
   const schemas = {
-    classes: { features: feature }, subclasses: { features: feature },
+    classes: { features: feature, spellcasting: { prepared: bonus } }, subclasses: { features: feature },
     optionLibraries: { resource, options: { ...tips, ...benefits, text: true, actions, use: roll } },
     classOptions: { ...tips, ...benefits, text: true, actions, ...roll },
     feats: { ...benefits, resource, actions, optionSet, effects: { ...tips, text: true } },
@@ -159,6 +159,12 @@ const UserFormulaLinks = (() => {
     return next;
   }
 
+  // 第 11 版的背景會原樣保留不認得的 grants。第 12 版開始給予語言，先把舊資料移到保留鍵。
+  function reserveBackgroundGrants(library) {
+    return Array.isArray(library.backgrounds)
+      ? { ...library, backgrounds: library.backgrounds.map(work => preserve(work, ["grants"])) } : { ...library };
+  }
+
   const disallowedAbility = (name, includeModifiers) => /^(?:DC)?(?:力量|敏捷|體質|智力|感知|魅力)(?:值|DC)?$/u.test(name)
     && (includeModifiers || name.length > 2);
 
@@ -212,12 +218,14 @@ const UserFormulaLinks = (() => {
         if (prose && !work.formulaSeq && !text.includes("〔主職・#")) return;
         const optionCount = path.endsWith(".optionSet.count.formula");
         const passive = /(?:^|\.)(acBonus|speedBonus|checkBonus|saveBonus|initiativeBonus|attackBonus)\.(value|attack|damage)\.formula$/u.test(path);
-        if ((optionCount || passive) && UserFormulas.dependencies(text, context).some(name =>
+        const prepared = path === "spellcasting.prepared[0].value.formula";
+        if ((optionCount || passive || prepared) && UserFormulas.dependencies(text, context).some(name =>
           /^(?:法術(?:DC|攻擊|命中)|本次消耗)$/u.test(name) || disallowedAbility(name, optionCount))) {
-          issue = fail(path, optionCount ? "可選項數只可依等級、成長表或基礎熟練加值計算。" : "給予加值只可使用等級、成長表、熟練與屬性調整值。");
+          issue = fail(path, optionCount ? "可選項數只可依等級、成長表或基礎熟練加值計算。"
+            : prepared ? "準備法術數只可使用等級、成長表、熟練與屬性調整值。" : "給予加值只可使用等級、成長表、熟練與屬性調整值。");
           return;
         }
-        if (!prose && !passive && !optionCount && !hasRef && !["dcFormula","amountFormula"].includes(key) && row.kind !== "formula"
+        if (!prose && !passive && !optionCount && !prepared && !hasRef && !["dcFormula","amountFormula"].includes(key) && row.kind !== "formula"
           && !path.endsWith("Cost.formula") && !path.includes(".recover.") && !text.includes("{本次消耗}")) return;
         const useSpend = canSpend && selectable && !path.endsWith("maxCost.formula");
         const vars = useSpend ? { ...names, ...spendName } : names;
@@ -339,5 +347,5 @@ const UserFormulaLinks = (() => {
       }
     };
   }
-  return Object.freeze({ migrate, inspect, api, referenceTexts, optionFormulaTable });
+  return Object.freeze({ migrate, reserveBackgroundGrants, inspect, api, referenceTexts, optionFormulaTable });
 })();

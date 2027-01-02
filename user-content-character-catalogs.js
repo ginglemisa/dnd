@@ -164,7 +164,7 @@ const createUserCharacterCatalogs = ({
     section.className = "class-feature-section user-race-trait";
     section.dataset.userFeature = raceTraitId(race, trait);
     section.appendChild(element("h3", "", `${trait.name}${raceLevelText(trait)}`));
-    appendSubclassFeatureBody(section, trait, picks, null, race);
+    appendSubclassFeatureBody(section, trait, picks, { work: race }, race);
     return section;
   }
 
@@ -195,6 +195,12 @@ const createUserCharacterCatalogs = ({
 
   const raceResistances = row => fixedPart(row.grants?.resistances).map(type => `${damageLabel(type)}抗性`);
 
+  // 公式次數在目前角色身上的值；算不出來時「—」。
+  function raceFormulaUses(race, formula) {
+    const result = globalScope.UserContent.evaluateFormula(formula, race);
+    return result.ok && result.kind === "number" ? result.value : "—";
+  }
+
   // PDF 種族特質欄（12.5、21.24）：黑暗視覺 → 固定的傷害抗性 → 每項特質一行名稱（有次數的下一行「限用N次」）；3、5 級的照角色等級出現。
   function racePdfLines(race) {
     const gated = (trait, lines) => trait.level > 1 || trait.modeCondition
@@ -207,7 +213,7 @@ const createUserCharacterCatalogs = ({
     race.traits.forEach(trait => {
       const rule = trait.resource?.uses;
       const uses = !rule ? [] : rule.kind === "fixed" ? [`限用${rule.count}次`] : rule.kind === "proficiency" ? ["限用{proficiency}次"]
-        : rule.kind === "formula" ? ["次數：" + UserFormulas.decode(rule.formula, race)]
+        : rule.kind === "formula" ? ["次數：" + raceFormulaUses(race, rule.formula)]
         : [`次數：${ABILITY_LABELS[rule.ability]}調整值＋${rule.kind === "abilityFixed" ? rule.bonus : "等級成長表數字"}${rule.minimum ? `（至少 ${rule.minimum}）` : ""}`];
       lines.push(...gated(trait, [trait.name, ...uses]));
       for (const option of trait.optionSet?.items || []) {
@@ -220,22 +226,26 @@ const createUserCharacterCatalogs = ({
     return lines;
   }
 
-  const raceTraitText = (race, trait, picks = []) => textBlocks(describeUserText(fillGrantNames(trait.text, trait.grants, picks), { work: race }))
-    .filter(block => block.kind !== "spacer").map(block => plainInline(block.text)).join("\n");
+  // print（PDF 詳頁）：名稱與公式換成目前角色的數字；角色卡照舊顯示名稱。
+  function raceTraitText(race, trait, picks = [], print = false) {
+    const text = fillGrantNames(trait.text, trait.grants, picks);
+    return textBlocks(print ? substituteUserText(text, getUserTextValues(), { work: race }) : describeUserText(text, { work: race }))
+      .filter(block => block.kind !== "spacer").map(block => plainInline(block.text)).join("\n");
+  }
 
   // 首頁的名稱和抗性可能被截短。詳頁依匯出時的選項重建，沿用角色卡對失效或超額選項的判斷。
   function racePdfDetail(race, id, level, picks = {}) {
     const trait = race.traits.find(item => raceTraitId(race, item) === id);
     if (!trait) return "";
     const state = subclassOptionState(race, trait, id, level, picks.options || []);
-    const lines = [raceTraitText(race, trait, [picks]), ...raceResistances(trait)];
+    const lines = [raceTraitText(race, trait, [picks], true), ...raceResistances(trait)];
     const grants = cleanPicks(trait.grants, picks);
     for (const group of subclassPickGroups(trait)) {
       const labels = grants[group.key].map(value => group.options.find(option => option.value === value)?.label).filter(Boolean);
       if (labels.length) lines.push(`已選${group.label}：${labels.join("、")}`);
     }
     for (const { item } of effectiveSubclassOptions(state)) {
-      lines.push(`已選：${item.name}`, raceTraitText(race, item), ...raceResistances(item));
+      lines.push(`已選：${item.name}`, raceTraitText(race, item, [], true), ...raceResistances(item));
     }
     return lines.filter(Boolean).join("\n");
   }
@@ -251,7 +261,8 @@ const createUserCharacterCatalogs = ({
         Object.defineProperty(actions, `${id}-a${action.n}`, { enumerable: true, get: () => ({ text: renderUserFeatureTabletopText(id, trait.text) }) });
       });
     });
-    return { html: raceHtml(race), traits, actions, pdf: { lines: racePdfLines(race),
+    // PDF 行在匯出時才算，次數公式用匯出當下的角色。
+    return { html: raceHtml(race), traits, actions, pdf: { get lines() { return racePdfLines(race); },
       traitDetail: (id, level, picks) => racePdfDetail(race, id, level, picks) } };
   }
 
@@ -387,23 +398,28 @@ const createUserCharacterCatalogs = ({
   const escapeBackgroundHtml = text => String(text).replace(/[&<>"']/gu, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[character]);
   const toolGroupOf = id => (globalScope.ToolProficiencyCatalog?.groups || []).find(group => group.id === id) || null;
 
-  // 起源專長的名稱（背景頁、總覽）：魔法學徒帶預設法術列表「魔法學徒（牧師）」（同內建侍僧）；找不到時照「找不到」寫。
+  // 起源專長的名稱（背景頁、總覽）：魔法學徒帶預設法術列表「魔法學徒（牧師）」（同內建侍僧）；找不到時照「找不到」寫。作者沒有提供時是空字串。
   function backgroundFeatText(background) {
-    const id = background.feat.id;
+    const id = background.feat?.id;
+    if (!id) return "";
     if (!globalScope.getFeatRules?.(id)) return FEAT_ID_PATTERN.test(id) ? "找不到的自創專長" : `找不到的專長「${id}」`;
     const name = globalScope.getFeatName?.(id) || id;
     return background.feat.spellList ? `${name}（${BACKGROUND_SPELL_LISTS[background.feat.spellList]}）` : name;
   }
-  // 固定工具寫名稱，擇一工具與內建背景共用目錄摘要。
+  const backgroundTools = background => background.tool ? [].concat(background.tool) : [];
+  // 固定與自填工具寫名稱，擇一工具與內建背景共用目錄摘要。作者沒有提供時是空字串。
   function backgroundToolText(background) {
-    return background.tool.fixed || toolGroupOf(background.tool.chooseFrom)?.chooseOneText || "";
+    return backgroundTools(background).map(tool => tool.fixed || tool.name || toolGroupOf(tool.chooseFrom)?.chooseOneText || "").filter(Boolean).join("、");
   }
+  const backgroundAbilityText = background => (background.abilities || []).map(id => ABILITY_LABELS[id]).join("、");
 
+  // abilities、feat、tool 沒有寫代表作者不提供，規則也不帶這一欄。讀工具一律經 getBackgroundTools()。
   function toBackgroundRules(background) {
+    const { abilities, feat, tool } = background;
     return {
-      name: background.name, nameEn: background.nameEn, source: "user", abilities: [...background.abilities],
-      feat: { id: background.feat.id, ...(background.feat.spellList ? { spellList: background.feat.spellList } : {}) },
-      skills: [...background.skills], tool: background.tool.fixed ? { fixed: background.tool.fixed } : { chooseFrom: background.tool.chooseFrom },
+      name: background.name, nameEn: background.nameEn, source: "user", ...(abilities ? { abilities: [...abilities] } : {}),
+      ...(feat ? { feat: { id: feat.id, ...(feat.spellList ? { spellList: feat.spellList } : {}) } } : {}),
+      skills: [...background.skills], ...(tool ? { tool: copyState(tool) } : {}),
       // 裝備 (A) 是自由文字（玩家自己加進物品欄），只有 (B) 能點；A 留空的形狀給起始裝備視窗讀。
       equipment: { A: { items: [], gold: 0 }, B: { gold: BACKGROUND_GOLD_B } }
     };
@@ -411,9 +427,9 @@ const createUserCharacterCatalogs = ({
 
   // backgroundText 的形狀（給讀取 API；背景頁不走這裡）：玩家的文字一律跳脫，接到 innerHTML 也不會變成標籤。
   function toBackgroundText(background) {
-    const group = background.tool.chooseFrom ? toolGroupOf(background.tool.chooseFrom) : null;
+    const group = toolGroupOf(backgroundTools(background).find(tool => tool.chooseFrom)?.chooseFrom);
     return {
-      abilities: background.abilities.map(id => ABILITY_LABELS[id]).join("、"),
+      abilities: backgroundAbilityText(background),
       feat: escapeBackgroundHtml(backgroundFeatText(background)),
       skills: background.skills.map(skill => `<span class="skill-tip" data-skill="${escapeBackgroundHtml(skill)}">${escapeBackgroundHtml(skill)}</span>`).join("、"),
       tool: escapeBackgroundHtml(backgroundToolText(background)),
@@ -492,9 +508,10 @@ const createUserCharacterCatalogs = ({
       tip.dataset.skill = skill;
       skills.push(tip);
     });
-    guide.append(nameRow, labeledRow("屬性", document.createTextNode(background.abilities.map(id => ABILITY_LABELS[id]).join("、"))),
-      labeledRow("專長", document.createTextNode(backgroundFeatText(background))), labeledRow("技能熟練", ...skills),
-      labeledRow("工具熟練", document.createTextNode(backgroundToolText(background))));
+    const textRows = (label, text) => text ? [labeledRow(label, document.createTextNode(text))] : [];
+    const languageText = background.grants ? grantsText(background.grants, [], { compact: true }).replace(/^語言：/u, "") : "";
+    guide.append(nameRow, ...textRows("屬性", backgroundAbilityText(background)), ...textRows("專長", backgroundFeatText(background)),
+      labeledRow("技能熟練", ...skills), ...textRows("工具熟練", backgroundToolText(background)), ...textRows("語言", languageText));
     const equipment = element("div", "background-guide-block background-guide-section user-background-page");
     const rowA = document.createElement("div");
     rowA.append(element("strong", "", "(A) "));
@@ -508,7 +525,15 @@ const createUserCharacterCatalogs = ({
     rowB.append(strongB, document.createTextNode(`${BACKGROUND_GOLD_B} 金幣`));
     equipment.append(labeledRow("裝備", document.createTextNode("A、B 二擇一")), rowA, rowB,
       element("div", "starting-equipment-hint", "＊點按 (B) 取得 50 金幣；裝備 (A) 請自己加進物品欄"));
-    const nodes = [guide, equipment];
+    const nodes = [guide];
+    // 自選語言的下拉只放在角色目前這個背景的頁面；看別的背景時是只有文字的版本。
+    if (background.grants && container.id === "backgroundFeatures" && value === document.getElementById("background")?.value) {
+      const picks = element("div", "user-background-picks");
+      picks.dataset.userFeature = background.id;
+      renderUserFeatureSection(picks);
+      if (picks.childElementCount) nodes.push(picks);
+    }
+    nodes.push(equipment);
     if (background.intro) {
       const description = element("div", "background-guide-description user-background-intro");
       appendLines(description, background.intro);
@@ -520,22 +545,35 @@ const createUserCharacterCatalogs = ({
     container.replaceChildren(...nodes);
   }
 
-  /** 缺項提醒：角色選的自訂背景，起源專長找不到（背景專長先不給）。前往數值頁的背景選單。 */
+  const selectedBackground = () => typeof document === "undefined" ? null
+    : backgroundById(document.getElementById("background")?.value || "");
+
+  /** 背景這一種效果來源（character-rules.js 的 getActiveEffectSources() 讀）：目前選用而且找得到的自創背景給的語言。 */
+  function getActiveBackgroundEffectSources() {
+    const background = selectedBackground();
+    if (!background?.grants) return [];
+    const picks = cleanPicks(background.grants, session.subclassPicks[background.id] || {});
+    return [{ source: { kind: "background", id: background.id, label: background.name },
+      effects: resolveGrants(background.grants, picks), picks }];
+  }
+
+  /** 缺項提醒：角色選的自訂背景，起源專長找不到（背景專長先不給）、自選語言還沒選完。前往數值頁的背景選單。 */
   function getBackgroundIssues() {
-    if (typeof document === "undefined") return [];
-    const background = backgroundById(document.getElementById("background")?.value || "");
-    if (!background || globalScope.getFeatRules?.(background.feat.id)) return [];
-    return [{ message: `自創背景「${background.name}」的起源專長已不在資料庫，暫時不會給予專長。請到「自創房規資料庫」為這個背景改選起源專長。` }];
+    const background = selectedBackground();
+    if (!background) return [];
+    const issues = !background.feat || globalScope.getFeatRules?.(background.feat.id) ? []
+      : [{ message: `自創背景「${background.name}」的起源專長已不在資料庫，暫時不會給予專長。請到「自創房規資料庫」為這個背景改選起源專長。` }];
+    return [...issues, ...grantPickIssues(background.id, background, `${background.name}（背景）：`)];
   }
 
   // 內容庫裡把這個專長當起源專長的自訂背景（刪除專長、改類別時擋下）。
-  const backgroundsUsingFeat = featId => (session.state.backgrounds || []).filter(background => background.feat.id === featId);
+  const backgroundsUsingFeat = featId => (session.state.backgrounds || []).filter(background => background.feat?.id === featId);
   const backgroundInUse = backgroundId => typeof document !== "undefined" && document.getElementById("background")?.value === backgroundId;
   // 角色目前的背景（找得到的自訂背景）用這個專長當起源專長：總覽的「這個角色：使用中」。
   const featUsedBySelectedBackground = featId => {
     if (typeof document === "undefined") return false;
     const background = backgroundById(document.getElementById("background")?.value || "");
-    return Boolean(background && background.feat.id === featId);
+    return Boolean(background?.feat && background.feat.id === featId);
   };
 
   const creatureById = id => (session.state.creatures || []).find(creature => creature.id === id) || null;
@@ -785,11 +823,12 @@ const createUserCharacterCatalogs = ({
    * 物品詳情（魔法商店的 renderDetail 交給這裡；物品欄視窗與分享頁共用）：說明（純文字，數值填空寫成說明）、
    * 「效果：…」一行，以及「到「自創房規資料庫」編輯 ›」（分享模式沒有）。玩家的文字一律 textContent。找不到作品時回傳 false。
    */
-  function renderUserItemDetail(container, itemId, { readOnly = false } = {}) {
+  function renderUserItemDetail(container, itemId, { readOnly = false, print = false } = {}) {
     const item = itemById(itemId);
     if (!item || typeof document === "undefined") return false;
     appendEnglishName(container, item.nameEn);
-    if (item.text) appendClassText(container, describeUserText(item.text, { work: item }));
+    // print（PDF）：名稱與公式換成目前角色的數字。
+    if (item.text) appendClassText(container, print ? substituteUserText(item.text, getUserTextValues(), { work: item }) : describeUserText(item.text, { work: item }));
     if (item.transformationCr && !item.hideGrantLine) {
       const { target, maxCr } = item.transformationCr;
       const label = target === "all" ? "全部變身能力" : target === "druid-wild-shape" ? "荒野形態"
@@ -873,7 +912,8 @@ const createUserCharacterCatalogs = ({
     spellClassText, getSpellClassOptions, detach, attach, raceById, characterLevelForRace, activeRaceTraits,
     getActiveRaceEffectSources, getRacePickIssues, MISSING_RACE_TEXT, decorateRaceFeatures, getRaceSelectOptions,
     shownBackgrounds, builtinBackgroundNameList, MAGIC_INITIATE_ID, toolGroupOf, setTransientBackgrounds,
-    getBackgroundSelectOptions, MISSING_BACKGROUND_TEXT, renderBackgroundFeature, getBackgroundIssues,
+    getBackgroundSelectOptions, MISSING_BACKGROUND_TEXT, renderBackgroundFeature, getBackgroundIssues, backgroundById,
+    getActiveBackgroundEffectSources,
     backgroundsUsingFeat, backgroundInUse, featUsedBySelectedBackground, creatureById, toCreatureCard,
     creatureMetaText, userRuleReferenceIds, creatureNameReferences, referencedCreatureIds,
     itemCatalogName, itemById, toItemRule, getActiveItemEffectSources, getUserItemHintEntries,

@@ -6,7 +6,7 @@ const CHARACTER_DATA_LIMITS = Object.freeze({ bytes: 2 * 1024 * 1024, rows: 100,
 // 單純新增欄位（舊資料沒有就用預設值）不用加。比目前還新的版本不載入。
 // 各區塊自己的 version（__inventory、__spellManagement 等）與分享專用的 __shareStateVersion 照舊，各管各的。
 const CHARACTER_STATE_VERSION_KEY = "__saveVersion";
-const CHARACTER_STATE_VERSION = 12;
+const CHARACTER_STATE_VERSION = 13;
 const PROTECTED_AUTO_SAVE_MARKER = JSON.stringify({ [CHARACTER_STATE_VERSION_KEY]: CHARACTER_STATE_VERSION, __autosaveProtected: true });
 // 計數類的勾選框（法術位、種族的次數資源、免費施法次數）：畫面是一格一個勾選框，存檔只記每一組勾了幾格（0 省略），
 // 讀檔時從左邊填回，所以加減格子不影響存檔格式。勾選框的 id 與結構不變，只有收集與還原這一層換算。
@@ -283,6 +283,9 @@ const CHARACTER_STATE_MIGRATIONS = Object.freeze([
   // 10 → 11：舊頁面找不到自創專長的開關狀態，會在還原後將它移除。
   data => data,
   // 11 → 12：保護自創種族的開關狀態。
+  data => data,
+  // 12 → 13：內容不變。舊頁面不認得第 3 格以後的語言、背景第 2 項工具、背景自選語言與自填工具名稱，存回時會丟掉。
+  // 舊檔沒有 base-language-count，由還原流程當作 2 格。
   data => data
 ]);
 function getCharacterStateVersion(data) {

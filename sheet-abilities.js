@@ -17,10 +17,17 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
     element.textContent = element.dataset.pointBudget === "wide" ? fullWidthBudget : POINT_BUDGET;
   });
   pointBuyModal.querySelector(".point-buy-modal-card").setAttribute("aria-label", `${POINT_BUDGET} 點購買屬性`);
-  pointBuyModal.querySelector(".point-buy-rule").textContent =
-    `基礎值 ${BASE_MIN}～${BASE_MAX}，總點數上限 ${POINT_BUDGET}。背景額外加值 ${BONUS.budget} 點（單項最多 +${BONUS.max}）。`;
+  const baseRule = `基礎值 ${BASE_MIN}～${BASE_MAX}，總點數上限 ${POINT_BUDGET}。`;
+  const bonusRule = `背景額外加值 ${BONUS.budget} 點（單項最多 +${BONUS.max}）。`;
+  const NO_BACKGROUND_BONUS_TEXT = "這個背景不提供屬性加值。種族有加值時，請自行加到屬性欄。";
+  pointBuyModal.querySelector(".point-buy-rule").textContent = baseRule + bonusRule;
   // 購點的背景（內建與自創背景）；可加值的屬性取自背景規則（getBackgroundRules）。
   const getPointBuyBackgroundAbilities = (background) => getBackgroundRules(background)?.abilities || [];
+  // 背景找得到但不提供屬性加值（自創背景可以省略）。還沒選背景或找不到時照舊。
+  const withoutBackgroundBonus = (background) => {
+    const rules = getBackgroundRules(background);
+    return Boolean(rules) && !rules.abilities;
+  };
   const pointBuyState = {
     base: Object.fromEntries(abilities.map(key => [key, BASE_MIN])),
     bonus: Object.fromEntries(abilities.map(key => [key, 0]))
@@ -195,6 +202,13 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
 
   function syncPointBuyHeader() {
     if (!pointBuyHint) return;
+    const noBonus = withoutBackgroundBonus(pointBuyBackgroundSelect?.value || "");
+    pointBuyModal.querySelector(".point-buy-modal-card").classList.toggle("point-buy-modal-card--no-bonus", noBonus);
+    pointBuyModal.querySelector(".point-buy-rule").textContent = noBonus ? baseRule : baseRule + bonusRule;
+    if (noBonus) {
+      pointBuyHint.textContent = NO_BACKGROUND_BONUS_TEXT;
+      return;
+    }
     const allowed = getBackgroundBonusAbilities();
     const hasBackground = allowed.length === 3;
     pointBuyHint.textContent = hasBackground
@@ -207,6 +221,7 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
     const allowed = new Set(getBackgroundBonusAbilities());
     const bonusTotal = abilities.reduce((sum, key) => sum + pointBuyState.bonus[key], 0);
     const spent = getSpentPoints();
+    const noBonus = withoutBackgroundBonus(pointBuyBackgroundSelect?.value || "");
 
     pointBuyRows.innerHTML = abilities.map((key) => {
       const baseValue = pointBuyState.base[key];
@@ -218,7 +233,7 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
       const canMinusBonus = bonusEnabled && bonusValue > 0;
       const canPlusBonus = bonusEnabled && bonusValue < BONUS.max && bonusTotal < BONUS.budget;
       return `
-        <div class="point-buy-row ${bonusEnabled ? "" : "point-buy-row--bonus-locked"}" data-ability="${key}">
+        <div class="point-buy-row ${bonusEnabled || noBonus ? "" : "point-buy-row--bonus-locked"}" data-ability="${key}">
           <div class="point-buy-ability">${abilityLabels[key]}</div>
           <div class="point-buy-control-group">
             <button type="button" class="point-buy-step" data-action="base-dec" data-ability="${key}" ${canMinusBase ? "" : "disabled"}>▼</button>
@@ -278,12 +293,16 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
     } catch (_error) {
       record = null;
     }
+    // 紀錄的背景後來改成不提供加值時，基礎值照留，加值歸零。
+    if (record?.bonus && withoutBackgroundBonus(record.background)) record.bonus = Object.fromEntries(abilities.map(key => [key, 0]));
     const saved = isValidPointBuyRecord(record) ? record : null;
+    // 角色目前的背景不提供加值時直接帶入，玩家才看得到要自行加種族加值，套用後也不會換掉背景。其他背景維持在視窗裡選。
+    const current = withoutBackgroundBonus(backgroundSelect?.value || "") ? backgroundSelect.value : "";
     for (const key of abilities) {
       pointBuyState.base[key] = saved ? saved.base[key] : BASE_MIN;
-      pointBuyState.bonus[key] = saved ? saved.bonus[key] : 0;
+      pointBuyState.bonus[key] = saved && !current ? saved.bonus[key] : 0;
     }
-    if (pointBuyBackgroundSelect) pointBuyBackgroundSelect.value = saved?.background || "";
+    if (pointBuyBackgroundSelect) pointBuyBackgroundSelect.value = current || saved?.background || "";
     resetPointBuyPresetStatus();
     renderPointBuyRows();
     pointBuyOpeningSnapshot = JSON.stringify(getPointBuySnapshot());
@@ -400,6 +419,7 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
     window.DiceRoller?.rollAbilities({
       trigger: triggerButton,
       abilities: abilities.map(key => ({ key, label: abilityLabels[key] })),
+      noBonusNote: withoutBackgroundBonus(backgroundSelect?.value || "") ? NO_BACKGROUND_BONUS_TEXT : "",
       onApply(scores) {
         for (const key of abilities) {
           const field = document.getElementById(key);

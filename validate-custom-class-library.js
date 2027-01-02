@@ -327,7 +327,8 @@ const unusedSpell = { ...craftedSpell, spellId: unusedSpellId, nameZh: "亮面�
   const invalidAbility = cast({ ability: "luck" });
   assert.equal(invalidAbility.status, "invalid");
   assert.equal(invalidAbility.path, "classes[0]");
-  assert.equal(cast({ prepared: [{ level: 2, value: 3 }] }).path, "classes[0]");
+  assert.equal(cast({ cantrips: [], prepared: [{ level: 2, value: 3 }] }).status, "ok", "可從 2 級以後才開始施法");
+  assert.equal(cast({ prepared: [] }).path, "classes[0]");
   assert.equal(cast({ prepared: [{ level: 1, value: 3 }, { level: 2, value: 2 }] }).path, "classes[0]");
   assert.equal(cast({ cantrips: [{ level: 1, value: 7 }] }).path, "classes[0]");
   assert.equal(cast({ spells: ["light", "light"] }).path, "classes[0]");
@@ -395,6 +396,7 @@ const unusedSpell = { ...craftedSpell, spellId: unusedSpellId, nameZh: "亮面�
 }
 
 verifyUserValidation({ api, inside, own, readStored: () => stored });
+require("./tools/regression-library-formats").verifyLibraryFormats({ api, context, inside, own, record, caster });
 require("./tools/regression-formula-links").verifyFormulaLinks({ api, context, own, inside, inspect, replace, record, subclass, optionLibrary });
 
 // 編號可能比名稱長。新增、補回主職和合併都必須先驗證整庫實際寫入的值，失敗不得改動原庫。

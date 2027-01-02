@@ -80,10 +80,11 @@ const createUserEditorFields = ({
     if (input.id) output.id = `${input.id}-counter`;
     counters.set(input, output);
     const update = () => {
-      const max = input.dataset.formulaField === "dice" && globalScope.UserFormulaEditor.isFormulaDice(input)
-        ? UserFormulas.limits.expr : limit();
-      output.textContent = `${input.value.length}／${max}`;
-      output.classList.toggle("user-content-counter--full", input.value.length >= max);
+      const formula = input.dataset.formulaField === "dice" && globalScope.UserFormulaEditor.isFormulaDice(input);
+      const max = formula ? UserFormulas.limits.expr : limit();
+      const length = formula ? globalScope.UserFormulaEditor.storedLength(input) : input.value.length;
+      output.textContent = `${length}／${max}`;
+      output.classList.toggle("user-content-counter--full", length >= max);
     };
     input.addEventListener("input", update);
     refreshCounters.set(input, update);

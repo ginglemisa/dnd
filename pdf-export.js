@@ -2063,8 +2063,15 @@
       fields[name] = truncateTextToWidth(text, font, size, width);
     };
     for (const [name, title] of [['language1', '語言'], ['weaponsProficiency1', '武器熟練'], ['toolsProficiency1', '工具熟練']]) {
-      const width = layout.fieldAdjustments[name]?.width || getTextFieldRectangle(form.getTextField(name)).width;
-      checkWidth(payload, name, title, width - layout.horizontalPadding, layout.truncateAtMinimumFields[name] || 7);
+      const field = form.getTextField(name);
+      const width = layout.fieldAdjustments[name]?.width || getTextFieldRectangle(field).width;
+      const size = layout.truncateAtMinimumFields[name] || 7;
+      const text = payload[name];
+      if (!text || font.widthOfTextAtSize(text, size) <= width - layout.horizontalPadding) continue;
+      // 主欄放不下時全文另列。主欄留摘要和頁碼，留白要同初繪時（含框線），免得頁碼又被截掉。
+      const border = field.acroField.getWidgets()[0].getBorderStyle?.()?.getWidth?.() ?? 0;
+      overflow.push({ title, text, guideField: name,
+        summary: { size, width: width - Math.max(layout.horizontalPadding, 2 * (border + 1)) } });
     }
     // 攻擊欄的傷害戲法不再出現在法術表。長名優先借用同列備註，
     // 若兩者放不下就另列全文，保留原備註與來源。
@@ -2132,7 +2139,11 @@
     const attackGuides = {};
     for (const item of overflow) {
       if (item.field) payload[item.field] = `${item.title}見第 ${firstPage.notes} 頁起`;
-      if (item.guideField) {
+      if (item.summary) {
+        const { size, width } = item.summary;
+        const guide = `見第${firstPage[item.guideField]}頁`;
+        payload[item.guideField] = truncateTextToWidth(item.text, font, size, width - font.widthOfTextAtSize(guide, size)) + guide;
+      } else if (item.guideField) {
         const page = firstPage[item.guideField];
         const guide = page < 100 ? `見第${page}頁` : `第${page}頁`;
         if (profile.flattenForm) payload[item.guideField] = guide;

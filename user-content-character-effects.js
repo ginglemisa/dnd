@@ -24,7 +24,7 @@ const createUserCharacterEffects = ({
   },
   templates: {
     DICE_TOTAL_LIMIT, parseDiceTemplate, resolveDiceTemplate, describeSkippedDice, nameInfo, describeUserText,
-    substituteUserText, classOptionNameContext, subclassNameContext
+    substituteUserText, classOptionNameContext, subclassNameContext, describeDiceText
   },
   classValidation: { subclassActionTarget, OPTION_CHANGE_LABELS },
   getCharacterClasses,
@@ -63,7 +63,8 @@ const createUserCharacterEffects = ({
     return parts.length % 2 ? parts.join("") : text;
   };
   // 效果的純文字；跑團按鈕的說明保留名稱（跑團顯示時才代入數值），其餘（plain）換成文字。
-  const effectPlain = (effect, { describe = false, work } = {}) => textBlocks(describe ? describeUserText(effect.text, { work }) : effect.text)
+  const effectPlain = (effect, { describe = false, print = false, work } = {}) => textBlocks(print ? substituteUserText(effect.text, getUserTextValues(), { work })
+    : describe ? describeUserText(effect.text, { work }) : effect.text)
     .map(block => block.kind === "spacer" ? "" : `${block.kind === "item" ? "·" : ""}${plainInline(block.text)}`).join("\n");
 
   function conditionText(condition) {
@@ -363,9 +364,10 @@ const createUserCharacterEffects = ({
     // 角色卡顯示的純文字（describe）先代入固定的值、玩家選的寫「［豁免］」；跑團按鈕的說明保留，顯示時才代入選的值（action-panel.js）。
     const effectsPlain = (options = {}, picksList = []) => feat.effects.map(effect => `${effect.name}：${effectPlain(options.describe
       ? { text: fillFeatGrants(feat, effect.text, picksList) } : effect, options)}`).join("\n\n");
-    const description = (picksList = []) => {
+    // print（PDF 詳頁）：名稱與公式換成目前角色的數字。
+    const description = (picksList = [], print = false) => {
       const grants = grantsText(feat.grants, picksList, { abilityMax: abilityMaxForType(feat.type), compact: true });
-      return [grants && `效果：${grants}`, effectsPlain({ describe: true, work: feat }, picksList)].filter(Boolean).join("\n");
+      return [grants && `效果：${grants}`, effectsPlain({ describe: true, print, work: feat }, picksList)].filter(Boolean).join("\n");
     };
     return {
       name: feat.name,
@@ -378,8 +380,8 @@ const createUserCharacterEffects = ({
       // 同一專長可重複取得。詳頁只代入這一格的選擇，不合併其他來源的數值。
       pdfDetail(picks) {
         const option = selectedFeatOption(feat, picks);
-        const extra = option?.text && effectPlain({ text: fillGrantNames(option.text, option.grants) }, { describe: true, work: feat });
-        return [description([picks]), extra].filter(Boolean).join("\n");
+        const extra = option?.text && effectPlain({ text: fillGrantNames(option.text, option.grants) }, { print: true, work: feat });
+        return [description([picks], true), extra].filter(Boolean).join("\n");
       },
       // 跑團按鈕的說明：同名效果的內容；沒有同名效果時是全部效果。保留 {名稱}，跑團顯示時才代入（renderUserActionDescription）。
       actions: Object.fromEntries((feat.actions || []).map(action => {
@@ -632,6 +634,7 @@ const createUserCharacterEffects = ({
     if (!resolved.ok) {
       if (resolved.reason === "missing") notify(`角色卡沒有${nameWord(resolved.name, context)}，請手動擲 ${template}。`);
       else if (resolved.reason === "noDice") notify(`${resolved.skipped.map(skippedCountText).join("、")}，這次沒有骰子可擲。`);
+      else if (resolved.reason === "formula") notify(`${resolved.error}，請手動擲 ${describeDiceText(template, context)}。`);
       else notify(`骰子太多（超過 ${DICE_TOTAL_LIMIT} 顆），請手動擲。`);
       return null;
     }
@@ -665,6 +668,7 @@ const createUserCharacterEffects = ({
     }
     if (resolved.reason === "missing") return { ok: false, text: `沒有${nameWord(resolved.name, context)}，不會擲骰` };
     if (resolved.reason === "noDice") return { ok: false, text: `${resolved.skipped.map(skippedCountText).join("、")}，不會擲骰` };
+    if (resolved.reason === "formula") return { ok: false, text: `${resolved.error}，不會擲骰` };
     return { ok: false, text: "骰子太多，請手動擲" };
   }
 
@@ -683,13 +687,14 @@ const createUserCharacterEffects = ({
     const parsed = parseDiceTemplate(option.dice, context);
     if (!parsed.ok) return;
     const resolved = resolveDiceTemplate(parsed.terms, values);
+    const shownDice = resolved.ok ? resolved.expression : describeDiceText(option.dice, context);
     if (!diceRollerEnabled()) {
-      controls.appendChild(element("p", "tabletop-user-dice__text", `骰式：${resolved.ok ? resolved.expression : option.dice}${resolved.note ? `（${resolved.note}）` : ""}`));
+      controls.appendChild(element("p", "tabletop-user-dice__text", `骰式：${shownDice}${resolved.note ? `（${resolved.note}）` : ""}`));
       return;
     }
-    const button = element("button", "tabletop-user-dice__roll", `擲骰：${resolved.ok ? resolved.expression : option.dice}`);
+    const button = element("button", "tabletop-user-dice__roll", `擲骰：${shownDice}`);
     button.type = "button";
-    button.setAttribute("aria-label", `擲 ${option.label} ${resolved.ok ? resolved.expression : option.dice}${resolved.note ? `（${resolved.note}）` : ""}`);
+    button.setAttribute("aria-label", `擲 ${option.label} ${shownDice}${resolved.note ? `（${resolved.note}）` : ""}`);
     button.addEventListener("click", () => rollUserDice(option.dice, option.label, option));
     const area = createTabletopActionArea({ primary: button });
     controls.appendChild(area);

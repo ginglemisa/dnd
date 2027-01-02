@@ -9846,6 +9846,57 @@ async function verifyUserFeatDice(browser, url) {
     await open("bonus", "user-feat-dicefeat-a1");
     assert.equal(await description("bonus").locator(".tabletop-user-dice__roll").count(), 0);
     assert.equal(await description("bonus").locator(".tabletop-user-dice__text").innerText(), "骰式：1d8+4（感知 +4）", "the expression stays readable while dice are off");
+    // 公式骰算不出來（命名公式、括號寫法）：說明原因，而且任何地方都不露出存檔用的編號。
+    const formulaFeat = { id: "user-feat-diceform", name: "星爆手", type: "general", effects: [{ name: "星爆", text: "造成星爆傷害。" }],
+      formulaSeq: 1, formulas: [{ n: 1, name: "星爆", expr: "({智力})d6" }], actionSeq: 2,
+      actions: [{ n: 1, mode: "bonus", label: "星爆", level: 1, dice: "〔星爆〕+2" }, { n: 2, mode: "reaction", label: "星擊", level: 1, dice: "(1)d20+{法術攻擊}" }] };
+    // 選項庫的「使用：擲」：等級表欄位同樣以編號存檔。
+    const formulaLibrary = { id: "user-ol-diceform", name: "星象", shortName: "星象", attach: { kind: "class", id: "fighter" }, picks: [{ level: 1, value: 1 }],
+      formulaSeq: 1, formulas: [{ n: 1, name: "星爆", expr: "({智力})d6" }], tableSeq: 1,
+      table: [{ n: 1, kind: "number", label: "星數", values: [{ level: 1, value: 0 }] }], optionSeq: 2,
+      options: [{ n: 1, name: "流星", text: "流星。", use: { dice: "〔星爆〕+2" } }, { n: 2, name: "星雨", text: "星雨。", use: { dice: "({星數})d6" } }] };
+    await page.evaluate(async data => {
+      await applyCharacterWithLibrary({ class: "fighter", level: "4", race: "human", background: "soldier", int: "10",
+        "feat-choice-fighter-level-4": "user-feat-diceform", __userContent: data });
+      DiceRoller.setEnabled(true);
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("actions");
+    }, { version: 11, feats: [formulaFeat], optionLibraries: [formulaLibrary] });
+    assert.deepEqual(await page.evaluate(() => ActionPanel.getTabletopOptions("bonus").find(option => option.key === "user-feat-diceform-a1").dice),
+      "〔#1〕+2", "the library stores the formula by number");
+    const noNumbers = async (locator, message) => {
+      const shown = await locator.evaluate(root => [root.textContent, ...[root, ...root.querySelectorAll("*")]
+        .flatMap(node => [node.getAttribute("aria-label"), node.getAttribute("title")])].filter(Boolean));
+      assert.deepEqual(shown.filter(text => text.includes("#")), [], message);
+    };
+    const failures = [
+      ["bonus", "user-feat-diceform-a1", "〔星爆〕+2", "星爆", "骰數須為 1～100 的整數"],
+      ["reaction", "user-feat-diceform-a2", "(1)d20+{法術攻擊}", "星擊", "缺少「{法術攻擊}」的數值"]
+    ];
+    const rolled = await page.evaluate(() => window.__userDiceRolls.length);
+    for (const [mode, key, shown, label, reason] of failures) {
+      await open(mode, key);
+      const button = description(mode).locator(".tabletop-user-dice__roll");
+      assert.equal(await button.textContent(), `擲骰：${shown}`);
+      assert.equal(await button.getAttribute("aria-label"), `擲 ${label} ${shown}`);
+      await noNumbers(page.locator(`#tabletop-action-panel-${mode}`), `${label}: no saved numbers on the action panel`);
+      await button.click();
+      await toastWith(`${reason}，請手動擲 ${shown}。`, `${label}: the toast states why nothing was rolled`);
+      assert.deepEqual(await page.evaluate(([mode, key]) => UserContent.describeActionDice(ActionPanel.getTabletopOptions(mode)
+        .find(option => option.key === key)), [mode, key]), { ok: false, text: `${reason}，不會擲骰` }, `${label}: the use confirmation states why`);
+    }
+    assert.equal(await page.evaluate(() => window.__userDiceRolls.length), rolled, "a formula that cannot be worked out is not rolled");
+    assert.deepEqual(await page.evaluate(() => window.__shownToasts.filter(text => text.includes("#"))), [], "no toast shows saved numbers");
+    assert.deepEqual(await page.evaluate(() => {
+      const box = document.createElement("div");
+      UserContent.renderOptionLibraryBlock(box, "user-ol-diceform");
+      return { used: box.textContent.match(/擲 (?:〔星爆〕\+2|\(\{星數\}\)d6)/gu), numbered: box.textContent.includes("#") };
+    }), { used: ["擲 〔星爆〕+2", "擲 ({星數})d6"], numbered: false }, "the option library shows formula and column names");
+    await page.evaluate(() => DiceRoller.setEnabled(false));
+    for (const [mode, key, shown] of failures) {
+      await open(mode, key);
+      assert.equal(await description(mode).locator(".tabletop-user-dice__text").innerText(), `骰式：${shown}`);
+    }
     await page.evaluate(() => { DiceRoller.setEnabled(true); TabletopMode.setMode("sheet"); });
     assert.deepEqual(errors, [], "user feat dice errors");
   } finally {

@@ -100,7 +100,7 @@ async function runCore(browser, url) {
     const first = await read();
     assert.equal(first.items.find(item => item.uid === setup.ordinary).storedSpell, undefined);
     assert.equal(first.items.find(item => item.uid === setup.target).storedSpell.stats.saveDc, 15);
-    assert.equal(first.saved.__saveVersion, 12);
+    assert.equal(first.saved.__saveVersion, 13);
     assert.equal(first.saved.__inventory.items.find(item => item.uid === setup.target).storedSpell.stats.saveDc, 15);
     assert.equal(await page.evaluate(() => localStorage.getItem("dndchar_autosave_protected_v1")), null);
 
@@ -239,7 +239,7 @@ async function runCore(browser, url) {
       await other.getByRole("button", { name: "合併並匯入", exact: true }).click();
       await other.waitForFunction(uid => window.Inventory?.getEntry(uid)?.storedSpell?.used === 1, setup.target);
       assert.equal(await other.evaluate(() => Inventory.getState().equipped.mainHand), setup.target);
-      assert.equal(await other.evaluate(async () => (await WorkspaceCharacters.get(WorkspaceCharacters.getActive().id)).state.__saveVersion), 12);
+      assert.equal(await other.evaluate(async () => (await WorkspaceCharacters.get(WorkspaceCharacters.getActive().id)).state.__saveVersion), 13);
       assert.equal(await other.evaluate(id => UserContent.getClassRecord(id), CLASS.id), null);
       await other.evaluate(uid => InventoryUI.openItemDialog(uid), setup.target);
       await other.locator('[data-variant="inventory-item"]').getByRole("button", { name: /^從.*施放/u }).click();

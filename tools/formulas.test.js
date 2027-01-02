@@ -136,6 +136,34 @@ test("引用依穩定序號解析，主職私有相依可供開放公式使用�
   assert.equal(api.isExpression("{法術環階}d6+{熟練}"), false);
 });
 
+test("名稱較長時以存檔的編號計算字數，原文另設上限", () => {
+  const long = { formulaSeq: 2, formulas: [
+    { n: 1, name: "十二字長的共用公式名稱喔", expr: "1" },
+    { n: 2, name: "星", expr: "1" }
+  ] };
+  const sum = (token, times) => Array(times).fill(token).join("+");
+  const own = sum("〔十二字長的共用公式名稱喔〕", 24);
+  assert.deepEqual([own.length, api.encode(own, long).length], [359, 119]);
+  check(own, 24, { work: long });
+  reject(own + "+10", { work: long }, /最多 120 字/u);
+  // 主職公式、成長表欄名，以及巢狀公式各用所屬作品的編號。
+  const parent = { formulaSeq: 1, table: [{ n: 1, label: "潮汐強度", kind: "number", values: [{ level: 1, value: 2 }] }],
+    formulas: [{ n: 1, name: "主職開放的長名公式喔", shared: true, expr: sum("{潮汐強度}", 24) }] };
+  const child = { ...long, formulas: [...long.formulas, { n: 3, name: "合計", expr: sum("〔主職・主職開放的長名公式喔〕", 15) }], formulaSeq: 3 };
+  assert.ok(parent.formulas[0].expr.length > 120 && child.formulas[2].expr.length > 120);
+  assert.equal(api.validate(child, { names, parent }), "");
+  check("〔合計〕", 720, { work: child, parent });
+  // 顯示較短、存檔較長的反向情況，轉成編號後仍要擋下。
+  const short = sum("〔星〕", 30);
+  assert.deepEqual([short.length, api.encode(short, long).length], [119, 149]);
+  reject(api.encode(short, long), { work: long }, /最多 120 字/u);
+  // 沒有可換成編號的引用時，上限仍是 120 字。
+  check("1" + "+1".repeat(59), 60);
+  reject("1" + "+1".repeat(60), {}, /最多 120 字/u);
+  reject(" ".repeat(api.limits.source) + "1", {}, /最多/u);
+  assert.throws(() => api.classValue("1" + "+1".repeat(60), () => 1), /最多 120 字/u);
+});
+
 test("工作草稿重名、錯號、循環與過深引用要指出原因，不受排列和快取影響", () => {
   const chain = length => ({ formulaSeq: length, formulas: Array.from({ length }, (_, i) => ({
     n: i + 1, name: "值" + (i + 1), expr: i ? "〔#" + i + "〕 + 1" : "0"

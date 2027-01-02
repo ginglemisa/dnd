@@ -5015,7 +5015,7 @@ function restoreClassOptionMemory(className, record) {
   getClassOptionToolSelects().forEach(select => {
     const value = values[select.id];
     if (!has(select.id) || !value || select.value) return;
-    if (getToolProficiencyRows().some(row => row.querySelector("select") !== select && row.querySelector("select")?.value === value)) return;
+    if (getToolProficiencyRows().some(row => row.querySelector("select") !== select && getToolRowName(row) === value)) return;
     setClassOptionControlValue(select, value);
   });
   removeDuplicateToolProficiencies();
@@ -5148,7 +5148,12 @@ function collectBackgroundChoices(backgroundId) {
   const rules = getBackgroundRules(backgroundId);
   // 非魔法學徒背景的隱藏欄位可能留著前一個背景的值，不算這個背景的選擇。
   const choices = { magic: rules?.feat?.id === MAGIC_INITIATE_FEAT_NAME ? collectDerivedFeatMagicValues(["background"]) : {} };
-  if (rules?.tool?.chooseFrom) choices.tool = document.getElementById("tool-proficiency-0")?.value || "";
+  // 每一項自選工具各記各的，固定與自填的由規則決定，不必記。
+  const fields = Object.entries(BACKGROUND_TOOL_FIELDS);
+  getBackgroundTools(backgroundId).forEach((tool, index) => {
+    const [id, key] = fields[index];
+    if (tool.chooseFrom) choices[key] = document.getElementById(id)?.value || "";
+  });
   if (window.SpellManagement && !window.SpellManagement.isManual()) {
     choices.freeUses = Object.fromEntries(Object.entries(window.SpellManagement.getFreeUseFlags())
       .filter(([key]) => key.startsWith(BACKGROUND_FEAT_KEY_PREFIX)));
@@ -5170,11 +5175,14 @@ function setBackgroundMagicControlValue(control, value) {
 }
 
 // 工具已在別列時不還原：removeDuplicateToolProficiencies 會偏袒第 0 列，還原會清掉玩家在別列的選擇。
-function restoreBackgroundToolChoice(value) {
-  const select = document.getElementById("tool-proficiency-0");
-  if (!value || !select || select.disabled) return;
-  if (getToolProficiencyRows().some(row => row.querySelector("select") !== select && row.querySelector("select")?.value === value)) return;
-  updateBackgroundToolRow(value);
+function restoreBackgroundToolChoices(record) {
+  const values = Object.entries(BACKGROUND_TOOL_FIELDS).map(([id, key]) => {
+    const select = document.getElementById(id);
+    const value = record?.[key];
+    if (!value || !select || select.disabled) return "";
+    return getToolProficiencyRows().some(row => row.querySelector("select") !== select && getToolRowName(row) === value) ? "" : value;
+  });
+  if (values.some(Boolean)) updateBackgroundToolRow(...values);
 }
 
 // 背景專長的來源識別碼各背景相同：先歸零前一個背景的勾選，再套用這個背景的紀錄。
@@ -5227,7 +5235,7 @@ function finishBackgroundChoiceTransition() {
   autosaveSuspended = true;
   try {
     withCharacterUpdateBatch(() => {
-      restoreBackgroundToolChoice(record?.tool);
+      restoreBackgroundToolChoices(record);
       restoreDerivedFeatMagicValues({ ...getBackgroundMagicDefaults(backgroundChoiceOwner), ...record?.magic }, setBackgroundMagicControlValue);
       syncOriginAndSubclassDerivedSpellRows();
       updateSpellsByClassLevel();
@@ -5312,9 +5320,9 @@ function getClassFeatureChoiceIssues() {
   }
   // 自訂專長列旁的選項與武器精通（feat-ui.js）。
   if (typeof getUserFeatChoiceIssues === "function") getUserFeatChoiceIssues().forEach(pushGeneral);
-  // 基本語言（語言 1、語言 2）每個角色都要選，不看職業；匯出前檢查也經這裡列出。選了「自填…」沒打字也算還沒選（跳到文字框）。
-  const baseLanguageValue = id => typeof getBaseLanguageValue === "function" ? getBaseLanguageValue(id) : (document.getElementById(id)?.value || "").trim();
-  const missingBaseLanguage = ["language1", "language2"].find(id => !baseLanguageValue(id));
+  // 基本語言（預設兩格，收起的不算）每個角色都要選，不看職業；匯出前檢查也經這裡列出。選了「自填…」沒打字也算還沒選（跳到文字框）。
+  const baseLanguageIds = getActiveBaseLanguageIds();
+  const missingBaseLanguage = baseLanguageIds.find(id => !getBaseLanguageValue(id));
   const missingLanguageTarget = missingBaseLanguage && document.getElementById(missingBaseLanguage)?.value === "custom" ? `${missingBaseLanguage}-custom` : missingBaseLanguage;
   if (missingBaseLanguage) pushGeneral({
     message: "基本語言尚未選完。",
@@ -5349,7 +5357,7 @@ function getClassFeatureChoiceIssues() {
   const proficiencyIssues = window.ProficiencyCheck?.getIssues() ?? null;
   (proficiencyIssues || []).forEach(pushGeneral);
   // 兼職的語言也按職業檢查。固定語言先算，讓提醒指向可以改選的那一格。
-  const seenLanguages = new Set([baseLanguageValue("language1"), baseLanguageValue("language2"),
+  const seenLanguages = new Set([...baseLanguageIds.map(getBaseLanguageValue),
     ...Array.from(document.querySelectorAll("#extra-language-container select:not([data-language-choice])"), select => select.value)]);
   const seenMasteries = new Set();
   classEntries.forEach((entry, index) => getClassPickIssues(entry.classId, entry.level, {

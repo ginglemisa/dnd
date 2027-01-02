@@ -495,7 +495,7 @@ const createUserContentMerge = ({
     const movedBackgrounds = new Map();
     const builtinBackgroundNames = builtinBackgroundNameList();
     for (const background of source.backgrounds || []) {
-      const incoming = movedIds.has(background.feat.id) ? { ...background, feat: { ...background.feat, id: movedIds.get(background.feat.id) } } : background;
+      const incoming = movedIds.has(background.feat?.id) ? { ...background, feat: { ...background.feat, id: movedIds.get(background.feat.id) } } : background;
       const existing = next.backgrounds.find(item => item.id === incoming.id);
       const same = existing && (stableJson(existing) === stableJson(incoming) ? existing : current.backgrounds.find(item => sameWorkExceptCopy(item, incoming)));
       if (same) {

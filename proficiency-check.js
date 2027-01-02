@@ -97,17 +97,19 @@
     return { all, proficient, expertise };
   }
 
-  // 工具列：第一列是背景，data-tool-source 的是職業，其餘是玩家自己新增的。
+  // 工具列：第一列與 data-tool-source="background" 是背景，其他 data-tool-source 是職業，其餘是玩家自己新增的。
   function readToolRows(doc) {
     const rows = Array.from(doc.querySelectorAll("#tool-proficiency-list > .tool-proficiency-row"));
     const selectOf = row => row.querySelector("select");
     const manual = rows.filter(row => !row.dataset.toolSource);
+    const background = new Set([manual[0], ...rows.filter(row => row.dataset.toolSource === "background")].filter(Boolean).map(globalScope.getToolRowName));
     return {
       classSelects: rows.filter(row => row.dataset.toolSource === "class" && !row.dataset.fixedClassTool).map(selectOf).filter(Boolean),
       // 兼職加入的職業的工具列（sheet-proficiencies.js 的 syncClassToolRows）：{ classId, select }。
       multiclassSelects: rows.filter(row => row.dataset.toolSource === "multiclass" && !row.dataset.fixedClassTool)
         .map(row => ({ classId: row.dataset.toolClass, select: selectOf(row) })).filter(item => item.select),
-      extraTools: manual.slice(1).map(row => selectOf(row)?.value || "").filter(Boolean)
+      // 玩家自填的名稱和背景相同時是同一項熟練，不能再拿來填別的名額。
+      extraTools: manual.slice(1).map(globalScope.getToolRowName).filter(name => name && !background.has(name))
     };
   }
 
@@ -337,10 +339,15 @@
     });
 
     // 工具：背景與職業的工具各有自己的一列，空白就是沒選。
-    if (backgroundRules.tool?.chooseFrom && !value("tool-proficiency-0")) issues.push({
-      ...TOOL_TARGET,
-      message: "背景工具尚未選擇。",
-      focusSelector: "#tool-proficiency-0"
+    const backgroundTools = globalScope.getBackgroundTools(value("background"));
+    const severalChoices = backgroundTools.filter(tool => tool.chooseFrom).length > 1;
+    backgroundTools.forEach((tool, index) => {
+      const id = index ? "background-tool-2" : "tool-proficiency-0";
+      if (tool.chooseFrom && !value(id)) issues.push({
+        ...TOOL_TARGET,
+        message: severalChoices ? `背景第 ${index + 1} 項工具尚未選擇。` : "背景工具尚未選擇。",
+        focusSelector: `#${id}`
+      });
     });
     const emptyClassTools = tools.classSelects.filter(select => !select.value);
     if (emptyClassTools.length) {

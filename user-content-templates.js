@@ -89,7 +89,8 @@ const createUserContentTemplates = ({
     if (typeof text !== "string") return fail(DICE_MESSAGES.characters);
     // 作品可能尚未整份讀完，引用的來源及型別由整庫驗證統一檢查。
     if (isFormulaDice(text, selectable)) {
-      if (text.length > UserFormulas.limits.expr) return fail("公式最多 " + UserFormulas.limits.expr + " 字。");
+      // 這裡還不知道引用能不能換成編號。有引用時由公式引擎檢查存檔後的字數。
+      if (text.length > (UserFormulas.isExpression(text) ? UserFormulas.limits.source : UserFormulas.limits.expr)) return fail("公式最多 " + UserFormulas.limits.expr + " 字。");
       if (!/[〔{｛]/u.test(text)) {
         const result = UserFormulas.evaluate(text, { kind: "dice", checkOnly: true });
         if (!result.ok) return fail(result.error);
@@ -174,6 +175,18 @@ const createUserContentTemplates = ({
   // 不帶正號的數字（負數照樣寫「−」）：說明裡單獨寫的調整值、屬性值、等級等。
   const plainNumber = value => `${value < 0 ? "−" : ""}${Math.abs(value)}`;
 
+  // 顯示骰式與公式錯誤用：存檔的編號（〔#1〕、{#1}）換回作者寫的名稱；來源暫缺換不回來時寫「公式」「欄位」。
+  function describeDiceText(value, context = null) {
+    let text = String(value ?? "");
+    const work = context?.work;
+    if (work && text.includes("〔")) text = globalScope.UserContent.describeFormulaText(text, work);
+    // 掛子職的選項庫另外帶 formulaTable（子職等級表的欄位，編號寫成 {#子職1}）。
+    const table = context?.formulaTable || work?.table;
+    if (table && /[{｛]\s*[#＃]/u.test(text)) text = UserFormulas.decode(text, { table }, null);
+    return text.replace(/〔(主職・)?#\d+〕/gu, (_, parent) => `〔${parent ? "主職" : ""}公式〕`)
+      .replace(/[{｛]\s*[#＃](?:子職)?\d+[}｝]/gu, "{欄位}");
+  }
+
   /**
    * 代入角色數值（values：名稱 → 數字，沒有值為 null），回傳
    * { ok, expression, note, skipped, reason, name }：
@@ -181,13 +194,14 @@ const createUserContentTemplates = ({
    * - 名稱當骰數、代入後 0 或負數：那組不擲，記在 skipped（[{ name, count, sides }]）；全部骰子都不擲時 ok 為 false、reason "noDice"。
    * - 名稱沒有值（例如沒有施法能力的 {法術命中}）：ok false、reason "missing"、name。
    * - 總骰數超過 100 或常數超過 999：ok false、reason "tooMany"。
+   * - 公式算不出骰式：ok false、reason "formula"、error（原因，句尾沒有句號）。
    */
   function resolveDiceTemplate(terms, values) {
     if (terms[0]?.kind === "formula") {
       const { expr, work } = terms[0];
       const result = work ? globalScope.UserContent.evaluateFormula(expr, work, values) : UserFormulas.evaluate(expr, { values });
       return result.ok && result.kind === "dice" ? { ok: true, expression: result.value, note: "", skipped: [] }
-        : { ok: false, reason: "missing", name: result.error || "需要骰式", skipped: [] };
+        : { ok: false, reason: "formula", error: describeDiceText(result.error || "需要骰式", { work }).replace(/。$/u, ""), skipped: [] };
     }
     const notes = new Map();
     const skipped = [];
@@ -498,7 +512,7 @@ const createUserContentTemplates = ({
   return Object.freeze({
     castingContext, parseCreatureFormula, parseCreatureDice, canonicalName,
     DICE_TEMPLATE_MAX_LENGTH, DICE_TOTAL_LIMIT, DICE_TEMPLATE_NAMES, DICE_ABILITY_NAMES, isDiceValue,
-    diceValueText, DICE_MESSAGES, toHalfWidth, parseDiceTemplate, signedNumber, plainNumber, resolveDiceTemplate,
+    diceValueText, DICE_MESSAGES, toHalfWidth, parseDiceTemplate, signedNumber, plainNumber, resolveDiceTemplate, describeDiceText,
     describeSkippedDice, textNameInfo, nameInfo, describeUserText, substituteUserText, classOptionNameContext,
     libraryDiceSyntaxOk, parseTableCell, tableColumnKind, tableValueAt, tableColumnMax, tableLabelProblem,
     formulaNames, builtinSubclassClassId, NAME_ALIASES, characterClassLevel, subclassNameContext, contextForSubclass, resolveActionUpgrades

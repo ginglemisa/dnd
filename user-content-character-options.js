@@ -13,7 +13,7 @@ const createUserCharacterOptions = ({
   common: { TEXT_CONTROL_CHARS_GLOBAL, USER_PICK_STALE_SUFFIX, copyState },
   grants: { stateEffectSources, resolveGrants },
   templates: {
-    parseDiceTemplate, resolveDiceTemplate, describeUserText, substituteUserText, classOptionNameContext,
+    parseDiceTemplate, resolveDiceTemplate, describeUserText, substituteUserText, classOptionNameContext, describeDiceText,
     tableValueAt, tableColumnMax, characterClassLevel, subclassNameContext, resolveActionUpgrades
   },
   classValidation: { classSubclassResource },
@@ -376,11 +376,18 @@ const createUserCharacterOptions = ({
     return activeClassOptions(listKey).map(option => option.name);
   }
 
-  /** 角色卡詳頁沿用跑團的數值填空。只給作品說明和消耗，不附上自動效果摘要。 */
+  /** 角色卡詳頁沿用跑團的數值填空（骰式也是目前會擲的）。只給作品說明和消耗，不附上自動效果摘要。 */
   function getActiveClassOptionDetails(listKey) {
     return activeClassOptions(listKey).map(option => ({
-      id: option.id, name: option.name, text: getClassOptionTabletopText(option.id), cost: option.cost, dice: option.dice
+      id: option.id, name: option.name, text: getClassOptionTabletopText(option.id), cost: option.cost,
+      dice: option.dice && currentDiceText(option.dice, { ...classOptionNameContext(option.kind), work: option })
     }));
+  }
+  // 目前角色會擲的骰式；算不出來時是作者寫的骰式。
+  function currentDiceText(template, context) {
+    const parsed = parseDiceTemplate(template, context);
+    const resolved = parsed.ok ? resolveDiceTemplate(parsed.terms, getUserTextValues(context)) : null;
+    return resolved?.ok ? resolved.expression : describeDiceText(template, context);
   }
 
   /** 跑團「超魔法」區（tabletop-actions.js）：生效的自訂超魔法 { id, name, cost, dice, text }。 */
@@ -415,7 +422,7 @@ const createUserCharacterOptions = ({
       const current = resolveActionUpgrades(action, characterClassLevel("warlock"), option.text);
       return {
         key: `${option.id}-a${action.n}`, label: current.label, source: sourceLabel,
-        description: effectPlain(current, { describe: true }), userContent: true, userText: current.text, dice: current.dice,
+        description: effectPlain(current, { describe: true, work: option }), userContent: true, userText: current.text, dice: current.dice,
         ...(action.resolution ? { resolution: copyState(action.resolution) } : {}),
         userClassOption: option.id, dynamic: true
       };
@@ -759,7 +766,7 @@ const createUserCharacterOptions = ({
     const target = librarySpendTarget(library);
     const parts = [];
     if (use.cost) parts.push(target ? `扣 ${use.cost} ${target.points ? "點" : "次"}${target.label}` : "找不到要扣的資源");
-    if (use.dice) parts.push(`擲 ${resolveLibraryDice(library, use.dice, context) || use.dice}`);
+    if (use.dice) parts.push(`擲 ${resolveLibraryDice(library, use.dice, context) || describeDiceText(use.dice, context || libraryNameContext(library))}`);
     return parts.join("・");
   }
   // 骰式在目前等級的寫法（1d6）；名稱沒有值時空字串。

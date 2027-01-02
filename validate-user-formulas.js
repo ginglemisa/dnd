@@ -242,6 +242,71 @@ async function verifyShared(page) {
   assert.match(await box.locator(".user-formula-shared").innerText(), /主職・星力值/);
 }
 
+// 主職公式改成長名稱後，引用它的作品顯示超過 120 字，存檔的編號仍在上限內。開啟後應能直接重存。
+async function verifyLongNames(page) {
+  const long = "十二字長的共用公式名稱喔";
+  const sum = (token, times) => Array(times).fill(token).join("+");
+  const own = sum("〔#1〕", 20);
+  const shared = sum("〔主職・#1〕", 14);
+  const settings = expr => ({ resolution: [{ check: { kind: "target-save", abilities: ["dex"], dcFormula: expr },
+    effect: { kind: "damage", damageType: "cold", amountFormula: expr } }] });
+  const profession = { ...sample, formulaSeq: 2, formulas: [{ n: 1, name: "星", expr: "1", shared: true }, { n: 2, name: "光", expr: own }],
+    features: [{ n: 1, level: 1, name: "星力", text: "共〔#2〕點。", grants: { acBonus: { value: { formula: own } } },
+      actionSeq: 1, actions: [{ n: 1, level: 1, mode: "action", label: "星光", dice: "1d6+" + sum("〔#1〕", 19), ...settings(own) }] }] };
+  const formulas = { formulaSeq: 1, formulas: [{ n: 1, name: "合計", expr: shared }] };
+  const subclass = { id: "user-sc-star0020", class: sample.id, name: "遠星行者", shortName: "遠星", featureSeq: 1, ...formulas,
+    features: [{ n: 1, level: 3, name: "遠星", text: "共〔#1〕點。", grants: { acBonus: { value: { formula: shared } } },
+      actionSeq: 1, actions: [{ n: 1, level: 3, mode: "action", label: "遠光", dice: "1d6+" + sum("〔主職・#1〕", 13), ...settings(shared) }] }] };
+  const library = { id: "user-ol-star0020", name: "遠星印記", shortName: "遠印", attach: { kind: "class", id: sample.id }, ...formulas,
+    picks: [{ level: 1, value: 1 }], optionSeq: 1, options: [{ n: 1, name: "遠印", text: "共〔#1〕點。", use: { dice: "1d6+" + sum("〔主職・#1〕", 13), ...settings(shared) } }] };
+  assert.equal(await page.evaluate(async data => (await UserContent.replaceLibrary({ version: UserContent.VERSION, ...data })).ok,
+    { classes: [profession], subclasses: [subclass], optionLibraries: [library] }), true);
+  const stored = key => page.evaluate(async key => (await Twd20Data.readLibrary()).value[key][0], key);
+  const before = { subclasses: await stored("subclasses"), optionLibraries: await stored("optionLibraries") };
+  assert.deepEqual(before, { subclasses: subclass, optionLibraries: library });
+
+  // 同一件作品的公式、AC 加值、DC 與結算欄也跟著換成長名稱。
+  const before1 = await stored("classes");
+  await page.evaluate(id => { void UserClassEditor.open({ classId: id }); }, sample.id);
+  const form = page.locator('[data-formula-editor="class"]');
+  const box = form.locator(".user-formulas");
+  await title(box).click();
+  const row = box.locator(".user-formula-row").first();
+  await title(row).click();
+  await row.getByLabel("公式名稱").fill(long);
+  await named(page, "儲存職業").click();
+  await form.waitFor({ state: "detached" });
+  assert.deepEqual(await stored("classes"), { ...before1, formulas: [{ ...before1.formulas[0], name: long }, before1.formulas[1]] },
+    "改長名稱只更新名稱");
+
+  for (const [key, kind, id, save] of [["subclasses", "Subclass", subclass.id, "儲存子職"], ["optionLibraries", "OptionLibrary", library.id, "儲存選項庫"]]) {
+    await page.evaluate(([kind, id]) => { void UserContent["open" + kind + "Editor"](id); }, [kind, id]);
+    const editor = page.locator("[data-formula-editor]");
+    await title(editor.locator(".user-formulas")).click();
+    await title(editor.locator(".user-formula-row")).click();
+    assert.equal(await editor.getByLabel("算式或骰式").inputValue(), sum("〔主職・" + long + "〕", 14));
+    assert.equal(await editor.locator(".user-formula-row .user-formula-preview").textContent(), "試算：14");
+    await named(page, save).click();
+    await editor.waitFor({ state: "detached" });
+    assert.deepEqual(await stored(key), before[key], "引用長名稱的作品直接重存後不變");
+  }
+
+  // 名稱只有一個字時，畫面 119 字、存檔 149 字，仍須擋下並保留原資料。
+  const revision = () => page.evaluate(async () => (await Twd20Data.readLibrary()).revision);
+  const kept = [await revision(), await stored("classes")];
+  await page.evaluate(id => { void UserClassEditor.open({ classId: id }); }, sample.id);
+  await title(box).click();
+  const second = box.locator(".user-formula-row").nth(1);
+  await title(row).click();
+  await row.getByLabel("公式名稱").fill("星");
+  await row.getByLabel("公式名稱").blur();
+  await title(second).click();
+  await second.getByLabel("算式或骰式").fill(sum("〔星〕", 30));
+  await named(page, "儲存職業").click();
+  await form.getByText(/120 字|未儲存|無法儲存|請檢查/u).filter({ visible: true }).first().waitFor();
+  assert.deepEqual([await revision(), await stored("classes")], kept);
+}
+
 async function verifySpell(page) {
   await page.evaluate(() => { void TabletopCustomSpells.openEditor(); });
   const spell = page.locator('[data-formula-editor="spell"]');
@@ -451,6 +516,12 @@ async function main() {
     assert.deepEqual(roleErrors, []);
     await role.close();
     console.log("選項庫跨作品表格、兼職等級及專長授予的施法屬性通過。");
+    const names = await browser.newPage();
+    const nameErrors = await open(names, server.url);
+    await verifyLongNames(names);
+    assert.deepEqual(nameErrors, []);
+    await names.close();
+    console.log("公式改成長名稱後，主職、子職與選項庫直接重存通過。");
     for (const width of [320, 720]) {
       const page = await browser.newPage({ viewport: { width, height: 844 }, reducedMotion: "reduce",
         hasTouch: width === 320, colorScheme: width === 320 ? "light" : "dark" });

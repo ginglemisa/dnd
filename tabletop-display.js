@@ -712,9 +712,8 @@ const createTabletopDisplay = (globalScope, session, {
   function renderProficiencies() {
     if (!elements.proficiencies?.open) return;
     const languages = globalScope.getSheetLanguageEntries().map(({ value }) => getLanguageLabel(value));
-    const tools = globalScope.getToolProficiencyRows().map(row => row.querySelector("select")?.value).filter(Boolean);
     elements.languages.textContent = [...new Set(["通用語", ...languages, ...globalScope.getGrantedLanguageLabels()])].join("、");
-    elements.tools.textContent = [...new Set(tools)].join("、") || "—";
+    elements.tools.textContent = globalScope.getEffectiveToolNames().join("、") || "—";
   }
 
   function renderSkills(passive, passiveLabels) {

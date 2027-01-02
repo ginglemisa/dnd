@@ -42,7 +42,8 @@ const createUserEditorGrants = ({
     grantLineText = "在角色卡顯示效果摘要",
     baseNote = "", pickNote = "角色在專長列下方選。", fixedOnly = false, keepGrantLine = false,
     allowGrant = key => !GRANT_ITEMS[key].druidSubclassOnly, subclassGrants = false, legend = "自動套用的效果（選填）", addLabel = "＋ 新增效果",
-    inline = false, itemEffects = false, itemKind = () => "", stateGrants = false, strictFixedChoices = false, allowUserEquipment = true, perLevelHpNote = "" }) {
+    inline = false, itemEffects = false, itemKind = () => "", stateGrants = false, strictFixedChoices = false, allowUserEquipment = true, perLevelHpNote = "",
+    noGrantLine = false }) {
     // ── 給予 ──（自訂物品叫「效果」：legend、addLabel）
     const grantBox = element("fieldset", "user-content-box user-content-compact user-content-grants");
     grantBox.appendChild(element("legend", "", legend));
@@ -75,6 +76,8 @@ const createUserEditorGrants = ({
         group.hidden = Array.from(group.children).every(option => option.hidden);
         group.disabled = group.hidden;
       });
+      // 背景只能給語言，加過就沒有別的可選，不留空選單。
+      grantMenu.hidden = Array.from(grantMenu.options).every(option => !option.value || option.disabled);
       grantRows.forEach(row => row.syncItemKind?.());
       if (typeof syncGrantNotes === "function") syncGrantNotes();
     };
@@ -115,14 +118,14 @@ const createUserEditorGrants = ({
     }
     ["change", "input"].forEach(type => grantBox.addEventListener(type, () => syncGrantNotes()));
     grantBox.append(grantList, ...(stateGrants ? [] : [repeatNote]), grantMenu, notes, showGrantLine.row);
-    if (!stateGrants && (!fixedOnly || keepGrantLine)) {
+    if (!stateGrants && !noGrantLine && (!fixedOnly || keepGrantLine)) {
       const note = element("p", "user-content-note", "取消勾選只會隱藏摘要，效果仍會生效。");
       note.hidden = showGrantLine.input.checked;
       showGrantLine.input.addEventListener("change", () => { note.hidden = showGrantLine.input.checked; });
       showGrantLine.row.before(note);
     }
     // 自訂魔能祈喚（4d）只給固定的值，但有自己的「顯示給予那一行」開關（keepGrantLine）。
-    showGrantLine.row.hidden = stateGrants || (fixedOnly && !keepGrantLine);
+    showGrantLine.row.hidden = stateGrants || noGrantLine || (fixedOnly && !keepGrantLine);
     const MODE_LABELS = Object.freeze({ fixed: "固定", choose: "玩家選", sheet: "技能頁勾" });
     // 每一項勾選清單的選項：[[值, 文字]]。
     const grantOptions = key => key === "armor" ? Object.entries(ARMOR_GRANTS)

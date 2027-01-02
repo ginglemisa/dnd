@@ -740,6 +740,7 @@ const createUserEditorOrigins = ({
     const existing = backgroundId ? (session.state.backgrounds || []).find(background => background.id === backgroundId) || null : null;
     if (backgroundId && !existing) return false;
     if (!existing && (session.state.backgrounds || []).length >= ADD_LIMITS.backgrounds) return false;
+    // abilities、feat、tool 沒有寫代表作者不提供。新作品先照 2024 的樣子開著。
     const draft = existing ? copyState(existing) : { name: "", abilities: [], feat: { id: "" }, skills: ["", ""], tool: { fixed: "" }, equipmentA: "" };
     const base = existing ? copyState(existing) : null;
     let dialogControls = null;
@@ -767,17 +768,29 @@ const createUserEditorOrigins = ({
     introField.appendChild(element("p", "user-content-note", "顯示在背景頁最下方，可以換行。"));
     content.append(nameRow, englishNameField(fields, draft), introField);
 
+    // 可以整段關掉的部分。收起時欄位與已填的內容都還在，打開就回來。
+    const optionalPart = (box, id, checked, text, offText) => {
+      const toggle = compactCheck(id, "on", checked, text);
+      const body = element("div", "user-background-optional");
+      const off = element("p", "user-content-note", offText);
+      const sync = () => { body.hidden = !toggle.input.checked; off.hidden = toggle.input.checked; };
+      toggle.input.addEventListener("change", sync);
+      sync();
+      box.append(toggle.label, body, off);
+      return { toggle: toggle.input, body };
+    };
     // 屬性：勾 3 項。
     const abilityBox = element("fieldset", "user-content-box user-content-compact user-background-abilities");
     abilityBox.appendChild(element("legend", "", "屬性（選 3 項）"));
-    fields.abilities = ABILITIES.map(([id, label]) => compactCheck(`ub-ability-${id}`, id, draft.abilities.includes(id), label));
+    const abilityPart = optionalPart(abilityBox, "ub-has-abilities", Boolean(draft.abilities), "提供屬性加值", "角色的購點與擲骰畫面不會出現背景加值。");
+    fields.abilities = ABILITIES.map(([id, label]) => compactCheck(`ub-ability-${id}`, id, Boolean(draft.abilities?.includes(id)), label));
     const abilityTicks = element("div", "user-content-ticks");
     abilityTicks.append(...fields.abilities.map(check => check.label));
     attachFieldMessage(fields.abilities[0].input);
-    abilityBox.append(abilityTicks, fieldMessages.get(fields.abilities[0].input), element("p", "user-content-note", "角色可以把 +2／+1 或 +1／+1／+1 分配在這三項。"));
+    abilityPart.body.append(abilityTicks, fieldMessages.get(fields.abilities[0].input), element("p", "user-content-note", "角色可以把 +2／+1 或 +1／+1／+1 分配在這三項。"));
     content.appendChild(abilityBox);
 
-    // 熟練：技能兩格；工具一個下拉（最上面「讓玩家選一種」，下面照工具分類列出各種工具）。
+    // 熟練：技能兩格；工具 0～2 項，每項一個下拉（不提供、自填名稱、「讓玩家選一種」，再照工具分類列出各種工具）。
     const proficiencyBox = element("fieldset", "user-content-box user-content-compact user-background-proficiencies");
     proficiencyBox.appendChild(element("legend", "", "熟練"));
     const skillOptions = [["", "請選擇"], ...Object.keys(globalScope.CharacterSkillAbilities || {}).map(skill => [skill, skill])];
@@ -789,31 +802,57 @@ const createUserEditorOrigins = ({
     });
     const skillLine = compactLine("技能", ...fields.skills);
     fields.skills.forEach(select => skillLine.line.appendChild(fieldMessages.get(select)));
-    fields.tool = selectInput("ub-tool", [["", "請選擇"]], "");
-    fields.tool.setAttribute("aria-label", "工具熟練");
-    const chooseGroup = document.createElement("optgroup");
-    chooseGroup.label = "讓玩家選一種";
-    BACKGROUND_TOOL_GROUPS.forEach(id => {
-      const group = toolGroupOf(id);
-      if (group) chooseGroup.appendChild(new Option(`任選一種${group.label}`, `choose:${id}`));
-    });
-    fields.tool.appendChild(chooseGroup);
-    (globalScope.ToolProficiencyCatalog?.groups || []).forEach(group => {
-      const optgroup = document.createElement("optgroup");
-      optgroup.label = group.label;
-      group.options.forEach(tool => optgroup.appendChild(new Option(tool, tool)));
-      fields.tool.appendChild(optgroup);
-    });
-    fields.tool.value = draft.tool.chooseFrom ? `choose:${draft.tool.chooseFrom}` : draft.tool.fixed || "";
-    attachFieldMessage(fields.tool);
-    const toolLine = compactLine("工具", fields.tool);
-    toolLine.line.appendChild(fieldMessages.get(fields.tool));
+    const draftTools = draft.tool ? [].concat(draft.tool) : [];
     const toolNote = element("p", "user-content-note", "玩家在技能頁的工具列自行選擇。");
-    const syncToolNote = () => { toolNote.hidden = !fields.tool.value.startsWith("choose:"); };
-    fields.tool.addEventListener("change", syncToolNote);
-    syncToolNote();
-    proficiencyBox.append(skillLine.line, toolLine.line, toolNote);
+    const syncToolLines = () => {
+      toolNote.hidden = !fields.tools.some(field => field.select.value.startsWith("choose:"));
+      fields.tools.forEach(field => { field.nameLine.hidden = field.select.value !== "custom"; });
+    };
+    fields.tools = [0, 1].map(index => {
+      const tool = draftTools[index];
+      const label = index ? "第 2 項工具熟練" : "工具熟練";
+      const select = selectInput(index ? "ub-tool-2" : "ub-tool", index ? [["", "不提供第 2 項"]] : [["", "請選擇"], ["none", "不提供工具"]], "");
+      select.setAttribute("aria-label", label);
+      select.appendChild(new Option("自填名稱", "custom"));
+      const chooseGroup = document.createElement("optgroup");
+      chooseGroup.label = "讓玩家選一種";
+      BACKGROUND_TOOL_GROUPS.forEach(groupId => {
+        const group = toolGroupOf(groupId);
+        if (group) chooseGroup.appendChild(new Option(`任選一種${group.label}`, `choose:${groupId}`));
+      });
+      select.appendChild(chooseGroup);
+      (globalScope.ToolProficiencyCatalog?.groups || []).forEach(group => {
+        const optgroup = document.createElement("optgroup");
+        optgroup.label = group.label;
+        group.options.forEach(option => optgroup.appendChild(new Option(option, option)));
+        select.appendChild(optgroup);
+      });
+      select.value = tool?.chooseFrom ? `choose:${tool.chooseFrom}` : tool?.name !== undefined ? "custom"
+        : tool?.fixed || (!index && existing && !tool ? "none" : "");
+      attachFieldMessage(select);
+      const line = compactLine(index ? "工具 2" : "工具", select);
+      line.line.appendChild(fieldMessages.get(select));
+      const input = textInput(`ub-tool-name-${index + 1}`, tool?.name || "", BACKGROUND_LIMITS.toolName);
+      input.placeholder = "例：陸上載具";
+      input.setAttribute("aria-label", `${label}的自填名稱`);
+      attachFieldMessage(input);
+      const name = compactLine("名稱", input);
+      name.line.appendChild(fieldMessages.get(input));
+      select.addEventListener("change", syncToolLines);
+      return { select, input, line: line.line, nameLine: name.line };
+    });
+    syncToolLines();
+    proficiencyBox.append(skillLine.line, ...fields.tools.flatMap(field => [field.line, field.nameLine]), toolNote);
     content.appendChild(proficiencyBox);
+
+    // 語言：和種族特質同一套給予介面，背景只給語言。
+    let grantSequence = 0;
+    const languageEditor = createGrantEditor({ prefix: "user-background", nextIndex: () => ++grantSequence, grants0: draft.grants || {},
+      legend: "語言（選填）", addLabel: "＋ 給予語言", allowGrant: key => key === "languages", pickNote: "角色在角色能力的背景頁選。", inline: true, noGrantLine: true });
+    const languageSnapshot = () => JSON.stringify(Array.from(languageEditor.box.querySelectorAll("input, select"),
+      control => [control.id, control.type === "checkbox" ? control.checked : control.value]));
+    const initialLanguages = languageSnapshot();
+    content.appendChild(languageEditor.box);
 
     // 起源專長：只列起源專長；魔法學徒多一行預設法術列表。原本的專長找不到時列一個停用的「找不到」並選著（儲存時要改選）。
     const featBox = element("fieldset", "user-content-box user-content-compact user-background-feat");
@@ -821,16 +860,16 @@ const createUserEditorOrigins = ({
     fields.feat = selectInput("ub-feat", [["", "請選擇"]], "");
     fields.feat.setAttribute("aria-label", "起源專長");
     globalScope.appendUserGroupedOptions?.(fields.feat, originFeatOptions(), "feat");
-    if (draft.feat.id && !Array.from(fields.feat.options).some(option => option.value === draft.feat.id)) {
+    if (draft.feat?.id && !Array.from(fields.feat.options).some(option => option.value === draft.feat.id)) {
       const missing = new Option(FEAT_ID_PATTERN.test(draft.feat.id) ? "找不到的自創專長" : `找不到的專長「${draft.feat.id}」`, draft.feat.id);
       missing.disabled = true;
       fields.feat.appendChild(missing);
     }
-    fields.feat.value = draft.feat.id || "";
+    fields.feat.value = draft.feat?.id || "";
     attachFieldMessage(fields.feat);
     const featLine = compactLine("專長", fields.feat);
     featLine.line.appendChild(fieldMessages.get(fields.feat));
-    fields.spellList = selectInput("ub-spell-list", [["", "不指定（玩家選）"], ...Object.entries(BACKGROUND_SPELL_LISTS)], draft.feat.spellList || "");
+    fields.spellList = selectInput("ub-spell-list", [["", "不指定（玩家選）"], ...Object.entries(BACKGROUND_SPELL_LISTS)], draft.feat?.spellList || "");
     fields.spellList.setAttribute("aria-label", "預設法術清單");
     const spellLine = compactLine("預設法術清單", fields.spellList);
     spellLine.line.classList.add("user-content-line--inline");
@@ -844,7 +883,8 @@ const createUserEditorOrigins = ({
     };
     fields.feat.addEventListener("change", syncFeatLines);
     syncFeatLines();
-    featBox.append(featLine.line, spellLine.line, spellNote, featNote);
+    const featPart = optionalPart(featBox, "ub-has-feat", Boolean(draft.feat), "提供起源專長", "角色選這個背景時不會取得專長。");
+    featPart.body.append(featLine.line, spellLine.line, spellNote, featNote);
     content.appendChild(featBox);
 
     // 起始裝備：(A) 文字；(B) 固定 50 金幣（和 (A) 同樣排法）。
@@ -898,6 +938,8 @@ const createUserEditorOrigins = ({
       const target = event.target;
       if (target?.getAttribute?.("aria-invalid") === "true") clearFieldError(target);
       if (target?.closest?.(".user-background-abilities")) clearFieldError(fields.abilities[0].input);
+      // 語言的錯誤標在那一行的某一格，改同一行的任何一格就清掉。
+      target?.closest?.(".user-content-grant")?.querySelectorAll("[aria-invalid]").forEach(clearFieldError);
     }));
     function showErrors(errors) {
       clearErrors();
@@ -919,6 +961,7 @@ const createUserEditorOrigins = ({
         });
         summaryLine.appendChild(link);
       }
+      if (fieldErrors.length) grantExpanders.get(fieldErrors[0].input.closest(".user-content-grant"))?.();
       fieldErrors[0]?.input.focus();
       return false;
     }
@@ -937,27 +980,50 @@ const createUserEditorOrigins = ({
       else if ((session.state.backgrounds || []).some(item => item.id !== existing?.id && item.name === name)) flag("資料庫裡已有同名的自創背景，請換一個名稱。", fields.name);
       const intro = stripControls(fields.intro.value.replace(/\r\n?/gu, "\n")).trim();
       if (intro.length > BACKGROUND_LIMITS.intro) flag(`介紹最多 ${BACKGROUND_LIMITS.intro} 字。`, fields.intro);
-      const abilities = fields.abilities.filter(check => check.input.checked).map(check => check.input.value);
-      if (abilities.length !== 3) flag(`請剛好勾選 3 項屬性（目前勾選了 ${abilities.length} 項）。`, fields.abilities[0].input);
+      let abilities;
+      if (abilityPart.toggle.checked) {
+        const ticked = fields.abilities.filter(check => check.input.checked).map(check => check.input.value);
+        if (ticked.length !== 3) flag(`請剛好勾選 3 項屬性（目前勾選了 ${ticked.length} 項）。`, fields.abilities[0].input);
+        // 勾的沒變時保留原本的順序。
+        const unchanged = draft.abilities?.length === 3 && ticked.every(id => draft.abilities.includes(id));
+        abilities = unchanged ? draft.abilities : ABILITIES.map(([id]) => id).filter(id => ticked.includes(id));
+      }
       const skills = fields.skills.map(select => select.value);
       fields.skills.forEach((select, index) => {
         if (!select.value) flag("請選擇技能。", select);
         else if (index === 1 && skills[0] === skills[1]) flag("兩項技能不能相同。", select);
       });
-      const toolValue = fields.tool.value;
-      if (!toolValue) flag("請選擇工具。", fields.tool);
-      const featId = fields.feat.value;
-      if (!featId) flag("請選擇起源專長。", fields.feat);
-      else if (globalScope.getFeatRules?.(featId)?.type !== "origin") flag("原本的起源專長找不到了，請改選一個。", fields.feat);
+      if (!fields.tools[0].select.value) flag("請選擇工具。", fields.tools[0].select);
+      const tools = fields.tools.map(({ select, input }) => {
+        const value = select.value;
+        if (!value || value === "none") return null;
+        if (value.startsWith("choose:")) return { tool: { chooseFrom: value.slice("choose:".length) }, field: select };
+        if (value !== "custom") return { tool: { fixed: value }, field: select };
+        const toolName = stripControls(input.value).trim();
+        if (!toolName) flag("請填工具名稱。", input);
+        else if (Array.from(toolName).length > BACKGROUND_LIMITS.toolName) flag(`名稱請填 1～${BACKGROUND_LIMITS.toolName} 字。`, input);
+        else if (globalScope.ToolProficiencyCatalog?.isTool(toolName)) flag(`清單裡已經有「${toolName}」，請直接從選單選。`, input);
+        return { tool: { name: toolName }, field: input };
+      }).filter(Boolean);
+      if (tools.length === 2 && JSON.stringify(tools[0].tool) === JSON.stringify(tools[1].tool)) flag("兩項工具不能相同。", tools[1].field);
+      const featId = featPart.toggle.checked ? fields.feat.value : "";
+      if (featPart.toggle.checked) {
+        if (!featId) flag("請選擇起源專長。", fields.feat);
+        else if (globalScope.getFeatRules?.(featId)?.type !== "origin") flag("原本的起源專長找不到了，請改選一個。", fields.feat);
+      }
+      // 沒動過語言時原樣保留。
+      const grants = languageSnapshot() === initialLanguages ? draft.grants : languageEditor.read(flag, draft.grants);
       const equipmentA = stripControls(fields.equipmentA.value.replace(/\r\n?/gu, "\n")).trim();
       if (!equipmentA) flag("請填裝備 (A) 的內容。", fields.equipmentA);
       else if (equipmentA.length > BACKGROUND_LIMITS.equipmentA) flag(`裝備 (A) 最多 ${BACKGROUND_LIMITS.equipmentA} 字。`, fields.equipmentA);
       if (errors.length) return showErrors(errors);
       const spellList = featId === MAGIC_INITIATE_ID() ? fields.spellList.value : "";
-      const feat = { ...extrasOf(existing?.feat, ["id", "spellList"]), id: featId, ...(spellList ? { spellList } : {}) };
-      const tool = toolValue.startsWith("choose:") ? { chooseFrom: toolValue.slice("choose:".length) } : { fixed: toolValue };
+      const feat = featId ? { ...extrasOf(existing?.feat, ["id", "spellList"]), id: featId, ...(spellList ? { spellList } : {}) } : null;
+      // 一項工具存成物件，兩項存成陣列。
+      const tool = tools.length > 1 ? tools.map(entry => entry.tool) : tools[0]?.tool;
       const background = normalizeBackground({ ...extrasOf(existing, BACKGROUND_KEYS), id: existing?.id || createBackgroundId(), name, nameEn: fields.nameEn.value, ...(intro ? { intro } : {}),
-        abilities: ABILITIES.map(([id]) => id).filter(id => abilities.includes(id)), feat, skills, tool, equipmentA });
+        ...(abilities ? { abilities } : {}), ...(feat ? { feat } : {}), skills, ...(tool ? { tool } : {}),
+        ...(grants && Object.keys(grants).length ? { grants } : {}), equipmentA });
       return background || fail("背景資料不正確，請檢查各欄位。");
     }
 

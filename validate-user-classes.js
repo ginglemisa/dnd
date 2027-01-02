@@ -10,6 +10,7 @@ const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
 const { expandAction, gotoWorkspaceSheet, targetPicker, clickMenuEntry, openSettings } = require("./tools/regression-workspace");
 const { verifyUserApplication } = require("./tools/regression-user-application");
+const { verifyClassCasting2014 } = require("./tools/regression-class-casting");
 
 const LIBRARY_KEY = "dnd.userContentLibrary.v1";
 const dialog = page => page.locator('.app-dialog[aria-hidden="false"]').last();
@@ -3890,6 +3891,8 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
+    if (process.argv.includes("--class-2014-only")) return await verifyClassCasting2014(browser, url, { boot });
+    await verifyClassCasting2014(browser, url, { boot });
     await testSubclassExchanges(browser, url);
     await testFormulaResources(browser, url);
     await testSpellSlotActions(browser, url);

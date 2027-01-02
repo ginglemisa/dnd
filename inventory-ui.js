@@ -279,8 +279,7 @@
 
   // 工具熟練：裝備頁工具熟練欄（背景、職業與手動各列）的選擇；通稱（樂器、賭具）熟練同組任一種就算。
   function isToolProficient(entry) {
-    const chosen = new Set([...document.querySelectorAll("#tool-proficiency-list .tool-proficiency-row select")]
-      .map(select => select.value).filter(Boolean));
+    const chosen = new Set(globalScope.getEffectiveToolNames());
     const item = api().getCatalogItem(entry.itemId);
     if (!item?.generic) return chosen.has(entry.itemId);
     const group = (globalScope.ToolProficiencyCatalog?.groups || []).find(candidate => candidate.label === item.id);

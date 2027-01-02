@@ -266,7 +266,7 @@ function isShieldProficient() {
 }
 
 // 武器熟練（規劃 20.2、22.3）看武器定義的分類與屬性：
-// - 職業內容檔的 proficiencies.weapons（categories、martialWithProperty）與選項 grants（守護者、哨衛的軍用武器）；
+// - 職業內容檔的 proficiencies.weapons（categories、martialWithProperty、自創主職的指名 items）與選項 grants（守護者、哨衛的軍用武器）；
 // - 效果來源的 grants（getActiveEffectSummary()）：分類（weaponCategories，含 improvised、special）、指定武器（weaponItems）、
 //   有某些屬性的某分類武器（weaponWithProperty），三種寫法取聯集。
 // 特殊武器只有分類含 special 或指定這把才熟練；職業的「簡易＋軍用」不涵蓋特殊。
@@ -284,6 +284,7 @@ function isWeaponProficient(weapon) {
   if (isEquipmentItemGranted(effectSummary?.weaponItems, weapon)) return true;
   // 兼職加入的職業只有兼職那一份（盜賊兼職不拿靈巧、輕型的軍用武器）。
   const classWeapons = getCharacterProficiencySources().map(source => source.proficiencies.weapons || {});
+  if (classWeapons.some(weapons => isEquipmentItemGranted(weapons.items, weapon))) return true;
   const categories = new Set([...classWeapons.flatMap(proficiencies => proficiencies.categories || []),
     ...getActiveClassGrants().flatMap(item => item.grants.weapons || []), ...(effectSummary?.weaponCategories || [])]);
   if (categories.has(definition.category)) return true;

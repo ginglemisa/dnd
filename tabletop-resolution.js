@@ -207,7 +207,8 @@
       for (const [field, key] of [["check", "dcFormula"], ["effect", "amountFormula"]]) {
         const source = step[field];
         if (!isRecord(source) || !own(source, key)) continue;
-        if (!isText(source[key], 120) || !source[key].trim()) return null;
+        // 編輯器傳入的是顯示名稱，可能比存檔的編號長。存檔 120 字的上限由公式引擎檢查。
+        if (!isText(source[key], 480) || !source[key].trim()) return null;
         const dc = field === "check";
         if (dc ? own(source, "dc") : own(source, "formula") || own(source, "fixed")) return null;
         const value = evaluate ? evaluate(source[key], dc) : 1;

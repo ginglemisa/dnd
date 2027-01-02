@@ -187,14 +187,60 @@
     } };
   }
 
+  // 指名熟練的內建武器：已選的是可移除的小方塊，後面接下拉加一項（沿用給予熟練的外觀）。
+  function weaponItemsField(id, values) {
+    const area = box("指定武器（選填）");
+    area.classList.add("user-content-compact");
+    const line = node("div", "user-content-tools");
+    const list = node("span", "user-content-pick-list");
+    const add = select(id + "-add", "", [["", "＋ 加入武器"]]);
+    add.className = "user-content-add-select";
+    add.setAttribute("aria-label", "加入指定武器");
+    const definitions = globalScope.EQUIPMENT_WEAPON_DEFINITIONS || [];
+    for (const [category, kind, title] of [["simple", "melee", "簡易近戰"], ["simple", "ranged", "簡易遠程"], ["martial", "melee", "軍用近戰"],
+      ["martial", "ranged", "軍用遠程"], ["special", "melee", "特殊"], ["special", "ranged", "特殊（遠程）"]]) {
+      const group = node("optgroup");
+      group.label = title;
+      group.append(...definitions.filter(weapon => weapon.category === category && weapon.kind === kind)
+        .map(weapon => new Option(weapon.name, weapon.name)));
+      if (group.children.length) add.append(group);
+    }
+    let current = [...values];
+    function render() {
+      list.replaceChildren(...current.map(name => {
+        const chip = node("span", "user-content-pick-chip", name);
+        const remove = button("✕", () => {
+          current = current.filter(other => other !== name);
+          render();
+          add.focus();
+          area.dispatchEvent(new Event("change", { bubbles: true }));
+        }, "");
+        remove.setAttribute("aria-label", `移除${name}`);
+        chip.append(remove);
+        return chip;
+      }));
+      Array.from(add.options).forEach(option => { if (option.value) option.disabled = current.includes(option.value); });
+    }
+    add.addEventListener("change", () => {
+      if (add.value && !current.includes(add.value)) current.push(add.value);
+      add.value = "";
+      render();
+    });
+    render();
+    line.append(list, add);
+    area.append(line, node("p", "user-content-note", "只熟練某幾種武器時在這裡指定，已勾選整類的不用再加。"));
+    return { area, values: () => [...current] };
+  }
+
   function proficiencyFields(parent, id, label, value, options, mode) {
     const area = box(label);
     const armor = checks(id + "-armor", "護甲訓練", options.armor, value.armor);
     const weapons = checks(id + "-weapons", "武器熟練", options.weapons, value.weapons?.categories);
-    area.append(armor.wrapper, weapons.wrapper);
+    const named = weaponItemsField(id + "-weapon-items", value.weapons?.items || []);
+    area.append(armor.wrapper, weapons.wrapper, named.area);
     if (mode) area.append(mode.wrapper);
     parent.append(fold(area, () => [
-      ...armor.values().map(key => options.armor[key]), ...weapons.values().map(key => options.weapons[key]),
+      ...armor.values().map(key => options.armor[key]), ...weapons.values().map(key => options.weapons[key]), ...named.values(),
       ...(mode?.control.value === "any" ? ["屬性擇一達標"] : [])
     ].join("、")));
     return () => {
@@ -203,11 +249,14 @@
       const result = { ...value };
       const training = armor.values();
       if (training.length || value.armor) result.armor = training;
-      if (categories.length || value.weapons?.martialWithProperty) {
+      const items = named.values();
+      if (categories.length || value.weapons?.martialWithProperty || items.length) {
         result.weapons = { ...value.weapons };
         if (categories.length) result.weapons.categories = categories;
         else delete result.weapons.categories;
-      } else if (value.weapons?.categories) delete result.weapons;
+        if (items.length) result.weapons.items = items;
+        else delete result.weapons.items;
+      } else if (value.weapons?.categories || value.weapons?.items) delete result.weapons;
       return result;
     };
   }
@@ -446,12 +495,33 @@
     }
     updateCount();
 
+    // 準備法術數有兩種寫法：逐級數字，或一條公式加開始施法的等級。切換時兩邊填過的內容都留在視窗裡。
+    const formulaRow = value.prepared?.length === 1 && typeof value.prepared[0].value?.formula === "string" ? value.prepared[0] : null;
+    const preparedMode = field("準備法術數的寫法", select("user-cl-casting-prepared-mode", formulaRow ? "formula" : "levels",
+      [["levels", "逐級數字"], ["formula", "公式"]]));
+    const start = field("開始施法的職業等級", select("user-cl-casting-start", formulaRow?.level ?? 1,
+      Array.from({ length: 20 }, (_, i) => [i + 1, `${i + 1} 級`])));
+    const formula = field("準備法術數公式", input("user-cl-casting-formula", formulaRow?.value.formula));
+    formula.control.placeholder = "例如 max(1, floor({職業等級}/2)+{魅力})";
+    globalScope.UserFormulaEditor.attach(formula.control, { label: "準備法術數公式", usage: "passive" });
+    const formulaBox = node("div", "user-content-form");
+    formulaBox.append(start.wrapper, formula.wrapper,
+      node("p", "user-content-note", "可以用職業等級、成長表、熟練加值與屬性調整值。開始施法以前沒有法術位、戲法與準備法術。"));
+    const levelsNote = node("p", "user-content-note");
+    const startNote = node("p", "user-content-note");
+    startNote.setAttribute("aria-live", "polite");
+    const keptNote = node("p", "user-content-note");
+    keptNote.setAttribute("aria-live", "polite");
+    const usesFormula = () => preparedMode.control.value === "formula";
+    let startTouched = Boolean(formulaRow);
+    start.control.addEventListener("change", () => { startTouched = true; });
+
     const limits = settings.limits;
     const tableWrap = node("div", "option-library-table-wrap user-subclass-casting__table-wrap");
     const table = node("table", "option-library-table user-subclass-casting__table");
     const header = table.createTHead().insertRow();
     const labels = { cantrips: "戲法數", prepared: "準備法術數" };
-    ["職業等級", ...Object.values(labels)].forEach(label => header.append(node("th", "", label)));
+    const headings = ["職業等級", ...Object.values(labels)].map(label => header.appendChild(node("th", "", label)));
     tableWrap.append(table);
     const castRows = table.createTBody();
     const rows = Array.from({ length: 20 }, (_, i) => {
@@ -461,7 +531,7 @@
       levelLabel.scope = "row";
       row.append(levelLabel);
       return Object.fromEntries(Object.entries(labels).map(([key, label]) => {
-        const old = value[key]?.find(row => row.level === level);
+        const old = value[key]?.find(row => row.level === level && Number.isInteger(row.value));
         const control = input(`user-cl-casting-${key}-${level}`, old?.value, { type: "number", min: key === "cantrips" ? 0 : 1, max: limits[key] });
         control.setAttribute("aria-label", `${level} 級${label}`);
         const cell = row.insertCell();
@@ -473,10 +543,14 @@
     });
     const serializedRows = key => rows.map(row => row[key]).filter(entry => entry.control.value !== "" || entry.control.validity.badInput)
       .map(({ old, level, control }) => ({ ...old, level, value: control.value === "" ? NaN : Number(control.value) }));
+    // 目前寫法的開始施法等級；逐級數字還沒填時是 undefined。
+    const startLevel = () => usesFormula() ? Number(start.control.value) : serializedRows("prepared")[0]?.level;
     function read() {
       if (progression.control.value === "none") return { progression: "none" };
       const casting = { ...value, progression: progression.control.value, ability: ability.control.value,
-        cantrips: serializedRows("cantrips"), prepared: serializedRows("prepared") };
+        cantrips: serializedRows("cantrips"), prepared: usesFormula()
+          ? [{ ...formulaRow, level: Number(start.control.value), value: { formula: formula.control.value.trim() } }]
+          : serializedRows("prepared") };
       if (source.control.value) casting.list = source.control.value;
       else delete casting.list;
       if (spells.length) casting.spells = [...spells];
@@ -486,30 +560,60 @@
     function validate(casting) {
       if (casting.progression === "none") return null;
       const errors = [[ability, casting.ability ? "" : "請選擇施法屬性。"]];
+      const from = startLevel();
       for (const key of Object.keys(labels)) {
+        if (key === "prepared" && usesFormula()) {
+          rows.forEach(row => setError(row.prepared, ""));
+          errors.push([formula, formula.control.value.trim() ? globalScope.UserFormulaEditor.check(formula.control) : "請填寫準備法術數公式。"]);
+          continue;
+        }
         const min = key === "cantrips" ? 0 : 1;
         let last = min;
         rows.forEach((row, i) => {
           const entry = row[key];
           const item = casting[key].find(item => item.level === i + 1);
-          const message = !item ? (key === "prepared" && i === 0 ? "請填寫 1 級的準備法術數。" : "")
+          const message = !item ? (key === "prepared" && i === 0 && !casting.prepared.length
+              ? "請至少填一個等級的準備法術數。第一個有填的等級就是開始施法的等級。" : "")
             : !within(item.value, min, limits[key]) ? `請填寫 ${min}～${limits[key]} 的整數。`
-              : item.value < last ? "數量不能少於上一個已填的等級。" : "";
+              : item.value < last ? "數量不能少於上一個已填的等級。"
+                : key === "cantrips" && item.value > 0 && i + 1 < from ? `${from} 級才開始施法，這裡不能有戲法。` : "";
           if (item && !message) last = item.value;
           errors.push([entry, message]);
         });
       }
       return errors.filter(([entry, message]) => !setError(entry, message))[0]?.[0] || null;
     }
-    const sync = () => { body.hidden = progression.control.value === "none"; };
+    const sync = () => {
+      body.hidden = progression.control.value === "none";
+      const byFormula = usesFormula();
+      formulaBox.hidden = !byFormula;
+      levelsNote.textContent = byFormula ? "下表的戲法數只填改變的等級，之後各級會沿用；沒有戲法就整欄留空。"
+        : "只填數量改變的等級，之後各級會沿用。第一個填準備法術數的等級就是開始施法的等級，在那之前沒有法術位、戲法與準備法術。戲法可填 0 個。";
+      headings[2].hidden = byFormula;
+      rows.forEach(row => { row.prepared.wrapper.parentElement.hidden = byFormula; });
+      const from = startLevel();
+      startNote.textContent = !byFormula && from ? `從職業 ${from} 級開始施法。` : "";
+      startNote.hidden = !startNote.textContent;
+      keptNote.textContent = byFormula
+        ? serializedRows("prepared").length ? "逐級數字還留在這個視窗，儲存時只存公式。" : ""
+        : formula.control.value.trim() ? "公式還留在這個視窗，儲存時只存逐級數字。" : "";
+      keptNote.hidden = !keptNote.textContent;
+    };
     progression.control.addEventListener("change", sync);
+    preparedMode.control.addEventListener("change", () => {
+      // 剛改用公式、還沒選過開始等級時，沿用逐級數字的第一個等級。
+      if (usesFormula() && !startTouched) start.control.value = String(serializedRows("prepared")[0]?.level ?? 1);
+      sync();
+    });
+    body.addEventListener("input", sync);
     body.append(ability.wrapper, source.wrapper, node("p", "user-content-note", "可以借用職業法術清單，也可以另外加入可選法術。"),
-      spellCount, editSpells, node("p", "user-content-note", "只填數量改變的等級，之後各級會沿用。1 級需填寫準備法術數，戲法可填 0 個。"), tableWrap);
+      spellCount, editSpells, preparedMode.wrapper, formulaBox, levelsNote, startNote, keptNote, tableWrap);
     area.append(progression.wrapper, body);
     sync();
     return { area: fold(area, () => progression.control.value === "none" ? "" : [
       settings.progressions[progression.control.value], settings.abilities[ability.control.value],
-      settings.lists[source.control.value], spells.length ? `另選 ${spells.length} 個法術` : ""
+      settings.lists[source.control.value], spells.length ? `另選 ${spells.length} 個法術` : "",
+      startLevel() > 1 ? `${startLevel()} 級開始施法` : "", usesFormula() ? "準備法術用公式" : ""
     ].filter(Boolean).join("、")), read, validate };
   }
 
@@ -895,9 +999,12 @@
       const magic = casting.read();
       const spellCount = rows => rows.filter(row => row.level <= level).at(-1)?.value;
       const prepared = magic.prepared ? spellCount(magic.prepared) : undefined;
-      const preparedPreview = Number.isInteger(prepared) ? `準備法術 ${prepared} 個` : "準備法術數待設定";
+      const preparedPreview = Number.isInteger(prepared) ? `準備法術 ${prepared} 個`
+        : prepared?.formula ? "準備法術數照公式計算" : "準備法術數待設定";
+      const spellPreview = level < magic.prepared?.[0]?.level ? "尚未開始施法"
+        : `戲法 ${spellCount(magic.cantrips ?? []) || 0} 個，${preparedPreview}`;
       previewText.textContent = magic.progression === "none" ? featurePreview
-        : `職業等級 ${level}。戲法 ${spellCount(magic.cantrips) || 0} 個，${preparedPreview}。 ${featurePreview}`;
+        : `職業等級 ${level}。${spellPreview}。 ${featurePreview}`;
     }
     function addFeature(existing, focus = false) {
       const number = existing?.n ?? ++featureSeq;

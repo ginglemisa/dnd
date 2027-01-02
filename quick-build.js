@@ -3197,6 +3197,7 @@
     setMobileField("skill-extra", skillNotes.join("；"), warnings, "技能筆記", "input");
 
     const languageDetails = draft.selections.levelOne?.content?.languageDetails || [];
+    setMobileField("base-language-count", 2, warnings, "基本語言格數");
     languageDetails.forEach(item => setMobileField(item.fieldId, item.value, warnings, item.category === "class-extra" ? "職業額外語言" : `語言 ${item.slot + 1}`));
   }
 

@@ -540,8 +540,14 @@
       }
     }
     const propertyLabel = id => (globalScope.EQUIPMENT_WEAPON_PROPERTIES || []).find(property => property.id === id)?.label || id;
-    const items = (pdfUserGrants?.weaponItems || []).map(item => /^user-item-/u.test(item)
-      ? (globalScope.MagicItemCatalog?.get?.(item) ? globalScope.MagicItemCatalog.getShownName(globalScope.MagicItemCatalog.getDisplayName(item, {}), { plain: true }) : '') : item);
+    // 兼職取得的指名武器（起始職業的已在 profile 文字裡）：已熟練整類或已列名的不重列。
+    const covered = name => {
+      const category = (globalScope.EQUIPMENT_WEAPON_DEFINITIONS || []).find(weapon => weapon.name === name)?.category;
+      return starting.items?.includes(name) || categories.includes(category) || addedCategories.has(category);
+    };
+    const joinedItems = multiclass.flatMap((weapons) => weapons.items || []).filter(name => !covered(name));
+    const items = [...new Set([...joinedItems, ...(pdfUserGrants?.weaponItems || []).map(item => /^user-item-/u.test(item)
+      ? (globalScope.MagicItemCatalog?.get?.(item) ? globalScope.MagicItemCatalog.getShownName(globalScope.MagicItemCatalog.getDisplayName(item, {}), { plain: true }) : '') : item)])];
     const groups = (pdfUserGrants?.weaponWithProperty || []).map(group => `${(group.categories || []).map(id => WEAPON_GROUP_CATEGORY_LABELS[id] || id).join('或')}武器中有${(group.properties || []).map(propertyLabel).join('或')}的`);
     return [getClassProfileText(classKey, 'weapons'), ...extra, ...items, ...groups, pdfUserGrants?.improvisedWeapons ? '臨時武器' : ''].filter(Boolean).join('和');
   }
@@ -578,16 +584,15 @@
     const seen = new Set();
     const classTools = globalScope.getClassToolSlots?.(state.class) || [];
     const classFields = new Set(classTools.map(spec => spec.field));
-    return Object.keys(state)
-      .filter((key) => classFields.has(key) || /^(?:tool-proficiency|bard-instrument|monk-tool-proficiency)-\d+$/.test(key)
+    const slot = key => Number.parseInt(key.split('-').at(-1), 10) || 1;
+    const classToolKeys = Object.keys(state)
+      .filter((key) => classFields.has(key) || /^(?:bard-instrument|monk-tool-proficiency)-\d+$/.test(key)
         || /^(?:druid|rogue)-fixed-tool-proficiency$/.test(key))
-      .sort((a, b) => {
-        const aGroup = a.startsWith('tool-proficiency-') ? 0 : 1;
-        const bGroup = b.startsWith('tool-proficiency-') ? 0 : 1;
-        const slot = key => Number.parseInt(key.split('-').at(-1), 10) || 1;
-        return aGroup - bGroup || slot(a) - slot(b);
-      })
-      .map((key) => normalizeText(state[key]))
+      .sort((a, b) => slot(a) - slot(b));
+    // 背景與玩家新增的工具（含第 2 項背景工具與自填名稱）在前，接著職業的。
+    return (globalScope.getStateToolNames?.(state) || []).map(normalizeText)
+      .concat(classToolKeys
+        .map((key) => normalizeText(state[key])))
       // 兼職（C7）：其他職業兼職那一份的工具（C5）接在後面：固定工具（例如盜賊工具），與那一筆選的 options.values["multiclass-tool-<n>"]。
       .concat(getPdfClassEntries(state).slice(1).flatMap((entry) => {
         const fixed = globalScope.getClassMulticlassProficiencies?.(entry.classId)?.proficiencies?.tools?.fixed;
@@ -674,20 +679,24 @@
       .join('\n');
   }
 
-  // 語言 1、2 印在 PDF 時只有通用手語改寫成「手語」，其他照語言清單（sheet-utils.js）的名稱。
+  // 基本語言印在 PDF 時只有通用手語改寫成「手語」，其他照語言清單（sheet-utils.js）的名稱。
   const PDF_BASE_LANGUAGE_LABELS = Object.freeze({
     'common-sign': '手語'
   });
 
-  function getBaseLanguageLabelForPdf(value) {
-    const normalizedValue = normalizeText(value);
-    return PDF_BASE_LANGUAGE_LABELS[normalizedValue] || getLanguageLabelByValue(normalizedValue);
+  // 生效格子裡的基本語言（收起的格子不印，自填印打的字）。value 是語言身分，見 sheet-proficiencies.js。
+  function getBaseLanguagesForPdf(state) {
+    return (globalScope.getStateBaseLanguages?.(state) || [])
+      .map(({ value, label }) => ({ value, text: PDF_BASE_LANGUAGE_LABELS[value] || label }));
   }
 
-  // 語言 1、2 印的名稱：選「自填…」（custom）時照打的字印（index.html 的 language1-custom／language2-custom），沒打字不印。
-  function getStateBaseLanguageLabelsForPdf(state) {
-    return ['language1', 'language2'].map((id) => (normalizeText(state[id]) === 'custom'
-      ? normalizeText(state[`${id}-custom`]) : getBaseLanguageLabelForPdf(state[id])));
+  // 依語言身分去重後才換成各模板的文字：基本語言的「手語」和職業、來源給的「通用手語」是同一種。
+  // others 是職業與來源給的語言名稱。同一種保留先出現的寫法。
+  function joinLanguagesForPdf(base, others, separator) {
+    const languages = new Map();
+    [...base, ...others.filter(Boolean).map(text => ({ value: globalScope.getLanguageKeyForName?.(text) || text, text }))]
+      .forEach(({ value, text }) => { if (!languages.has(value)) languages.set(value, text); });
+    return [...new Set(languages.values())].join(separator);
   }
 
   function getSpareTheDyingRangeForPdf(level) {
@@ -1669,7 +1678,7 @@
     const catalog = globalScope.MagicItemCatalog;
     const template = document.createElement('template');
     if (catalog.isUserItemId(rule.id)) {
-      globalScope.UserContent?.renderUserItemDetail?.(template.content, rule.id, { readOnly: true });
+      globalScope.UserContent?.renderUserItemDetail?.(template.content, rule.id, { readOnly: true, print: true });
     } else {
       let description;
       try {
@@ -2051,9 +2060,18 @@
     const rules = globalScope.getBackgroundRules?.(state.background);
     if (!rules) return null;
     const text = globalScope.getBackgroundText?.(state.background);
-    const tool = rules.tool.fixed || state['tool-proficiency-0'] || text?.tool;
-    const featName = globalScope.getFeatName?.(rules.feat.id) || text?.feat;
-    const list = rules.feat.spellList && getClassLabel(rules.feat.spellList);
+    // 背景的工具依作者順序最多兩項，第 2 項的選擇在 background-tool-2。只有一項時照舊可退回背景的工具說明。
+    const tools = globalScope.getBackgroundTools?.(state.background) || [];
+    const tool = tools.map((spec, index) => spec.fixed || spec.name || state[index ? 'background-tool-2' : 'tool-proficiency-0']
+      || (tools.length === 1 ? text?.tool : globalScope.ToolProficiencyCatalog?.groups.find(group => group.id === spec.chooseFrom)?.chooseOneText))
+      .filter(Boolean).join('、');
+    // 背景給的語言（含玩家選的）只有角色卡知道選了什麼，這裡照目前掛著的這個背景讀。
+    const languages = (globalScope.UserContent?.getActiveBackgroundEffectSources?.() || [])
+      .filter(entry => entry.source.id === state.background)
+      .flatMap(({ effects }) => [...(Array.isArray(effects.languages) ? effects.languages.map(getLanguageLabelByValue) : []),
+        ...(effects.languageNames || [])]);
+    const featName = globalScope.getFeatName?.(rules.feat?.id) || text?.feat;
+    const list = rules.feat?.spellList && getClassLabel(rules.feat.spellList);
     // 自創背景的簡介已跳脫成 HTML，換回純文字。不要把系統產生的效果摘要併入。
     let intro = '';
     if (rules.source === 'user' && text?.description) {
@@ -2067,6 +2085,7 @@
         text?.abilities && '可提升屬性：' + text.abilities,
         rules.skills.length && '技能熟練：' + rules.skills.join('、'),
         tool && '工具熟練：' + tool,
+        languages.length && '語言：' + [...new Set(languages)].join('、'),
         featName && '起源專長：' + featName + (list ? `（${list}）` : ''),
         intro
       )
@@ -2328,8 +2347,8 @@
 
     // 效果來源（自訂專長等）給的語言（options.grantedLanguages：匯出當下由頁面算好的中文名稱）接在後面，重複的只列一次。
     const grantedLanguages = Array.isArray(options.grantedLanguages) ? options.grantedLanguages.filter(item => typeof item === 'string' && item) : [];
-    payload.language1 = [...new Set([...getStateBaseLanguageLabelsForPdf(state), ...grantedLanguages].filter(Boolean))]
-      .join(', ');
+    const baseLanguages = getBaseLanguagesForPdf(state);
+    payload.language1 = joinLanguagesForPdf(baseLanguages, grantedLanguages, ', ');
 
     // 先辨識所有施法來源，再決定是否需要職業總覽。只有兩、三個非施法職業時，
     // 若首頁放得下簡稱，用各段標題補足生命骰即可。字型實測後仍可能恢復總覽。
@@ -2372,12 +2391,8 @@
     });
     const classFeatureLines = classFeatureBlocks.flatMap((block) => block.lines);
     if (official) {
-      payload.language1 = [...new Set([
-        '通用語',
-        ...getStateBaseLanguageLabelsForPdf(state),
-        ...classFeatureBlocks.flatMap((block) => block.languages),
-        ...grantedLanguages
-      ].filter(Boolean))].join('、');
+      payload.language1 = joinLanguagesForPdf([{ value: globalScope.getLanguageKeyForName?.('通用語') || '通用語', text: '通用語' }, ...baseLanguages],
+        [...classFeatureBlocks.flatMap((block) => block.languages), ...grantedLanguages], '、');
     }
     const extraClassLines = [];
     // 兼職（C7）：有這個職業就列，讀那個職業的勾選（單職業照舊只看 state.class）。

@@ -318,6 +318,8 @@ function validateCharacterState(data, { library } = {}) {
     throw error;
   }
   for (const key of ["feats-area-count", "tool-proficiency-list-count"]) assertCharacterDataCount(data[key], CHARACTER_DATA_LIMITS.rows);
+  // 基本語言最多 10 格（sheet-proficiencies.js 的 BASE_LANGUAGE_MAX_COUNT）。
+  assertCharacterDataCount(data["base-language-count"], 10);
   const legacyFreeUses = new Map();
   for (const key of Object.keys(data).filter(key => key.startsWith("free-spell-use-"))) {
     const match = key.match(/^(free-spell-use-.+)-([^-]+)$/);

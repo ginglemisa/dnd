@@ -68,8 +68,13 @@ function migrateLocalLegacyCustomSpells() {
 
 // 併入內容庫時背景作品換了編號（同編號、內容不同）：角色的背景跟著換成新編號。
 function remapRenamedUserBackground(data, renamed) {
-  const entry = (renamed || []).find(item => item.kind === "backgrounds" && item.sourceId === data.background && item.id !== item.sourceId);
-  return entry ? { ...data, background: entry.id } : data;
+  const moved = new Map((renamed || []).filter(item => item.kind === "backgrounds" && item.id !== item.sourceId).map(item => [item.sourceId, item.id]));
+  const picks = data.__userContentPicks;
+  const movedPicks = picks && Object.keys(picks).some(id => moved.has(id));
+  if (!moved.has(data.background) && !movedPicks) return data;
+  // 背景的自選語言按作品 ID 保存，跟著新 ID 走。
+  return { ...data, ...(moved.has(data.background) ? { background: moved.get(data.background) } : {}),
+    ...(movedPicks ? { __userContentPicks: Object.fromEntries(Object.entries(picks).map(([id, value]) => [moved.get(id) || id, value])) } : {}) };
 }
 
 function remapImportedStoredSpells(data, renamed) {

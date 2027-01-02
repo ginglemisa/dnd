@@ -223,6 +223,15 @@ function collectShareState() {
   else delete data.__userClassSpellbooks;
   // 自訂專長另外處理：等其他欄位篩完，只帶分享資料裡有被選到的那幾個。
   delete data.__userContent;
+  // 收起的語言格不算角色會的語言。自創背景暫缺時留著的選擇也還沒取得，分享都不帶。
+  const activeLanguages = new Set(getActiveBaseLanguageIds());
+  for (const id of getBaseLanguageIds().filter(id => !activeLanguages.has(id))) {
+    delete data[id];
+    delete data[`${id}-custom`];
+  }
+  if (window.UserContent?.isUserBackgroundId?.(data.background)) {
+    Object.keys(document.getElementById("background").selectedOptions[0]?.savedChoices || {}).forEach(key => { delete data[key]; });
+  }
   // 援助術不隨連結分享，目前 HP 也要回到原本的上限。
   if (data.aidBonus && Number(data["hp-display"]) > 0 && Number(data.hp) > Number(data["hp-display"])) data.hp = data["hp-display"];
   // Share character choices, preserving the existing exclusion of live combat state.

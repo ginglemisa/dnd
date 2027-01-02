@@ -11,7 +11,7 @@ const createUserValidateClasses = ({
   },
   common: {
     cleanName, cleanItemName, cleanText, ARMOR_TRAINING, takeExtras, normalizeResolutionField, normalizeActionUpgrades, SPELL_LEVEL_MAX,
-    skillNames, featTypes, normalizeIdList, isKnownTool, cleanToggleStateLabel, cleanShortName, normalizeTabletopHint, tabletopHints, isInt,
+    skillNames, featTypes, normalizeIdList, normalizeEquipmentItems, weaponDefinitionNames, isKnownTool, cleanToggleStateLabel, cleanShortName, normalizeTabletopHint, tabletopHints, isInt,
     onlyKeys, invalidField, invalidWorkId
   },
   grants: {
@@ -86,6 +86,14 @@ const createUserValidateClasses = ({
       result.push({ level: row.level, value: row.value, ...extras });
     }
     return result;
+  }
+
+  // 自創主職的準備法術數：逐級的固定數字，或一列公式。首列的等級就是開始施法的等級。公式可用的名稱在讀完整庫後檢查。
+  function normalizePreparedRows(list, budget) {
+    const formula = Array.isArray(list) && list.length === 1 && formulaAmount(list[0]?.value) ? list[0].value.formula : null;
+    if (formula === null) return normalizeCastingRows(list, 1, SUBCLASS_CASTING_LIMITS.prepared, 1, budget);
+    const extras = takeExtras(list[0], ["level", "value"], budget);
+    return extras && isInt(list[0].level, 1, MAX_LEVEL) ? [{ level: list[0].level, value: { formula }, ...extras }] : null;
   }
 
   /** 子職的成為施法者設定（見 SUBCLASS_KEYS 上面的說明）；不合格回傳 null（整份拒絕）。 */
@@ -606,13 +614,19 @@ const createUserValidateClasses = ({
     const result = {};
     if (value.weapons !== undefined) {
       const weapons = value.weapons;
-      if (!onlyKeys(weapons, ["categories", "martialWithProperty"])) return null;
+      if (!onlyKeys(weapons, ["categories", "martialWithProperty", "items"])) return null;
       result.weapons = {};
       for (const [key, allowed] of [["categories", ["simple", "martial"]], ["martialWithProperty", ["輕型", "靈巧"]]]) {
         if (weapons[key] === undefined) continue;
         const list = normalizeIdList(weapons[key], allowed);
         if (!list) return null;
         result.weapons[key] = list;
+      }
+      if (weapons.items !== undefined) {
+        // 職業要能單獨分享，指名武器只收內建品名。
+        const items = normalizeEquipmentItems(weapons.items, weaponDefinitionNames());
+        if (!items || items.some(isUserItemId)) return null;
+        result.weapons.items = items;
       }
     }
     if (value.armor !== undefined) {
@@ -778,8 +792,11 @@ const createUserValidateClasses = ({
       || spells.some(id => typeof id !== "string" || !CLASS_OPTION_SPELL_ID_PATTERN.test(id) || DANGEROUS_KEYS.has(id)
         || globalScope.SpellCatalog?.getReferenceSpell?.(id)?.playable === false))) return null;
     const cantrips = normalizeCastingRows(value.cantrips, 0, SUBCLASS_CASTING_LIMITS.cantrips, 1, budget);
-    const prepared = normalizeCastingRows(value.prepared, 1, SUBCLASS_CASTING_LIMITS.prepared, 1, budget);
-    if (!cantrips || prepared?.[0]?.level !== 1) return null;
+    const prepared = normalizePreparedRows(value.prepared, budget);
+    if (!cantrips || !prepared?.length) return null;
+    if (cantrips.some(row => row.value > 0 && row.level < prepared[0].level)) {
+      return invalidField(budget, "spellcasting.cantrips", "戲法不能早於開始施法的等級，請核對 prepared 第一列的 level。");
+    }
     return { progression: value.progression, ability: value.ability, ...(value.list ? { list: value.list } : {}),
       ...(spells !== undefined ? { spells: [...spells] } : {}), cantrips, prepared, ...extras };
   }

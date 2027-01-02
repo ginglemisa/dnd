@@ -10,6 +10,12 @@
     return rules && Object.hasOwn(rules, background) ? rules[background] : null;
   }
 
+  /** 背景提供的工具，依作者順序排成陣列。每項是 { fixed }、{ chooseFrom } 或 { name }（自填名稱），沒有時是空陣列。 */
+  function getBackgroundTools(background) {
+    const tool = getBackgroundRules(background)?.tool;
+    return tool ? [].concat(tool) : [];
+  }
+
   /** 全部背景的規則，內建背景依角色卡選單順序排列。 */
   function getAllBackgroundRules() {
     return typeof backgroundRules === "undefined" ? {} : backgroundRules;
@@ -718,7 +724,7 @@
   // ── 效果來源（規劃稿 20.2）：專長（之後子職、種族）給的效果，讀取端的唯一入口 ──
   // 魔法物品不在這裡，照舊經 getActiveMagicEffects()；要合併的讀取端兩邊都讀。
   // 來源種類的顯示名稱只在這裡決定（計算說明、圓框 A、跑團標籤的「（專長）」）；subclass、race、item 先預留。
-  const EFFECT_SOURCE_KIND_LABELS = Object.freeze({ feat: "專長", subclass: "子職", race: "種族", item: "物品", class: "職業", invocation: "魔能祈喚", option: "選項" });
+  const EFFECT_SOURCE_KIND_LABELS = Object.freeze({ feat: "專長", subclass: "子職", race: "種族", background: "背景", item: "物品", class: "職業", invocation: "魔能祈喚", option: "選項" });
 
   /** 來源種類的顯示名稱（不含括號），例如 feat →「專長」；不認得時為空字串。 */
   function getEffectSourceKindLabel(kind) {
@@ -736,7 +742,7 @@
    * 目前生效的每一個效果來源：[{ source: { kind, id, label }, effects, … }]。
    * kind："feat"（自訂專長與內容檔專長的 grants，選了而且可用的每一格各一筆）、"class"／"subclass"（職業／子職能力的給予按所屬職業等級生效）、
    * "invocation"（勾了而且生效的內建魔能祈喚（source.builtin）與自訂魔能祈喚（4d）的 grants），
-   * "race"（已取得的自訂種族特質的 grants，5a）、"item"（生效中的自訂物品的 grants，6a：穿戴、手持、攜帶與同調照 isMagicItemEntryActive），都由 user-content.js 算。
+   * "race"（已取得的自訂種族特質的 grants，5a）、"background"（目前選用的自創背景給的語言）、"item"（生效中的自訂物品的 grants，6a：穿戴、手持、攜帶與同調照 isMagicItemEntryActive），都由 user-content.js 算。
    * effects 用 20.2 詞彙表的鍵（形狀同 user-content.js 的 normalizeGrants），玩家選的已換成那一格選的值。
    * 專長來源另帶 picks（那一格選的值）、masteries（那一格選的精通武器）、row（專長列），source.builtin 標內容檔專長。
    * 回傳新的陣列（每筆物件與快取共用，不要改它）。
@@ -747,6 +753,7 @@
     const sources = [...(globalScope.getActiveBuiltinInvocationEffectSources?.() || []), ...(globalScope.UserContent?.getActiveFeatEffectSources?.(options) || []), ...(globalScope.UserContent?.getActiveSubclassEffectSources?.(options) || []),
       ...(globalScope.UserContent?.getActiveClassOptionEffectSources?.(options) || []), ...(globalScope.UserContent?.getActiveOptionLibraryEffectSources?.(options) || []),
       ...(globalScope.UserContent?.getActiveRaceEffectSources?.(options) || []),
+      ...(globalScope.UserContent?.getActiveBackgroundEffectSources?.() || []),
       ...(globalScope.UserContent?.getActiveArmorModeEffectSources?.({ wildShape }) || []),
       ...(globalScope.UserContent?.getActiveItemEffectSources?.({ wildShape }) || [])];
     for (const { classId, subclassId, level } of getCharacterClassEntries()) {
@@ -1455,11 +1462,23 @@
     const entry = toSpellcastingEntry(classOrEntry, level);
     if (!Number.isInteger(entry.level)) return null;
     if (Object.hasOwn(getClassRules(entry.classId)?.progression || {}, "preparedSpells")) {
-      return getClassProgressionValue(entry.classId, "preparedSpells", entry.level);
+      const limit = getClassProgressionValue(entry.classId, "preparedSpells", entry.level);
+      return limit?.formula ? evaluatePreparedFormula(limit.formula, entry) : limit;
     }
     const casting = getSubclassSpellcastingRules(entry.classId, entry.subclassId);
     if (!casting || getClassEntrySpellcasting(entry) === "none") return null;
     return getValueByLevel(casting.prepared, entry.level);
+  }
+
+  // 自創主職用公式寫的準備法術數：看目前的屬性（含魔法物品），空白照其他計算當 10。算不出來是 0。
+  function evaluatePreparedFormula(formula, entry) {
+    const result = globalScope.UserContent?.evaluatePassiveFormula?.(formula, entry.classId, { classLevel: entry.level,
+      proficiencyBonus: globalScope.getProficiencyBonus?.(),
+      abilityModifier: id => {
+        const score = Number.parseInt(getEffectiveAbilityValue(id), 10);
+        return calculateAbilityModifier(Number.isInteger(score) ? score : 10);
+      } });
+    return result?.ok ? Math.max(0, result.value) : 0;
   }
 
   /** 戲法數量上限：寫法同 getPreparedSpellLimit()；職業特性表的 cantrips 欄，或子職施法設定的戲法（沒有時 0）。 */
@@ -1903,7 +1922,7 @@
     if (classEntries.some(entry => getClassEntrySpellcasting(entry) !== "none")) return true;
     // 固定給予的法術也能施放，但不因此增加職業法表、準備名額或法術位。
     if (classEntries.some(entry => getFixedClassSpells(entry).length)) return true;
-    if (getFeatRules(backgroundRule?.feat.id)?.grantsSpellcasting) return true;
+    if (getFeatRules(backgroundRule?.feat?.id)?.grantsSpellcasting) return true;
     if (raceRule?.spellcasting) return true;
     if (options.hasMagicInitiate) return true;
     // 給予法術（5b）：自訂專長、子職能力、種族特質或內容檔專長給了法術（玩家還沒選法術也算）。
@@ -1992,7 +2011,8 @@
     const entry = toSpellcastingEntry(classOrEntry, level);
     const rules = getClassRules(entry.classId);
     if (!rules) return "none";
-    if (rules.spellcasting && rules.spellcasting !== "none") return rules.spellcasting;
+    // 自創主職可晚於 1 級才開始施法（spellcastingLevel），在那之前視為不施法。
+    if (rules.spellcasting && rules.spellcasting !== "none") return entry.level < rules.spellcastingLevel ? "none" : rules.spellcasting;
     const subclass = entry.subclassId ? rules.subclasses.find(item => item.id === entry.subclassId) : null;
     if (!subclass?.spellcasting || subclass.spellcasting === "none") return "none";
     return Number.isInteger(entry.level) && entry.level >= rules.subclassLevel ? subclass.spellcasting : "none";
@@ -2000,6 +2020,7 @@
 
   /**
    * 查兼職施法者表用的施法等級（法術位）：全施法＝職業等級、半施法＝除以 2 無條件進位、契約魔法與不施法＝0。
+   * 晚於 1 級才開始的半施法（自創主職），兼職時改為無條件捨去。
    * 三分之一施法：單職業（預設）時除以 3 無條件進位，這樣查兼職施法者表就重現子職自己的法術位表（是重現該表的算式，不是規則條文）；
    * multiclass: true（兼職合併法術位，C6 接）時照規劃稿決定 18 除以 3 無條件捨去。子職取得的等級以前是 0。
    */
@@ -2010,7 +2031,10 @@
     if (!Number.isInteger(entry.level) || entry.level < 1) return 0;
     const progression = getClassEntrySpellcasting(entry);
     if (progression === "full") return entry.level;
-    if (progression === "half") return Math.ceil(entry.level / 2);
+    if (progression === "half") {
+      const late = options.multiclass && getClassRules(entry.classId).spellcastingLevel > 1;
+      return Math[late ? "floor" : "ceil"](entry.level / 2);
+    }
     if (progression === "third") return options.multiclass ? Math.floor(entry.level / 3) : Math.ceil(entry.level / 3);
     return 0;
   }
@@ -3369,6 +3393,7 @@
     getRaceChoiceOption,
     getRaceChoiceOptionKey,
     getBackgroundRules,
+    getBackgroundTools,
     getAllBackgroundRules,
     getBackgroundText,
     getBackgroundSource,

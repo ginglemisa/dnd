@@ -41,14 +41,27 @@ const EXTRA_LANGUAGE_OPTIONS = [
   ...RARE_LANGUAGE_OPTIONS.map(({ value, label }) => ({ value, label }))
 ];
 
-// 語言 1、2 下拉：標準語言，加上種族可以開放的稀有語言（平時隱藏停用，見 updateBaseLanguageOptions()），最後是「自填…」。在讀檔套用之前產生。
-// 自填（規劃 21.23、21.24）：下拉值 custom，名稱寫在下面的 language1-custom／language2-custom（≤8 字，一般欄位，三條存檔路都帶）；
+// 基本語言下拉：標準語言，加上種族可以開放的稀有語言（平時隱藏停用，見 updateBaseLanguageOptions()），最後是「自填…」。在讀檔套用之前產生。
+// 自填（規劃 21.23、21.24）：下拉值 custom，名稱寫在下面的 language<n>-custom（≤8 字，一般欄位，三條存檔路都帶）；
 // 換回清單語言時清掉文字；選了「自填…」沒打字＝還沒選。舊版網站讀到 custom 時下拉沒有這個值，變回「請選擇」。
+// 格數（#base-language-count）預設 2、可調 0～10，第 3 格起由第 1 格複製。收起的格子留在頁面上照常存檔，
+// 但不算角色的語言：提醒、重複、跑團、分享與 PDF 一律經 getActiveBaseLanguageIds() 或 getStateBaseLanguages()。
 const CUSTOM_LANGUAGE_VALUE = "custom";
-const BASE_LANGUAGE_FIELD_IDS = Object.freeze(["language1", "language2"]);
-BASE_LANGUAGE_FIELD_IDS.forEach((id) => {
+const BASE_LANGUAGE_DEFAULT_COUNT = 2;
+const BASE_LANGUAGE_MAX_COUNT = 10;
+const getBaseLanguageFields = () => [...document.querySelectorAll(".language-base-grid > .language-field")];
+const getBaseLanguageIds = () => getBaseLanguageFields().map(field => field.querySelector("select").id);
+// 舊檔沒有格數，當成 2 格。
+function normalizeBaseLanguageCount(value) {
+  const text = String(value ?? "").trim();
+  return /^\d+$/u.test(text) && Number(text) <= BASE_LANGUAGE_MAX_COUNT ? Number(text) : BASE_LANGUAGE_DEFAULT_COUNT;
+}
+const getBaseLanguageCount = () => normalizeBaseLanguageCount(document.getElementById("base-language-count")?.value);
+const getActiveBaseLanguageIds = () => getBaseLanguageIds().slice(0, getBaseLanguageCount());
+window.getActiveBaseLanguageIds = getActiveBaseLanguageIds;
+
+getBaseLanguageIds().forEach((id) => {
   const select = document.getElementById(id);
-  if (!select) return;
   select.add(new Option("-- 請選擇 --", ""));
   BASE_LANGUAGE_OPTIONS.forEach(({ value, label }) => select.add(new Option(label, value)));
   RARE_LANGUAGE_OPTIONS.filter(option => option.raceOption).forEach(({ value, label }) => {
@@ -77,16 +90,28 @@ window.getLanguageKeyForName = getLanguageKeyForName;
 const getLanguageLabel = id => String(id).startsWith(CUSTOM_LANGUAGE_KEY_PREFIX) ? String(id).slice(CUSTOM_LANGUAGE_KEY_PREFIX.length)
   : [...BASE_LANGUAGE_OPTIONS, ...EXTRA_LANGUAGE_OPTIONS].find(option => option.value === id)?.label || id;
 
-// 語言 1、2 目前的值（比對用）：清單語言是代號，「自填…」是 getLanguageKeyForName(打的字)；沒選或自填沒打字是空字串。
+// 基本語言欄位目前的值（比對用）：清單語言是代號，「自填…」是 getLanguageKeyForName(打的字)；沒選或自填沒打字是空字串。
 function getBaseLanguageValue(id) {
   const value = document.getElementById(id)?.value || "";
   return value === CUSTOM_LANGUAGE_VALUE ? getLanguageKeyForName(document.getElementById(`${id}-custom`)?.value) : value;
 }
 
+// 從存檔資料讀目前生效的基本語言（匯出用，不看畫面）：[{ id, value, label }]，沒選、沒打字與收起的格子不列。
+// value 同 getBaseLanguageValue()，依它去重；label 是語言清單的名稱或玩家打的字。
+function getStateBaseLanguages(state) {
+  return Array.from({ length: normalizeBaseLanguageCount(state?.["base-language-count"]) }, (_, index) => `language${index + 1}`).flatMap(id => {
+    const raw = String(state?.[id] ?? "").trim();
+    const value = raw === CUSTOM_LANGUAGE_VALUE ? getLanguageKeyForName(state[`${id}-custom`]) : raw;
+    return value ? [{ id, value, label: getLanguageLabel(value) }] : [];
+  });
+}
+window.getStateBaseLanguages = getStateBaseLanguages;
+
 // 自填的文字框：選了「自填…」才顯示（計數「N／8」），換回清單語言時清掉文字；名稱和其他語言欄位重複時下面一行提醒（只提醒，不擋）。
 function syncCustomLanguageFields({ clearHidden = false } = {}) {
   const entries = getSheetLanguageEntries();
-  BASE_LANGUAGE_FIELD_IDS.forEach((id, index) => {
+  const active = getActiveBaseLanguageIds();
+  getBaseLanguageIds().forEach((id, index) => {
     const select = document.getElementById(id);
     const input = document.getElementById(`${id}-custom`);
     const wrap = input?.closest(".language-custom");
@@ -98,26 +123,93 @@ function syncCustomLanguageFields({ clearHidden = false } = {}) {
     if (count) count.textContent = `${Array.from(input.value).length}／${input.maxLength}`;
     const warning = select.closest(".language-field")?.querySelector(".language-custom__warning");
     if (!warning) return;
-    const key = custom ? getBaseLanguageValue(id) : "";
+    const key = custom && active.includes(id) ? getBaseLanguageValue(id) : "";
     const place = `語言 ${index + 1}`;
     const other = key ? entries.find(entry => entry.value === key && entry.place !== place) : null;
     warning.textContent = other ? `⚠ ${getLanguageLabel(key)}和「${other.place}」重複，請改選其中一個。` : "";
     warning.hidden = !other;
   });
 }
-BASE_LANGUAGE_FIELD_IDS.forEach((id) => {
-  document.getElementById(id)?.addEventListener("change", () => syncCustomLanguageFields({ clearHidden: true }));
-  document.getElementById(`${id}-custom`)?.addEventListener("input", () => {
+function bindBaseLanguageField(field) {
+  field.querySelector("select").addEventListener("change", () => syncCustomLanguageFields({ clearHidden: true }));
+  field.querySelector("input").addEventListener("input", () => {
     syncCustomLanguageFields();
     scheduleRollModeMarks();
   });
-});
+}
 
-// 角色卡上選的語言：語言 1、2 與職業的額外語言（固定的也算）。[{ value, place }]，place 是欄位標題（「語言 2」「額外語言 1」）。
+function createBaseLanguageField(number) {
+  const grid = document.querySelector(".language-base-grid");
+  const field = grid.firstElementChild.cloneNode(true);
+  const [label, select, input] = ["label", "select", "input"].map(tag => field.querySelector(tag));
+  const id = `language${number}`;
+  label.htmlFor = id;
+  label.textContent = `語言 ${number}`;
+  select.id = id;
+  input.id = `${id}-custom`;
+  input.setAttribute("aria-label", `語言 ${number} 自填的語言名稱`);
+  for (const control of [select, input]) {
+    delete control.dataset.autosaveBound;
+    control.value = "";
+  }
+  bindBaseLanguageField(field);
+  grid.appendChild(field);
+  if (typeof setupAutoSave === "function") setupAutoSave(field);
+}
+
+// 頁面上要有幾格（至少 2 格）。收起的格子也算在內，值才存得到。
+function setBaseLanguageFieldCount(count) {
+  const fields = getBaseLanguageFields();
+  for (let number = fields.length + 1; number <= count; number += 1) createBaseLanguageField(number);
+  fields.slice(Math.max(count, BASE_LANGUAGE_DEFAULT_COUNT)).forEach(field => field.remove());
+}
+
+function syncBaseLanguageSlots() {
+  const input = document.getElementById("base-language-count");
+  if (!input) return;
+  const count = getBaseLanguageCount();
+  input.value = String(count);
+  if (getBaseLanguageFields().length < count) setBaseLanguageFieldCount(count);
+  const fields = getBaseLanguageFields();
+  fields.forEach((field, index) => { field.hidden = index >= count; });
+  document.getElementById("base-language-less").disabled = count === 0;
+  document.getElementById("base-language-more").disabled = count === BASE_LANGUAGE_MAX_COUNT;
+  document.getElementById("base-language-kept").hidden = !fields.slice(count).some(field => getBaseLanguageValue(field.querySelector("select").id));
+  syncCustomLanguageFields();
+}
+
+// 還原角色前呼叫：準備這張角色用到的格數，檔案沒寫的欄位清空，不留上一張角色的語言。
+function prepareBaseLanguageSlots(data) {
+  const used = Object.entries(data).map(([key, value]) => value ? Number(/^language(\d+)(?:-custom)?$/u.exec(key)?.[1] || 0) : 0);
+  document.getElementById("base-language-count").value = String(normalizeBaseLanguageCount(data["base-language-count"]));
+  setBaseLanguageFieldCount(Math.max(getBaseLanguageCount(), ...used.filter(number => number <= BASE_LANGUAGE_MAX_COUNT)));
+  for (const control of document.querySelectorAll(".language-base-grid :is(select, input)")) {
+    if (!Object.hasOwn(data, control.id)) control.value = "";
+  }
+  syncBaseLanguageSlots();
+}
+
+getBaseLanguageFields().forEach(bindBaseLanguageField);
+document.getElementById("base-language-count")?.addEventListener("change", () => {
+  syncBaseLanguageSlots();
+  scheduleRollModeMarks();
+});
+for (const [id, step] of [["base-language-less", -1], ["base-language-more", 1]]) {
+  document.getElementById(id)?.addEventListener("click", () => {
+    const input = document.getElementById("base-language-count");
+    input.value = String(Math.min(BASE_LANGUAGE_MAX_COUNT, Math.max(0, getBaseLanguageCount() + step)));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    document.getElementById("base-language-status").textContent = `基本語言 ${input.value} 格`;
+    // 到底的按鈕會停用，焦點留在格數上，連按 Enter 不會誤加或誤減。
+    if (document.getElementById(id).disabled) input.focus();
+  });
+}
+
+// 角色卡上選的語言：生效的基本語言與職業的額外語言（固定的也算）。[{ value, place }]，place 是欄位標題（「語言 2」「額外語言 1」）。
 // 給予的語言和這些重複時提醒（技能頁語言區、專長方框、缺項提醒）。
 function getSheetLanguageEntries() {
   const entries = [];
-  BASE_LANGUAGE_FIELD_IDS.forEach((id, index) => {
+  getActiveBaseLanguageIds().forEach((id, index) => {
     const value = getBaseLanguageValue(id);
     if (value) entries.push({ value, place: `語言 ${index + 1}` });
   });
@@ -183,9 +275,8 @@ function createLanguageOptionsHtml(options) {
 function updateBaseLanguageOptions() {
   // 只有種族內容檔 languageOptions 列出的語言（例如提夫林的煉獄語）才可選。
   const raceLanguages = getRaceRules(document.getElementById("race")?.value || "")?.languageOptions || [];
-  BASE_LANGUAGE_FIELD_IDS.forEach(id => {
+  getBaseLanguageIds().forEach(id => {
     const select = document.getElementById(id);
-    if (!select) return;
     select.querySelectorAll("[data-race-language]").forEach(option => {
       const allowed = raceLanguages.includes(option.value);
       option.hidden = !allowed;
@@ -350,6 +441,43 @@ function getToolProficiencyRows() {
   return list ? [...list.querySelectorAll(":scope > .tool-proficiency-row")] : [];
 }
 
+// 玩家自填的工具（＋ 新增工具的「自填…」）：下拉值 custom，名稱寫在 tool-proficiency-<n>-custom。只有玩家新增的列能自填。
+// 作者在背景自填的名稱直接是下拉的值。兩者都只是熟練名稱，沒有工具詳情、裝備與檢定按鈕，和內建工具同名時就當成那項工具。
+const CUSTOM_TOOL_VALUE = "custom";
+const TOOL_NAME_MAX_LENGTH = 12;
+const getCustomToolInput = row => row.querySelector(".tool-custom input");
+const isCustomToolRow = row => Boolean(getCustomToolInput(row)) && row.querySelector("select").value === CUSTOM_TOOL_VALUE;
+
+// 這一列的工具名稱，還沒選或沒打字時是空字串。讀工具一律經這裡，不直接讀下拉的值。
+function getToolRowName(row) {
+  return isCustomToolRow(row) ? getCustomToolInput(row).value.trim() : row.querySelector("select")?.value || "";
+}
+
+// 角色目前生效的全部工具名稱（背景、職業、兼職、特性與玩家新增的），同名只列一次。
+const getEffectiveToolNames = () => [...new Set(getToolProficiencyRows().map(getToolRowName).filter(Boolean))];
+
+// 從存檔資料讀背景提供與玩家新增的工具名稱（匯出用，不看畫面）。職業、兼職與特性的工具另由匯出端依規則計算。
+// 背景提供的以目前規則為準：不提供工具或作品暫缺時，存著的選擇不算已取得。
+function getStateToolNames(state) {
+  const background = String(state?.background || "");
+  const fields = Object.keys(BACKGROUND_TOOL_FIELDS);
+  const provided = background && !getBackgroundRules(background) ? []
+    : background ? getBackgroundTools(background).map((tool, index) => tool.fixed || tool.name || state[fields[index]])
+    : [state?.[fields[0]]];
+  const manual = Object.keys(state || {}).map(key => /^tool-proficiency-([1-9]\d*)$/u.exec(key)).filter(Boolean)
+    .sort((a, b) => Number(a[1]) - Number(b[1]))
+    .map(([key]) => state[key] === CUSTOM_TOOL_VALUE ? state[`${key}-custom`] : state[key]);
+  return [...new Set([...provided, ...manual].map(name => String(name ?? "").trim()).filter(Boolean))];
+}
+window.getToolRowName = getToolRowName;
+window.getEffectiveToolNames = getEffectiveToolNames;
+window.getStateToolNames = getStateToolNames;
+
+// 背景的工具欄位，值是切換背景時的記憶（ClassOptionMemory 的 rememberBackgroundChoices）用的鍵。
+// 第 2 項另開欄位，不占玩家新增的 tool-proficiency-1 起，舊檔的列才不會錯位。
+const BACKGROUND_TOOL_FIELDS = Object.freeze({ "tool-proficiency-0": "tool", "background-tool-2": "tool2" });
+const isBackgroundToolRow = row => Object.hasOwn(BACKGROUND_TOOL_FIELDS, row.querySelector("select")?.id || "");
+
 function isDerivedToolProficiencyRow(row) {
   return Boolean(row?.dataset?.toolSource);
 }
@@ -366,6 +494,7 @@ function getManualToolProficiencyRows() {
 function refreshToolProficiencyRows() {
   let manualIndex = 0;
   let classIndex = 0;
+  const secondBackgroundTool = Boolean(document.getElementById("background-tool-2"));
   getToolProficiencyRows().forEach((row) => {
     const select = row.querySelector("select");
     const label = row.querySelector("label");
@@ -378,6 +507,8 @@ function refreshToolProficiencyRows() {
       sub.textContent = name;
       label.replaceChildren("兼職提供", sub);
       select.setAttribute("aria-label", `兼職提供（${name}）`);
+    } else if (row.dataset.toolSource === "background") {
+      label.textContent = "背景提供 #2";
     } else if (row.dataset.toolSource === "feature") {
       label.textContent = "特性提供";
     } else if (isDerivedToolProficiencyRow(row)) {
@@ -386,14 +517,19 @@ function refreshToolProficiencyRows() {
       label.textContent = `職業提供 #${classIndex}`;
     } else {
       select.id = `tool-proficiency-${manualIndex}`;
-      label.textContent = manualIndex === 0 ? "背景提供" : `工具 ${manualIndex + 1}`;
+      label.textContent = manualIndex > 0 ? `工具 ${manualIndex + 1}` : secondBackgroundTool ? "背景提供 #1" : "背景提供";
+      const custom = getCustomToolInput(row);
+      if (custom) {
+        custom.id = `${select.id}-custom`;
+        custom.setAttribute("aria-label", `${label.textContent} 自填的工具名稱`);
+      }
       manualIndex += 1;
     }
     label.htmlFor = select.id;
   });
 }
 
-// 四種來源的工具列共用「查看」按鈕，讀取當前選項並沿用裝備搜尋詳情。
+// 各種來源的工具列共用「查看」按鈕，讀取當前選項並沿用裝備搜尋詳情。自填的名稱沒有詳情，不放按鈕。
 function syncToolProficiencyViewButtons() {
   getToolProficiencyRows().forEach(row => {
     const select = row.querySelector("select");
@@ -406,43 +542,81 @@ function syncToolProficiencyViewButtons() {
       button.textContent = "查看";
       button.setAttribute("aria-haspopup", "dialog");
       button.addEventListener("click", () => {
-        if (!window.openEquipmentDetailByName?.(select.value, button)) {
+        if (!window.openEquipmentDetailByName?.(getToolRowName(row), button)) {
           window.AppDialog.showMessage({ title: "工具詳情", message: "暫時無法讀取此工具的說明，請重新載入頁面後再試。", trigger: button });
         }
       });
       select.after(button);
     }
-    button.disabled = !select.value;
-    button.setAttribute("aria-label", select.value ? `查看${select.value}的工具詳情` : "查看工具詳情（請先選擇工具）");
+    const name = getToolRowName(row);
+    button.hidden = (Boolean(name) || isCustomToolRow(row)) && !getToolProficiencyCatalog().isTool(name);
+    button.disabled = !name;
+    button.setAttribute("aria-label", name ? `查看${name}的工具詳情` : "查看工具詳情（請先選擇工具）");
+  });
+}
+
+// 自填的文字框：選了「自填…」才顯示，換回清單工具時清掉文字。內建名稱請玩家改從選單選，和背景同名時提醒。
+function syncCustomToolRows() {
+  const background = getToolProficiencyRows().filter(isBackgroundToolRow);
+  getToolProficiencyRows().forEach(row => {
+    const input = getCustomToolInput(row);
+    if (!input) return;
+    const custom = isCustomToolRow(row);
+    if (!custom) input.value = "";
+    const name = getToolRowName(row);
+    row.querySelector(".tool-custom").hidden = !custom;
+    row.querySelector(".language-custom__count").textContent = `${Array.from(input.value).length}／${input.maxLength}`;
+    const same = name && background.find(other => getToolRowName(other) === name);
+    const removed = !row.querySelector("select").value && row.dataset.duplicateTool;
+    const text = same ? `⚠ 和「${same.querySelector("label").textContent}」重複，請改選其他工具。`
+      : custom && getToolProficiencyCatalog().isTool(name) ? `⚠ 清單裡已經有「${name}」，請直接從選單選。`
+      : removed ? `⚠ 已經有「${removed}」，請改選其他工具。` : "";
+    const warning = row.querySelector(".tool-custom__warning");
+    warning.textContent = text;
+    warning.hidden = !text;
   });
 }
 
 function syncToolProficiencyOptions() {
-  const selects = getToolProficiencyRows().map(row => row.querySelector("select")).filter(Boolean);
-  const selectedValues = new Set(selects.map(select => select.value).filter(Boolean));
-  selects.forEach(select => {
-    select.querySelectorAll("option").forEach(option => {
+  const rows = getToolProficiencyRows().filter(row => row.querySelector("select"));
+  const selectedNames = new Set(rows.map(getToolRowName).filter(Boolean));
+  rows.forEach(row => {
+    const ownName = getToolRowName(row);
+    row.querySelectorAll("option").forEach(option => {
       if (option.dataset.toolGroupHeader === "true") {
         option.disabled = true;
         return;
       }
-      option.disabled = Boolean(option.value && option.value !== select.value && selectedValues.has(option.value));
+      option.disabled = option.value !== ownName && selectedNames.has(option.value);
     });
   });
+  syncCustomToolRows();
   syncToolProficiencyViewButtons();
 }
 
+// 同名的工具只留前面那一列，自填的比名稱。背景固定給的不清。
+// 玩家自填的名稱，以及和自創背景相同的玩家工具都留著並提醒，換掉背景後仍是玩家的熟練。內建背景照舊清掉後面那一列。
 function removeDuplicateToolProficiencies() {
-  const seen = new Set();
+  const userBackground = getBackgroundRules(document.getElementById("background")?.value || "")?.source === "user";
+  const seen = new Map();
   getToolProficiencyRows().forEach((row) => {
     const select = row.querySelector("select");
-    if (!select?.value) return;
-    if (seen.has(select.value) && select.id !== "tool-proficiency-0") {
-      select.value = "";
-      if (row.dataset.toolSource === "multiclass") writeMulticlassToolValue(row);
+    const name = select ? getToolRowName(row) : "";
+    if (!name) return;
+    const fromBackground = isBackgroundToolRow(row);
+    if (!seen.has(name)) {
+      seen.set(name, fromBackground);
       return;
     }
-    seen.add(select.value);
+    if (select.id === "tool-proficiency-0" || (fromBackground && select.disabled)) return;
+    const custom = isCustomToolRow(row);
+    if (seen.get(name) && (custom || (userBackground && !isDerivedToolProficiencyRow(row)))) return;
+    if (custom) {
+      row.dataset.duplicateTool = name;
+      getCustomToolInput(row).value = "";
+    }
+    select.value = "";
+    if (row.dataset.toolSource === "multiclass") writeMulticlassToolValue(row);
   });
 }
 
@@ -532,8 +706,8 @@ function syncClassToolRows({ restored = false } = {}) {
   const list = document.getElementById("tool-proficiency-list");
   if (!list) return;
   const manual = getManualToolProficiencyRows();
-  const alreadyProvided = new Set(manual.map(row => row.querySelector("select").value).filter(Boolean));
-  const existing = getToolProficiencyRows().filter(isDerivedToolProficiencyRow);
+  const existing = getToolProficiencyRows().filter(row => isDerivedToolProficiencyRow(row) && !isBackgroundToolRow(row));
+  const alreadyProvided = new Set(getToolProficiencyRows().filter(row => !existing.includes(row)).map(getToolRowName).filter(Boolean));
   const used = new Set();
   const entries = window.getCharacterClassEntries?.() || [];
   entries.forEach(({ classId }, index) => {
@@ -586,14 +760,26 @@ function createToolProficiencyRow(value = "") {
   if (!list) return null;
   const row = document.createElement("div");
   row.className = "tool-proficiency-row";
-  row.innerHTML = `<label></label><div class="tool-proficiency-control"><select class="tool-proficiency-select" data-character-field>${createToolOptionsHtml()}</select><button type="button" class="tool-proficiency-remove" aria-label="刪除此工具" title="刪除此工具">×</button></div>`;
+  row.innerHTML = `<label></label><div class="tool-proficiency-control"><select class="tool-proficiency-select" data-character-field>${createToolOptionsHtml()}<option value="${CUSTOM_TOOL_VALUE}">自填…</option></select><button type="button" class="tool-proficiency-remove" aria-label="刪除此工具" title="刪除此工具">×</button></div>
+    <div class="language-custom tool-custom" hidden>
+      <input type="text" class="language-custom__input" maxlength="${TOOL_NAME_MAX_LENGTH}" autocomplete="off" placeholder="工具名稱" data-character-field>
+      <span class="language-custom__count" aria-hidden="true"></span>
+    </div>
+    <p class="language-custom__warning tool-custom__warning" role="status" hidden></p>`;
   const select = row.querySelector("select");
   if (getToolProficiencyCatalog().isTool(value)) select.value = value;
-  select.addEventListener("change", () => {
+  const refresh = () => {
     syncClassToolRows();
     removeDuplicateToolProficiencies();
     syncToolProficiencyOptions();
+  };
+  select.addEventListener("change", () => {
+    delete row.dataset.duplicateTool;
+    refresh();
   });
+  // 打字途中只更新字數與提醒，打完才和其他列比對，免得打到一半被當成重複清掉。
+  getCustomToolInput(row).addEventListener("input", syncToolProficiencyOptions);
+  getCustomToolInput(row).addEventListener("change", refresh);
   row.querySelector(".tool-proficiency-remove").addEventListener("click", () => {
     row.remove();
     syncClassToolRows();
@@ -605,6 +791,18 @@ function createToolProficiencyRow(value = "") {
   refreshToolProficiencyRows();
   if (typeof setupAutoSave === "function") setupAutoSave(row);
   return row;
+}
+
+// 還原角色前清空背景與玩家新增的列。檔案沒寫的選擇與自填名稱不沿用上一張角色的，
+// 也不讓上一張的背景工具在還原途中被當成重複，清掉這張角色的兼職選擇。
+function clearSavedToolRows() {
+  document.getElementById("tool-proficiency-0").value = "";
+  document.getElementById("background-tool-2")?.closest(".tool-proficiency-row").remove();
+  getManualToolProficiencyRows().slice(1).forEach(row => {
+    row.querySelector("select").value = "";
+    getCustomToolInput(row).value = "";
+    delete row.dataset.duplicateTool;
+  });
 }
 
 function setToolProficiencyRowCount(requestedCount) {
@@ -623,30 +821,87 @@ function setToolProficiencyRowCount(requestedCount) {
   syncToolProficiencyOptions();
 }
 
-function updateBackgroundToolRow(preferredValue = "") {
-  const select = document.getElementById("tool-proficiency-0");
-  if (!select) return;
-  const background = document.getElementById("background")?.value || "";
-  const backgroundTool = getBackgroundRules(background)?.tool;
-  const fixedTool = backgroundTool?.fixed || "";
-  const currentValue = preferredValue || select.value;
+// 背景作品暫缺時保留玩家的選擇。存檔照寫（character-state.js 讀選項上的 savedChoices），作品補回後套回原位。
+let missingBackgroundChoices = null;
+let displayedBackgroundId = "";
+function keepMissingBackgroundChoices(choices) {
+  const option = document.getElementById("background")?.selectedOptions[0];
+  if (!option?.dataset.missingBackground) return;
+  option.savedChoices = choices;
+  missingBackgroundChoices = { background: option.value, choices };
+}
 
-  if (!background) {
-    select.innerHTML = '<option value="">-- 請先選擇背景 --</option>';
-    select.value = "";
-    select.disabled = true;
-  } else if (backgroundTool?.chooseFrom) {
-    const choices = getToolProficiencyCatalog().groups.find(group => group.id === backgroundTool.chooseFrom)?.options || [];
+// 目前背景的工具與魔法學徒選擇（有值的）。背景作品被移除時，重畫前先記下。
+function readBackgroundChoiceFields() {
+  const tools = Object.keys(BACKGROUND_TOOL_FIELDS).map(id => [id, document.getElementById(id)?.value || ""]);
+  return Object.fromEntries([...tools, ...Object.entries(collectDerivedFeatMagicValues(["background"]))].filter(([, value]) => value));
+}
+
+// 背景的第 2 項工具列，緊接在第 1 項後面。不是玩家新增的列，也不隨職業重建。
+function getSecondBackgroundToolSelect() {
+  const existing = document.getElementById("background-tool-2");
+  if (existing) return existing;
+  const row = document.createElement("div");
+  row.className = "tool-proficiency-row tool-proficiency-row--background";
+  row.dataset.toolSource = "background";
+  row.innerHTML = '<label></label><div class="tool-proficiency-control"><select id="background-tool-2" class="tool-proficiency-select" data-character-field></select></div>';
+  document.getElementById("tool-proficiency-0").closest(".tool-proficiency-row").after(row);
+  const select = row.querySelector("select");
+  select.addEventListener("change", syncToolProficiencyOptions);
+  if (typeof setupAutoSave === "function") setupAutoSave(row);
+  return select;
+}
+
+// 名稱可能來自房規，一律用 new Option 當文字放。
+function fillBackgroundToolSelect(select, tool, wanted, { taken = "", emptyText }) {
+  if (tool?.chooseFrom) {
+    const choices = getToolProficiencyCatalog().groups.find(group => group.id === tool.chooseFrom)?.options || [];
     select.innerHTML = createToolOptionsHtml(choices);
-    select.value = choices.includes(currentValue) ? currentValue : "";
-    select.disabled = false;
+    select.value = choices.includes(wanted) && wanted !== taken ? wanted : "";
   } else {
-    select.innerHTML = fixedTool ? `<option value="${fixedTool}">${fixedTool}</option>` : '<option value="">-- 無背景工具 --</option>';
-    select.value = fixedTool;
-    select.disabled = true;
+    const name = tool?.fixed || tool?.name || "";
+    select.replaceChildren(new Option(name || emptyText, name));
+    select.value = name;
   }
+  select.disabled = !tool?.chooseFrom;
+}
+
+function updateBackgroundToolRow(preferredValue = "", preferredSecond = "") {
+  const first = document.getElementById("tool-proficiency-0");
+  if (!first) return;
+  const background = document.getElementById("background")?.value || "";
+  const current = () => Object.fromEntries(Object.keys(BACKGROUND_TOOL_FIELDS).flatMap(id => {
+    const select = document.getElementById(id);
+    return select ? [[id, select.value]] : [];
+  }));
+  const available = Boolean(getBackgroundRules(background));
+  // 頁面開著時作品被移除：列還留著剛才的選擇，先記下再收起。
+  if (!available && background && background === displayedBackgroundId && missingBackgroundChoices?.background !== background) {
+    keepMissingBackgroundChoices(current());
+  }
+  const restored = available && missingBackgroundChoices?.background === background ? missingBackgroundChoices.choices : null;
+  if (available || !background) missingBackgroundChoices = null;
+  displayedBackgroundId = available ? background : "";
+
+  const tools = getBackgroundTools(background);
+  const fixedName = tool => tool?.fixed || tool?.name || "";
+  const wanted = [restored?.["tool-proficiency-0"] || preferredValue || first.value,
+    restored?.["background-tool-2"] || preferredSecond || document.getElementById("background-tool-2")?.value || ""];
+  // 選擇依位置保存。作者對調或插入工具時，原位不合類別而另一格合用，就跟著類別走。
+  const fits = (tool, value) => Boolean(tool?.chooseFrom && value)
+    && Boolean(getToolProficiencyCatalog().groups.find(group => group.id === tool.chooseFrom)?.options.includes(value));
+  const picks = wanted.map((value, index) => {
+    const other = wanted[1 - index];
+    return fits(tools[index], value) || !fits(tools[index], other) || fits(tools[1 - index], other) ? value : other;
+  });
+  fillBackgroundToolSelect(first, tools[0], picks[0],
+    { taken: fixedName(tools[1]), emptyText: background ? "-- 無背景工具 --" : "-- 請先選擇背景 --" });
+  if (tools[1]) fillBackgroundToolSelect(getSecondBackgroundToolSelect(), tools[1], picks[1], { taken: first.value });
+  else document.getElementById("background-tool-2")?.closest(".tool-proficiency-row").remove();
 
   syncClassToolRows();
+  // 背景的專長列已經重建，魔法學徒等選擇跟著補回。
+  if (restored) restoreDerivedFeatMagicValues(restored);
 }
 
 function replaceToolProficiencies(values, options = {}) {

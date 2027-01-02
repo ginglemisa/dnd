@@ -1369,6 +1369,27 @@ html[data-theme="dark"] .point-buy-preset-status.is-applied {
   }
 }
 
+/* 背景不提供屬性加值時收起加值欄。 */
+.point-buy-modal-card--no-bonus .point-buy-control-group--bonus,
+.point-buy-modal-card--no-bonus .point-buy-table-head > :nth-child(3) {
+  display: none;
+}
+
+.point-buy-modal-card--no-bonus .point-buy-table-head,
+.point-buy-modal-card--no-bonus .point-buy-row {
+  grid-template-columns: 52px minmax(0, 1fr) 40px;
+  grid-template-rows: auto;
+}
+
+.point-buy-modal-card--no-bonus .point-buy-ability,
+.point-buy-modal-card--no-bonus .point-buy-total {
+  grid-row: 1;
+}
+
+.point-buy-modal-card--no-bonus .point-buy-total {
+  grid-column: 3;
+}
+
 #legal-modal {
   position: fixed;
   inset: 0;

@@ -463,7 +463,8 @@ function getPreparedSpellRequirement() {
   const current = getSpellCastingClassEntry();
   const caster = getSubclassCasterInfo(current);
   const customClass = window.getClassRules?.(current?.classId);
-  const customAbility = customClass?.source === "user" ? window.CharacterAbilityLabels?.[customClass.spellcastingAbility] : "";
+  // 還沒到開始施法的等級時，缺的是其他來源的施法屬性，不帶出職業的屬性。
+  const customAbility = customClass?.source === "user" && window.getClassEntrySpellcasting?.(current) !== "none" ? window.CharacterAbilityLabels?.[customClass.spellcastingAbility] : "";
   const grantedAbility = customClass?.spellcasting === "none" && !caster && !window.SpellManagement?.isManual()
     ? window.CharacterAbilityLabels?.[window.getClassUsualSpellcastingAbility?.(current)] : "";
   // 子職讓職業施法時帶出子職寫的施法屬性（只是文字，不自動選；B1 Q1）。

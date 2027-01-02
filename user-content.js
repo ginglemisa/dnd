@@ -21,7 +21,7 @@
 const UserLibraryFormat = (() => {
   "use strict";
 
-  const VERSION = 11;
+  const VERSION = 12;
   // 內容庫的版本轉換（比照 index.html 的 CHARACTER_STATE_MIGRATIONS）：LIBRARY_MIGRATIONS[n] 把第 n 版轉成第 n+1 版，
   // 回傳新物件、不改傳入的資料；轉完才驗證。VERSION 加 1 時一定要補上一版到這一版的轉換：JSON 備份與分享連結會一直帶著舊版本。
   const LIBRARY_MIGRATIONS = Object.freeze({
@@ -38,7 +38,9 @@ const UserLibraryFormat = (() => {
     8: library => ({ ...library }),
     // 舊版會漏掉多筆提示，或忽略單筆提示的選項與反向狀態限制。
     9: library => ({ ...library }),
-    10: library => UserFormulaLinks.migrate(library)
+    10: library => UserFormulaLinks.migrate(library),
+    // 背景可省略加值、專長與工具並給予語言，職業可用公式準備數、晚開始施法與指名武器。舊頁面會拒讀整庫，須先看出版本較新。
+    11: library => UserFormulaLinks.reserveBackgroundGrants(library)
   });
 
   // 一般物件（JSON 物件）：原型是 null 或某個 realm 的 Object.prototype（原型的原型是 null），不收陣列與類別實例。
@@ -202,7 +204,7 @@ const UserLibraryFormat = (() => {
   const {
     spellClassText, getSpellClassOptions, detach, attach, getActiveRaceEffectSources, getRacePickIssues,
     MISSING_RACE_TEXT, decorateRaceFeatures, getRaceSelectOptions, setTransientBackgrounds,
-    getBackgroundSelectOptions, MISSING_BACKGROUND_TEXT, renderBackgroundFeature, getBackgroundIssues,
+    getBackgroundSelectOptions, MISSING_BACKGROUND_TEXT, renderBackgroundFeature, getBackgroundIssues, getActiveBackgroundEffectSources,
     toCreatureCard, creatureNameReferences, itemById, getActiveItemEffectSources, renderUserItemDetail,
     getItemPickerEntries
   } = catalogs;
@@ -829,6 +831,7 @@ const UserLibraryFormat = (() => {
     getBackgroundSelectOptions,
     renderBackgroundFeature,
     getBackgroundIssues,
+    getActiveBackgroundEffectSources,
     openBackgroundEditor,
     setTransientBackgrounds,
     MISSING_BACKGROUND_TEXT,

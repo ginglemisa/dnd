@@ -9,7 +9,7 @@ const createUserCharacterClasses = ({
     MAX_LEVEL, ABILITIES, ABILITY_LABELS, SUBCLASS_LIMITS, isUserClassId, RACE_TRAIT_ID_PATTERN,
     CLASS_OPTION_SPELL_ID_PATTERN, SPELL_PICK_GROUP_PATTERN, OPTION_LIBRARY_LIMITS, subclassFeatureId,
     SUBCLASS_FEATURE_ID_PATTERN, USER_CLASS_FEATURE_ID_PATTERN, USER_CLASS_OPTION_ID_PATTERN, isClassPickSource,
-    isUserSubclassId, isUserSpellId
+    isUserSubclassId, isUserSpellId, isUserBackgroundId
   },
   common: {
     WEAPON_CATEGORIES, TEXT_CONTROL_CHARS, ARMOR_TRAINING, languageOptions, USER_PICK_STALE_SUFFIX, copyState,
@@ -20,7 +20,7 @@ const createUserCharacterClasses = ({
     cleanPicks, resolveGrants, fillGrantNames, isSpellPickKey
   },
   templates: {
-    describeUserText, substituteUserText, tableValueAt, characterClassLevel, subclassNameContext,
+    describeUserText, describeDiceText, substituteUserText, tableValueAt, characterClassLevel, subclassNameContext,
     contextForSubclass
   },
   classValidation: {
@@ -99,10 +99,14 @@ const createUserCharacterClasses = ({
 
   function customClassCastingRules(casting) {
     if (casting.progression === "none") return { spellcasting: "none", progression: {} };
+    // 準備法術數首列的等級就是開始施法的等級：之前沒有法術位，開始那一級沿用原表當級的值。
+    const start = casting.prepared[0].level;
+    const levelsFrom = byLevel => Object.fromEntries(Object.entries(byLevel).map(([level, value]) => [Math.max(start, Number(level)), value]));
     const source = builtinClassRules(CLASS_SPELL_SLOT_SOURCE[casting.progression])?.progression || {};
     const slots = Object.fromEntries(Object.entries(source).filter(([key]) => /^spellSlots[1-9]$/u.test(key))
-      .map(([key, column]) => [key, { label: column.label, byLevel: { ...column.byLevel } }]));
+      .map(([key, column]) => [key, { label: column.label, byLevel: levelsFrom(column.byLevel) }]));
     return {
+      ...(start > 1 ? { spellcastingLevel: start } : {}),
       spellcasting: casting.progression, spellcastingAbility: casting.ability,
       spellcastingRules: { ...(casting.list ? { list: casting.list } : {}), spells: [...(casting.spells || [])] },
       progression: {
@@ -119,7 +123,8 @@ const createUserCharacterClasses = ({
     const multiclassProficiencies = record.multiclass.proficiencies || {};
     const weaponText = value => [
       ...(value.weapons?.categories || []).map(category => WEAPON_CATEGORIES[category]),
-      ...(value.weapons?.martialWithProperty || []).map(property => `具${property}的軍用武器`)
+      ...(value.weapons?.martialWithProperty || []).map(property => `具${property}的軍用武器`),
+      ...(value.weapons?.items || [])
     ].join("、");
     const armorText = value => (value.armor || []).map(category => ARMOR_TRAINING[category]).join("、");
     const toolText = ({ tools }) => {
@@ -155,6 +160,22 @@ const createUserCharacterClasses = ({
           ...userFeatureOptionRules(feature, featureId) };
       })
     };
+  }
+
+  // 準備法術公式的說明：名稱換成文字，引用的共用公式接著列出內容，不露出存檔編號。
+  function preparedFormulaText(record, formula, context) {
+    const describe = text => describeUserText(describeDiceText(text, { work: record }), context);
+    const names = new Set();
+    const collect = text => (globalScope.UserContent.describeFormulaText(text, record).match(/〔[^〔〕]+〕/gu) || []).forEach(token => {
+      if (names.has(token)) return;
+      const shared = record.formulas?.find(row => `〔${row.name}〕` === token);
+      if (!shared) return;
+      names.add(token);
+      collect(shared.expr);
+    });
+    collect(formula);
+    const definitions = [...names].map(token => `${token}＝${describe(record.formulas.find(row => `〔${row.name}〕` === token).expr)}`);
+    return [`準備法術公式：${describe(formula)}`, ...definitions].join("。");
   }
 
   function customClassHtml(record, rule, context) {
@@ -235,12 +256,15 @@ const createUserCharacterClasses = ({
       });
       castingColumns.forEach(([key]) => {
         const value = globalScope.getClassProgressionValue(record.id, key, level);
-        row.appendChild(element("td", "", value === null ? "—" : String(value)));
+        row.appendChild(element("td", "", value === null ? "—" : value.formula ? "公式" : String(value)));
       });
       body.appendChild(row);
     }
     grid.append(head, body);
     wrapper.appendChild(grid);
+    // 公式只列一次。放在表格的捲動容器裡，角色的表格複製容器時一起帶著。
+    const formula = record.spellcasting.prepared?.[0]?.value?.formula;
+    if (formula) wrapper.appendChild(element("p", "class-feature-table-note", preparedFormulaText(record, formula, context)));
     table.append(element("h3", "", `${record.name}特性表格`), wrapper);
     creation.appendChild(table);
     const classPanel = element("div", "class-feature-content");
@@ -258,6 +282,20 @@ const createUserCharacterClasses = ({
     return root.innerHTML;
   }
 
+  // 公式寫的準備法術數跟著屬性走。屬性欄（含魔法物品改變有效值時補發的 input）與物品變動後，重算法術頁的超量提醒。
+  let watchingFormulaInputs = false;
+  function watchPreparedFormulaInputs() {
+    if (watchingFormulaInputs || typeof document === "undefined") return;
+    watchingFormulaInputs = true;
+    const refresh = () => {
+      const formulaCaster = (globalScope.getCharacterClassEntries?.() || []).some(entry =>
+        classById(entry.classId)?.spellcasting.prepared?.[0]?.value?.formula);
+      if (formulaCaster) globalScope.updatePreparedSpellCounts?.();
+    };
+    document.addEventListener("input", event => { if (ABILITIES.some(([id]) => id === event.target.id)) refresh(); });
+    document.addEventListener("inventory:change", refresh);
+  }
+
   function attachClasses() {
     const { rules, features, tabletop } = classStores();
     if (!rules) return;
@@ -266,6 +304,7 @@ const createUserCharacterClasses = ({
       const rule = customClassRules(record);
       rules[record.id] = rule;
       appliedClassIds.add(record.id);
+      if (record.spellcasting.prepared?.[0]?.value?.formula) watchPreparedFormulaInputs();
       if (typeof document === "undefined") return;
       const context = { ...subclassNameContext(record.id, record.table, null), work: record };
       if (features) features[record.id] = customClassHtml(record, rule, context);
@@ -689,7 +728,8 @@ const createUserCharacterClasses = ({
   // 選項庫的每一次（21.37）也存在這裡：鍵是選取 ID（<庫 ID>-o<n>，第 2 次起接 @k），值有給予法術的 spell<n>、spellAbility 與備註 note（≤20 字）。
   const CONTENT_PICK_KEYS = Object.freeze([...PICK_KEYS, "mastery", "options", "note", "feat"]);
   const CONTENT_PICKS_MAX = 300;
-  const CONTENT_PICK_ID_PATTERN = /^(?:user-cl-[a-z0-9]{8}-f[1-9][0-9]{0,2}|user-(?:sc|race)-[a-z0-9]{8}-[ft][1-9][0-9]{0,2}|user-ol-[a-z0-9]{8}-o[1-9][0-9]{0,2}(?:@(?:[2-9]|[1-2][0-9]|30))?)$/u;
+  // 自創背景的鍵就是作品 ID，只有自選語言。
+  const CONTENT_PICK_ID_PATTERN = /^(?:user-bg-[a-z0-9]{8}|user-cl-[a-z0-9]{8}-f[1-9][0-9]{0,2}|user-(?:sc|race)-[a-z0-9]{8}-[ft][1-9][0-9]{0,2}|user-ol-[a-z0-9]{8}-o[1-9][0-9]{0,2}(?:@(?:[2-9]|[1-2][0-9]|30))?)$/u;
   const contentPickSlotLimit = key => isSpellPickKey(key) || key === "note" || key === "feat" ? 1
     : key === "mastery" ? PROFICIENCY_GRANT_MAX : key === "options" ? SUBCLASS_LIMITS.learnOptions[1] : pickSlotLimit(key);
   // 存檔認得的鍵：豁免等給予、武器精通、選項清單，加上給予法術的 spell<n> 與 spellAbility（5b）。
@@ -732,7 +772,8 @@ const createUserCharacterClasses = ({
     if (entries.length > CONTENT_PICKS_MAX) return false;
     return entries.every(([id, picks]) => isPlainObject(picks)
       && (USER_CLASS_OPTION_ID_PATTERN.test(id) ? onlyKeys(picks, ["feat", "spell1", "spell2"])
-        && (!picks.spell1?.[0] || picks.spell1[0] !== picks.spell2?.[0]) : CONTENT_PICK_ID_PATTERN.test(id))
+        && (!picks.spell1?.[0] || picks.spell1[0] !== picks.spell2?.[0]) : CONTENT_PICK_ID_PATTERN.test(id)
+        && (!isUserBackgroundId(id) || onlyKeys(picks, ["languages"])))
       && Object.entries(picks).every(([key, list]) => key === "armorMode" ? isArmorModePick(id, list)
         : isContentPickKey(key) && Array.isArray(list) && list.length <= contentPickSlotLimit(key)
         && list.every(item => typeof item === "string" && item.length <= 80) && new Set(list.filter(Boolean)).size === list.filter(Boolean).length
@@ -903,7 +944,7 @@ const createUserCharacterClasses = ({
 
   function getArmorModeFeatures() {
     return activeUserClassFeatures().filter(({ feature }) => feature.armorMode).map(({ record, feature, id, classId, level }) => {
-      const context = subclassNameContext(classId, record.table, level);
+      const context = { ...subclassNameContext(classId, record.table, level), work: record };
       const values = typeof document === "undefined" ? null : getUserTextValues(context);
       return { classId, className: record.name, featureId: id, featureName: feature.name, target: feature.armorMode.target,
         changeOn: feature.optionSet.changeOn, modes: feature.optionSet.items.map(item => ({
@@ -1075,7 +1116,7 @@ const createUserCharacterClasses = ({
     // 跑團動作清單有快取。改選和還原角色時都要讓它重新讀取目前的動作。
     if (changedFeature?.optionSet) globalScope.markClassContentChanged?.();
     if (section && !changedFeature?.optionSet) renderUserFeatureSection(section);
-    else if (typeof document !== "undefined") document.querySelectorAll("#classFeatures section[data-user-feature], .class-features-extra section[data-user-feature], #raceFeatures section[data-user-feature]").forEach(renderUserFeatureSection);
+    else if (typeof document !== "undefined") document.querySelectorAll("#classFeatures section[data-user-feature], .class-features-extra section[data-user-feature], #raceFeatures section[data-user-feature], #backgroundFeatures [data-user-feature]").forEach(renderUserFeatureSection);
     if (changedFeature?.optionSet && typeof document !== "undefined" && typeof globalScope.CustomEvent === "function") {
       document.dispatchEvent(new globalScope.CustomEvent("user-mode-change"));
     }
@@ -1092,8 +1133,26 @@ const createUserCharacterClasses = ({
 
   // 職業頁上一段自訂子職能力：說明與「給予：」照目前選的值重畫，說明下方是玩家選的下拉（小型原生 select，同專長方框）。
   // 下拉標 data-state-transient（不進存檔，存檔讀 subclassPicks）；同一項的各格不能選重複的值。
+  // 自創背景的自選語言（角色能力視窗的背景頁），和種族特質同一種下拉。作者改成不給自選時，已選的值照樣列出讓玩家改回。
+  function renderBackgroundPicks(section, background) {
+    const picks = session.subclassPicks[background.id] || {};
+    const focusedId = section.contains(document.activeElement) ? document.activeElement.id : "";
+    section.replaceChildren();
+    const groups = subclassPickGroups(background).map(group => ({ ...group, staleSuffix: USER_PICK_STALE_SUFFIX.pick }));
+    if (!groups.length && picks.languages?.some(Boolean)) {
+      groups.push({ key: "languages", label: PICK_LABELS.languages, count: 0, options: [], staleSuffix: USER_PICK_STALE_SUFFIX.pick });
+    }
+    appendFeaturePickGroups(section, background.id, background, groups, picks);
+    if (focusedId) document.getElementById(focusedId)?.focus();
+  }
+
   function renderUserFeatureSection(section) {
     const featureId = section.dataset.userFeature;
+    if (isUserBackgroundId(featureId)) {
+      const background = getCatalogs().backgroundById(featureId);
+      if (background) renderBackgroundPicks(section, background);
+      return;
+    }
     const found = findClassFeature(featureId) || findSubclassFeature(featureId);
     if (!found) return;
     const owner = found.record || found.subclass || found.race;

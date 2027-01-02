@@ -64,8 +64,20 @@
   function cursor(input) {
     return [input.selectionStart ?? input.value.length, input.selectionEnd ?? input.value.length];
   }
+  // 公式欄以存檔的編號計算字數，長名稱不佔額外字數。其他欄位照畫面上的字數。
+  function overflows(input, value, work) {
+    if (input.maxLength < 0 || value.length <= input.maxLength) return false;
+    if (!["number", "either"].includes(input.dataset.formulaField) || input.maxLength !== UserFormulas.limits.expr) return true;
+    const ctx = context(input);
+    return !UserFormulas.fits(value, work ? { ...ctx, work } : ctx);
+  }
+  // 字數提示用：實際存檔的字數。公式引用存成編號，和畫面上的名稱長度不同。
+  function storedLength(input) {
+    const { work, parent, canSpend } = context(input);
+    return work ? UserFormulas.encode(input.value, work, parent, canSpend).length : input.value.length;
+  }
   function insert(input, token, [start, end] = cursor(input), offset = token.length) {
-    if (input.maxLength >= 0 && input.value.length - (end - start) + token.length > input.maxLength) {
+    if (overflows(input, input.value.slice(0, start) + token + input.value.slice(end))) {
       scope.AppDialog.notify("欄位最多 " + input.maxLength + " 字，請先縮短文字再插入。", { tone: "warning" });
       return false;
     }
@@ -212,7 +224,7 @@
       output.hidden = !input.value.trim();
       if (output.hidden) return;
       const result = evaluate(input, kind);
-      output.textContent = result.ok ? "試算：" + result.value : result.error;
+      output.textContent = result.ok ? "試算：" + result.value : (result.missing ? "目前無法試算：" : "") + result.error;
       output.classList.toggle("user-content-dice-preview--error", !result.ok && !result.missing);
     }
     const mount = () => {
@@ -409,7 +421,7 @@
       if (row.previous) {
         const token = "〔" + row.previous + "〕";
         const changes = references(token).map(input => [input, input.value.split(token).join("〔" + next + "〕")]);
-        const tooLong = changes.find(([input, value]) => input.maxLength >= 0 && value.length > input.maxLength);
+        const tooLong = changes.find(([input, value]) => overflows(input, value));
         if (tooLong) return showError(row.name, "改名會讓「" + fieldTitle(tooLong[0]) + "」超過字數上限，請縮短名稱或說明。");
         changes.forEach(([input, value]) => {
           input.value = value;
@@ -582,7 +594,7 @@
             expr.focus();
             return false;
           }
-          if (input.maxLength >= 0 && input.value.length + range[0] - range[1] + result.name.length + 2 > input.maxLength) {
+          if (overflows(input, input.value.slice(0, range[0]) + "〔" + result.name + "〕" + input.value.slice(range[1]), work)) {
             error.textContent = "插入後超過欄位長度，請縮短名稱。";
             name.focus();
             return false;
@@ -654,5 +666,5 @@
     schedule();
     return api;
   }
-  scope.UserFormulaEditor = Object.freeze({ create, attach, mark, choices, context, check, isFormulaDice, diceCheck, dicePreview, uses, closeTips, trackColumn });
+  scope.UserFormulaEditor = Object.freeze({ create, attach, mark, choices, context, check, isFormulaDice, storedLength, diceCheck, dicePreview, uses, closeTips, trackColumn });
 })(typeof window === "undefined" ? globalThis : window);

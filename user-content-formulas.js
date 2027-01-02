@@ -2,7 +2,8 @@
 
 // 只讀傳入的作品和數值。公式完成後才取整，骰式保留到玩家操作時才交給 DiceRoller。
 const UserFormulas = (() => {
-  const limits = Object.freeze({ name: 12, expr: 120, count: 32, depth: 16, seq: 999 });
+  // expr 是存檔（引用已換成編號）的字數上限。source 只防止原文過長，最長的名稱全部展開也不會超過。
+  const limits = Object.freeze({ name: 12, expr: 120, source: 480, count: 32, depth: 16, seq: 999 });
   const own = (object, key) => object != null && Object.hasOwn(object, key);
   const namePattern = /^[\p{Script=Han}A-Za-z][\p{Script=Han}A-Za-z0-9]{0,11}$/u;
   const validName = name => namePattern.test(name) && name !== "constructor" && name !== "prototype";
@@ -42,6 +43,10 @@ const UserFormulas = (() => {
   }
   const encode = (text, work, parent, reserveSpend = false) => convert(text, work, parent, false, reserveSpend);
   const decode = (text, work, parent, reserveSpend = false) => convert(text, work, parent, true, reserveSpend);
+
+  // 顯示的名稱可能比編號長。改長名稱後，仍以實際存檔的字數計算。
+  const fits = (text, { work, parent, canSpend = false } = {}) => text.length <= limits.expr
+    || (text.length <= limits.source && encode(text, work, parent, canSpend).length <= limits.expr);
 
   // 也用於敘述。只追蹤實際寫到的公式，未使用的定義不影響召喚物資格或試算欄位。
   function dependencies(text, { work, parent } = {}) {
@@ -118,8 +123,8 @@ const UserFormulas = (() => {
       + (constant ? (constant > 0 ? "+" : "") + constant : "");
   }
 
-  function parse(text, read) {
-    if (typeof text !== "string" || text.length > limits.expr || /[\u0000-\u001f\u007f]/u.test(text)) fail("公式請填一行，最多 " + limits.expr + " 字。");
+  function parse(text, read, scope) {
+    if (typeof text !== "string" || !fits(text, scope) || /[\u0000-\u001f\u007f]/u.test(text)) fail("公式請填一行，最多 " + limits.expr + " 字。");
     const source = half(text).trim();
     if (!source) fail("請填寫公式。");
     const pattern = /\s*(\d+(?:\.\d+)?|\{[^{}]+\}|〔[^〔〕]+〕|min|max|floor|ceil|[dD+*/(),-])/guy;
@@ -208,6 +213,9 @@ const UserFormulas = (() => {
     const stack = [];
     const memo = new Map();
     let missing = "";
+    // 主職公式只引用主職自己的公式與成長表，職業的算式保留「本次消耗」這個名稱。
+    const scopeOf = owner => parent && owner === parent ? { work: parent, canSpend: true }
+      : { work: owner, parent, canSpend: options.canSpend };
     // 暫缺的來源可能提供數值或正骰組。只有加減保留這個可能，乘除與函式都只會產生數值。
     function missingSource(message) {
       missing ||= message;
@@ -255,7 +263,7 @@ const UserFormulas = (() => {
       if (!memo.has(entry)) {
         const frame = { entry, height: 1 };
         stack.push(frame);
-        frame.result = parse(entry.expr, (name, nested) => read(name, nested, target));
+        frame.result = parse(entry.expr, (name, nested) => read(name, nested, target), scopeOf(target));
         stack.pop();
         memo.set(entry, frame);
       }
@@ -265,7 +273,7 @@ const UserFormulas = (() => {
       return result;
     }
     try {
-      const value = parse(expr, (key, ref) => read(key, ref, work));
+      const value = parse(expr, (key, ref) => read(key, ref, work), scopeOf(work));
       const type = value.dice.length ? "dice" : value.unknownDice ? "unknown" : "number";
       if (type !== "unknown" && kind && kind !== "either" && kind !== type) fail(kind === "number" ? "此欄只接受數字，不能使用骰式。" : "此欄需要骰式。");
       if (type === "number" && value.n !== null && (Number(value.n) < min || Number(value.n) > max)) {
@@ -304,5 +312,5 @@ const UserFormulas = (() => {
     return "";
   }
 
-  return Object.freeze({ limits, evaluate, classValue, validate, encode, decode, dependencies, isExpression, isFormulaDice });
+  return Object.freeze({ limits, fits, evaluate, classValue, validate, encode, decode, dependencies, isExpression, isFormulaDice });
 })();

@@ -293,7 +293,7 @@ const createUserContentOverview = ({
     if (kind === "backgrounds") {
       // 自訂背景（第 8 步）：「名稱｜敏・感・魅｜這個角色：使用中｜編輯」，第二行是介紹的第一行。
       row.dataset.backgroundId = item.id;
-      title.appendChild(element("span", "user-library-item__type", item.abilities.map(id => Array.from(ABILITY_LABELS[id] || "")[0] || "").join("・")));
+      if (item.abilities) title.appendChild(element("span", "user-library-item__type", item.abilities.map(id => Array.from(ABILITY_LABELS[id] || "")[0] || "").join("・")));
       row.appendChild(element("span", "user-library-item__usage", backgroundInUse(item.id) ? "目前角色使用中" : ""));
       const edit = element("button", "user-library-item__edit", "編輯");
       edit.type = "button";

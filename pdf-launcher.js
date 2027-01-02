@@ -47,7 +47,7 @@ function loadScriptOnce(src) {
 async function loadPdfFieldMapScripts() {
   await loadScriptOnce("pdf-lib.custom.min.js");
   await loadScriptOnce("fontkit.custom.min.js");
-  await loadScriptOnce("pdf-field-map.js?v=20270102-formulas");
+  await loadScriptOnce("pdf-field-map.js?v=20270103-origin-formats");
 }
 
 async function ensurePdfExportReady() {
@@ -55,7 +55,7 @@ async function ensurePdfExportReady() {
   if (!pdfExportLoaderPromise) {
     pdfExportLoaderPromise = (async () => {
       await loadPdfFieldMapScripts();
-      await loadScriptOnce("pdf-export.js?v=20270105-profile");
+      await loadScriptOnce("pdf-export.js?v=20270103-origin-formats");
     })().catch((error) => {
       pdfExportLoaderPromise = null;
       throw error;

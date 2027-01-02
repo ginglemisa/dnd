@@ -10,6 +10,7 @@ const vm = require("node:vm");
 const { loadUserContent } = require("./tools/user-content-scripts");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
+const { importQuickBuild } = require("./tools/regression-quick-build");
 const { keepD20Prompt } = require("./tools/regression-d20-prompt");
 const { gotoWorkspaceSheet, disableClassPrompts, prepareOwnerNavigation, reloadAsOwner, openMenu, closeMenu, clickMenuEntry, openSettings, chooseSetting, openReference, closeReference } = require("./tools/regression-workspace");
 const { parseCheckArgs, selectChecks, runChecks } = require("./tools/regression-checks");
@@ -1677,7 +1678,73 @@ function verifyPdfFontCoverage() {
     "fonts/twD20SerifTC-Bold.otf lacks characters the site uses; regenerate it (tools/pdf-font/README.md)");
 }
 
+// 房規的公式與數值填空：PDF 印目前角色的數字，角色卡照舊顯示名稱；哪裡都不露出存檔用的編號。
+async function verifyPdfFormulaNumbers(page) {
+  const result = await page.evaluate(async () => {
+    const initial = collectStateObject();
+    const count = [{ n: 1, name: "星數", expr: "{智力}+1" }];
+    const dice = [{ n: 1, name: "星爆", expr: "({智力})d6" }];
+    try {
+      await window.seedWorkspaceTestLibrary({ version: 11,
+        races: [{ id: "user-race-pdfform1", name: "星裔", creatureType: "人型生物", sizes: ["中型"], speed: 30, traitSeq: 1, formulaSeq: 2,
+          formulas: [...dice, { ...count[0], n: 2 }],
+          traits: [{ n: 1, level: 1, name: "星裔天賦", text: "造成〔星爆〕傷害，共〔星數〕次，DC {DC智力}。",
+            resource: { uses: { kind: "formula", formula: "〔星數〕" }, recover: { short: 0 } } }] }],
+        feats: [{ id: "user-feat-pdfform1", name: "觀星", type: "general", formulaSeq: 1, formulas: count,
+          effects: [{ name: "觀星", text: "記下〔星數〕顆星，加值 +{智力}。" }] }],
+        items: [{ id: "user-item-pdfform1", kind: "wondrous", name: "星盤", rarity: "uncommon", use: "worn", formulaSeq: 1,
+          formulas: count, text: "亮起〔星數〕點光。" }],
+        classOptions: [
+          { id: "user-co-pdfform1", kind: "metamagic", name: "星爆術", formulaSeq: 1, formulas: dice, text: "追加〔星爆〕。", cost: 1, dice: "〔星爆〕+2" },
+          { id: "user-co-pdfform2", kind: "invocation", name: "星語", formulaSeq: 1, formulas: dice, text: "追加〔星爆〕。",
+            actionSeq: 1, actions: [{ n: 1, mode: "action", label: "星語", level: 1 }] }] });
+      const read = async int => {
+        applyStateObject({ class: "sorcerer", level: "4", race: "user-race-pdfform1", int,
+          "feat-choice-sorcerer-level-4": "user-feat-pdfform1",
+          __userClassOptions: { metamagic: ["user-co-pdfform1"] },
+          __inventory: { version: 1, items: [{ uid: "pdfform01", quantity: 1, magic: { id: "user-item-pdfform1" } }] } });
+        const state = collectStateObject();
+        const landscapeDetails = {};
+        const payload = buildPdfFieldPayload(state, { landscapeDetails });
+        const items = landscapeDetails.sections.flatMap(section => section.items);
+        const magic = await PDF_FIELD_MAP.buildMagicItemDetails(state);
+        const text = title => items.find(item => item.title.startsWith(title))?.text || "";
+        return { race: text("星裔天賦"), feat: text("觀星"), metamagic: text("超魔法｜星爆術"), item: magic.find(item => item.title.includes("星盤"))?.text || "",
+          summary: landscapeDetails.raceSummary, portrait: payload.specie_features1,
+          leaked: JSON.stringify([payload, landscapeDetails, magic]).match(/〔[^"]{0,12}|\{#[^"]{0,6}/gu) };
+      };
+      const first = await read("16"), second = await read("12");
+      // 角色卡維持名稱：種族頁（含「檢視別的種族」）、物品詳情、祈喚按鈕的說明。
+      const itemBox = document.createElement("div");
+      UserContent.renderUserItemDetail(itemBox, "user-item-pdfform1", { readOnly: true });
+      const raceBox = document.createElement("div");
+      raceBox.innerHTML = getRaceText("user-race-pdfform1").html;
+      applyStateObject({ class: "warlock", level: "2", race: "human", int: "16", __userClassOptions: { invocations: ["user-co-pdfform2"] } });
+      const sheet = { race: raceBox.textContent, item: itemBox.textContent,
+        invocation: ActionPanel.getTabletopOptions("action").find(option => option.key === "user-co-pdfform2-a1")?.description };
+      return { first, second, sheet };
+    } finally {
+      await window.seedWorkspaceTestLibrary();
+      applyStateObject(initial);
+    }
+  });
+  const { first, second, sheet } = result;
+  for (const [values, roll, count, dc, plus] of [[first, "3d6", 4, 13, 3], [second, "1d6", 2, 11, 1]]) {
+    assert.equal(values.leaked, null, "PDF 不印公式名稱或存檔編號");
+    assert.match(values.race, new RegExp(`造成${roll}傷害，共${count}次，DC ${dc}。`, "u"), "種族詳頁印目前數字");
+    assert.match(values.feat, new RegExp(`觀星：記下${count}顆星，加值 \\+${plus}。`, "u"), "專長詳頁印目前數字");
+    assert.match(values.item, new RegExp(`亮起${count}點光。`, "u"), "物品說明印目前數字");
+    assert.equal(values.metamagic, `消耗：1 術法點\n追加${roll}。\n骰式：${roll}+2`, "超魔法印目前骰式");
+    assert.match(values.summary, new RegExp(`次數：${count}(?!\\d)`, "u"), "種族摘要在匯出時算次數");
+    assert.match(values.portrait, new RegExp(`次數：${count}(?!\\d)`, "u"), "直式種族欄同樣印數字");
+  }
+  assert.match(sheet.race, /造成〔星爆〕傷害，共〔星數〕次，DC 8＋熟練加值＋智力調整值。/u, "角色卡的種族頁顯示公式名稱");
+  assert.match(sheet.item, /亮起〔星數〕點光。/u, "物品詳情顯示公式名稱");
+  assert.equal(sheet.invocation, "追加〔星爆〕。", "祈喚按鈕說明顯示公式名稱");
+}
+
 async function verifyPdfClassDetails(page) {
+  await verifyPdfFormulaNumbers(page);
   // 在公開資料上模擬施法子職。兩種說明格式都必須以兼職等級重建已取得的法術。
   const details = await page.evaluate(() => {
     const saved = classRules.fighter;
@@ -4407,7 +4474,7 @@ async function verifyUserBackgroundEditor(browser, url) {
       expected: [ToolProficiencyCatalog.groups.map(group => group.label), ToolProficiencyCatalog.allTools.length]
     }));
     assert.deepEqual([tools.groups, tools.choose, tools.count], [["讓玩家選一種", ...tools.expected[0]],
-      [["choose:artisan", "任選一種工匠工具"], ["choose:instrument", "任選一種樂器"], ["choose:gaming", "任選一種賭具"]], 1 + 3 + tools.expected[1]]);
+      [["choose:artisan", "任選一種工匠工具"], ["choose:instrument", "任選一種樂器"], ["choose:gaming", "任選一種賭具"]], 3 + 3 + tools.expected[1]]);
     const toolNote = dialog.locator(".user-background-proficiencies > .user-content-note");
     assert.equal(await toolNote.isVisible(), false);
     await page.locator("#ub-tool").selectOption("choose:gaming");
@@ -8766,6 +8833,466 @@ async function chooseSelectAsPlayer(page, id, next) {
   return key;
 }
 
+// 自創背景的 2014 寫法：語言、屬性加值與專長可省略、工具 0～2 項。
+const LANGUAGE_BACKGROUNDS = Object.freeze([
+  { id: "user-bg-lamp0001", name: "守燈人", skills: ["察覺", "歷史"], tool: [{ chooseFrom: "gaming" }, { name: "陸上載具" }],
+    grants: { languages: { fixed: ["elvish"], choose: 1, from: ["dwarvish", "giant"] }, languageNames: ["燈語"] }, equipmentA: "提燈、油 3 瓶、旅行者服裝" },
+  { id: "user-bg-sage2014", name: "舊學者", skills: ["奧祕", "歷史"], grants: { languages: { choose: 2 } }, equipmentA: "墨水、筆、10 金幣" },
+  { id: "user-bg-scribe01", name: "抄寫員", abilities: ["int", "wis", "cha"], feat: { id: "魔法學徒", spellList: "wizard" }, skills: ["奧祕", "調查"],
+    tool: { chooseFrom: "artisan" }, equipmentA: "筆、墨水、10 金幣" }
+]);
+const OLD_HIGH_ELF = Object.freeze({ id: "user-race-helf0001", name: "舊高精靈", creatureType: "人型生物", sizes: ["中型"], speed: 30, traitSeq: 1,
+  traits: [{ n: 1, level: 1, name: "語言", text: "你會說精靈語，另外自選一種語言。", grants: { languages: { fixed: ["elvish"], choose: 1 } } }] });
+
+// 和別的分頁改了房規庫一樣：寫進資料庫後，開著的角色卡跟著重算。
+const seedSheetLibrary = (page, library) => page.evaluate(async library => {
+  const next = UserContent.normalizeLibrary({ version: UserContent.VERSION, ...library });
+  if (!next) throw new Error("測試房規庫不合格 " + JSON.stringify(UserContent.inspectLibrary({ version: UserContent.VERSION, ...library }).issues));
+  const result = await Twd20Data.changeLibrary(() => ({ ok: true, next }));
+  if (!result.ok || await UserContent.refreshWorkspace() !== "ok") throw new Error("無法更新測試房規庫");
+}, library);
+
+async function verifyUserBackgroundLanguages(browser, url) {
+  const { context, page, newTab } = await newUiContext(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+  const [LAMP, SCHOLAR, SCRIBE] = LANGUAGE_BACKGROUNDS.map(item => item.id);
+  const seed = (backgrounds = LANGUAGE_BACKGROUNDS) => seedSheetLibrary(page, { backgrounds, races: [OLD_HIGH_ELF] });
+  const base = { __spellManagement: { version: 2, manual: false, entries: [] }, class: "fighter", level: "1", race: OLD_HIGH_ELF.id, "base-language-count": "0" };
+  const apply = state => page.evaluate(state => applyStateObject(state), { ...base, ...state });
+  const granted = (target = page) => target.evaluate(() => getGrantedLanguageLabels());
+  const picks = () => page.evaluate(() => collectStateObject().__userContentPicks || {});
+  const issues = () => page.evaluate(() => getClassFeatureChoiceIssues().filter(issue => /語言|工具|起源專長|屬性/u.test(issue.message))
+    .map(issue => [issue.message, issue.selector]));
+  const openTab = async tab => {
+    await page.evaluate(tab => { void openCharacterFeatures(tab); }, tab);
+    await page.locator(`#${tab}Features`).waitFor();
+  };
+  const closeDialog = async () => { await page.keyboard.press("Escape"); await page.locator("#character-features-modal").waitFor({ state: "detached" }).catch(() => {}); };
+  const pick = async (tab, id, value) => { await openTab(tab); await page.locator(`#${id}`).selectOption(value); await closeDialog(); };
+  const bgPick = (id, n) => `${id}-pick-languages-${n}`;
+  const racePick = `${OLD_HIGH_ELF.id}-t1-pick-languages-1`;
+  try {
+    await disableClassPrompts(page);
+    await gotoWorkspaceSheet(page, url);
+    await seed();
+    await apply({ background: SCHOLAR });
+
+    // 舊版高等精靈＋舊學者：基本語言 0 格，種族自選 1、背景自選 2，連同通用語共 5 種。
+    assert.deepEqual(await granted(), ["精靈語"]);
+    assert.deepEqual(await issues(), [["舊學者（背景）：語言尚未選完（0/2）。", "#background"], ["語言（舊高精靈）：語言尚未選擇。", "#race"]]);
+    await openTab("background");
+    assert.equal(await page.locator("#backgroundFeatures select").count(), 2, "the background page carries the two language choices");
+    assert.match(await page.locator("#backgroundFeatures").textContent(), /技能熟練：奧祕、歷史.*語言：/u);
+    assert.equal(/屬性：|專長：|工具熟練：/u.test(await page.locator("#backgroundFeatures .background-guide-block").first().textContent()), false, "omitted items are not listed");
+    await closeDialog();
+    await pick("race", racePick, "dwarvish");
+    await pick("background", bgPick(SCHOLAR, 1), "giant");
+    await pick("background", bgPick(SCHOLAR, 2), "goblin");
+    const five = ["矮人語", "巨人語", "哥布林語", "精靈語"];
+    assert.deepEqual([(await granted()).slice().sort(), await issues()], [five.slice().sort(), []]);
+    assert.deepEqual((await picks())[SCHOLAR], { languages: ["giant", "goblin"] });
+    assert.deepEqual(await page.evaluate(() => [getEffectiveToolNames(), Boolean(document.getElementById("derived-feat-background"))]), [[], false]);
+    await page.evaluate(() => showTab("skills"));
+    await page.locator("#granted-language-list", { hasText: "舊學者（背景）：巨人語、哥布林語" }).waitFor();
+    const tabletop = await page.evaluate(() => {
+      TabletopMode.setMode("tabletop"); TabletopMode.setPanel("skills");
+      document.getElementById("tabletop-proficiencies").open = true;
+      TabletopMode.refresh();
+      const text = document.getElementById("tabletop-languages").textContent;
+      TabletopMode.setMode("sheet");
+      return text;
+    });
+    assert.deepEqual(tabletop.split("、").sort(), ["通用語", ...five].sort(), "five languages in all");
+
+    // 重載、JSON、分享都留得住。
+    assert.ok(await page.evaluate(() => saveAllFields()));
+    await reloadWorkspaceSheet(page);
+    await page.waitForFunction(id => document.getElementById("background")?.value === id, SCHOLAR);
+    assert.deepEqual([(await granted()).length, await issues()], [4, []], "autosave keeps the choices");
+    const json = await page.evaluate(() => collectJsonExportText().text);
+    await apply({ background: "criminal", race: "human" });
+    assert.deepEqual(await granted(), []);
+    await page.evaluate(text => applyWorkspaceCharacterWithLibrary(parseCharacterStateJson(text)), json);
+    assert.deepEqual([(await granted()).length, await issues()], [4, []], "JSON keeps the choices");
+    await openTab("background");
+    assert.deepEqual(await page.evaluate(ids => ids.map(id => document.getElementById(id).value), [bgPick(SCHOLAR, 1), bgPick(SCHOLAR, 2)]), ["giant", "goblin"]);
+    await closeDialog();
+
+    // 換背景：固定、限定自選與自填名稱；舊背景的選擇照存，換回來沿用。分享只帶目前背景與它的選擇。
+    await chooseSelectAsPlayer(page, "background", LAMP);
+    assert.deepEqual((await granted()).slice().sort(), ["矮人語", "精靈語", "燈語"].sort(), "the race choice stays and elvish counts once");
+    await openTab("background");
+    assert.deepEqual(await page.locator(`#${bgPick(LAMP, 1)} option`).evaluateAll(options => options.map(option => option.value).filter(Boolean)), ["dwarvish", "giant"]);
+    await closeDialog();
+    await pick("background", bgPick(LAMP, 1), "giant");
+    assert.deepEqual((await picks()), { [OLD_HIGH_ELF.id + "-t1"]: { languages: ["dwarvish"] }, [SCHOLAR]: { languages: ["giant", "goblin"] }, [LAMP]: { languages: ["giant"] } });
+    const share = await page.evaluate(() => collectShareState());
+    assert.deepEqual([Object.keys(share.__userContentPicks).sort(), share.__userContent.backgrounds.map(item => item.id)], [[LAMP, OLD_HIGH_ELF.id + "-t1"].sort(), [LAMP]],
+      "a share carries only the selected background and its choices");
+    assert.deepEqual(await page.evaluate(() => UserContent.getBackupDependencies(collectStateObject()).backgrounds.map(item => item.id)), [LAMP]);
+    const shared = await newTab();
+    try {
+      await shared.goto(url + await page.evaluate(() => encodeStateToHash(collectShareState())));
+      await shared.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
+      assert.deepEqual((await granted(shared)).slice().sort(), ["矮人語", "精靈語", "巨人語", "燈語"].sort());
+      await shared.evaluate(() => { void openCharacterFeatures("background"); });
+      const sharedPick = shared.locator(`#${bgPick(LAMP, 1)}`);
+      await sharedPick.waitFor();
+      assert.deepEqual([await sharedPick.inputValue(), await sharedPick.evaluate(select => select.dataset.shareLocked === "true" && select.inert)], ["giant", true],
+        "a share shows the choice without letting the viewer change it");
+    } finally { await shared.close(); }
+
+    // 合併撞號：背景換了新 ID 時，角色的背景與語言選擇跟著走。
+    const remapped = await page.evaluate(async ({ lamp }) => {
+      const state = collectStateObject();
+      const result = await UserContent.mergeLibrary({ version: UserContent.VERSION, backgrounds: [{ ...UserContent.getBackgrounds().find(item => item.id === lamp), name: "夜燈人" }] });
+      const next = remapRenamedUserBackground(state, result.referenceRemaps || result.renamed);
+      // 工作區備份改寫引用走另一支，物件鍵也要跟著換。
+      const workspace = WorkspaceBackup.workReferences(state, result.referenceRemaps);
+      return { ok: result.ok, background: next.background, picks: next.__userContentPicks, original: state.__userContentPicks,
+        workspace: [workspace.background, workspace.__userContentPicks] };
+    }, { lamp: LAMP });
+    assert.equal(remapped.ok, true);
+    assert.deepEqual(remapped.workspace, [remapped.background, remapped.picks]);
+    assert.notEqual(remapped.background, LAMP);
+    assert.deepEqual([remapped.picks[remapped.background], Object.hasOwn(remapped.picks, LAMP), remapped.original[LAMP]], [{ languages: ["giant"] }, false, { languages: ["giant"] }]);
+    await seed();
+
+    await chooseSelectAsPlayer(page, "background", SCHOLAR);
+    assert.deepEqual([(await granted()).length, await issues()], [4, []], "switching back restores the earlier choices");
+
+    // 作品暫缺：選擇照存、不算已取得；頁面開著時移除與載入時就缺，補回後都沿用。
+    await seed(LANGUAGE_BACKGROUNDS.filter(item => item.id !== SCHOLAR));
+    assert.deepEqual([(await granted()).slice().sort(), (await picks())[SCHOLAR]], [["矮人語", "精靈語"].sort(), { languages: ["giant", "goblin"] }], "only the race languages remain");
+    const missing = await page.evaluate(() => collectStateObject());
+    const missingShare = await page.evaluate(() => collectShareState());
+    assert.equal(Object.hasOwn(missingShare.__userContentPicks || {}, SCHOLAR), false, "a share does not present unavailable choices");
+    await seed();
+    assert.deepEqual([(await granted()).length, await issues()], [4, []]);
+    await seed(LANGUAGE_BACKGROUNDS.filter(item => item.id !== SCHOLAR));
+    await apply({ background: "criminal" });
+    await page.evaluate(state => applyStateObject(state), missing);
+    assert.ok(await page.evaluate(() => saveAllFields()));
+    assert.deepEqual((await savedWorkspaceCharacter(page)).state.__userContentPicks[SCHOLAR], { languages: ["giant", "goblin"] });
+    await seed();
+    assert.deepEqual([(await granted()).length, await issues()], [4, []]);
+
+    // 角色卡開著時，魔法學徒背景在別的分頁移除再補回：戲法、法術與工具都留著。
+    await apply({ class: "fighter", background: SCRIBE });
+    const magicIds = ["cantrip-1", "cantrip-2", "level-1"].map(name => `derived-feat-background-magic-initiate-${name}`);
+    const chosen = await page.evaluate(ids => ids.map((id, index) => {
+      const select = document.getElementById(id);
+      select.value = Array.from(select.options).filter(option => option.value && !option.disabled)[index === 1 ? 1 : 0].value;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      return select.value;
+    }), magicIds);
+    await page.evaluate(() => { const select = document.getElementById("tool-proficiency-0"); select.value = "木匠工具"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    const readMagic = () => page.evaluate(ids => [...ids.map(id => document.getElementById(id)?.value ?? null), document.getElementById("tool-proficiency-0").value], magicIds);
+    assert.deepEqual(await readMagic(), [...chosen, "木匠工具"]);
+    await seed(LANGUAGE_BACKGROUNDS.filter(item => item.id !== SCRIBE));
+    assert.deepEqual(await page.evaluate(ids => ids.map(id => collectStateObject()[id]), magicIds), chosen, "the removed work keeps the spells");
+    await seed(LANGUAGE_BACKGROUNDS.filter(item => item.id !== SCRIBE).map(item => item.id === LAMP ? { ...item, equipmentA: "改過" } : item));
+    await seed();
+    assert.deepEqual(await readMagic(), [...chosen, "木匠工具"], "putting the work back restores spells and tool");
+    assert.deepEqual(await page.evaluate(ids => ids.filter(id => !SpellManagement.getEntries().some(entry => entry.spellId === id)), chosen), [], "the restored spells are on the spell list");
+
+    // 兩張角色共用背景：各自的語言與工具；甲的基本語言從 3 格減到 0 再加回。
+    const count = () => page.evaluate(() => Array.from(document.querySelectorAll(".language-base-grid > .language-field"), field => field.hidden ? null : field.querySelector("select").value).filter(value => value !== null));
+    const setCount = value => page.evaluate(value => { const input = document.getElementById("base-language-count"); input.value = value; input.dispatchEvent(new Event("change", { bubbles: true })); }, value);
+    await apply({ background: LAMP, "base-language-count": "3", language1: "orc", language2: "gnomish", language3: "halfling", "tool-proficiency-0": "骰子",
+      __userContentPicks: { [LAMP]: { languages: ["dwarvish"] } } });
+    assert.ok(await page.evaluate(() => saveAllFields()));
+    const firstId = new URL(page.url()).searchParams.get("character");
+    const secondId = await page.evaluate(state => WorkspaceCharacters.create({ ...state, __saveVersion: CHARACTER_STATE_VERSION }).then(role => role.id),
+      { ...base, background: LAMP, "base-language-count": "1", language1: "goblin", "tool-proficiency-0": "紙牌", __userContentPicks: { [LAMP]: { languages: ["giant"] } } });
+    const visit = async id => {
+      await page.goto(`${url}&character=${id}`);
+      await page.waitForFunction(id => WorkspaceCharacters.getActive()?.id === id && document.getElementById("alignment")?.dataset.autosaveBound === "true", id);
+    };
+    const snapshot = async () => [await count(), (await picks())[LAMP], await page.inputValue("#tool-proficiency-0"), await granted()];
+    const second = [["goblin"], { languages: ["giant"] }, "紙牌", ["精靈語", "巨人語", "燈語"]];
+    await visit(secondId);
+    assert.deepEqual(await snapshot(), second);
+    await visit(firstId);
+    assert.deepEqual(await snapshot(), [["orc", "gnomish", "halfling"], { languages: ["dwarvish"] }, "骰子", ["精靈語", "矮人語", "燈語"]]);
+    await setCount("0");
+    assert.ok(await page.evaluate(() => saveAllFields()));
+    await visit(secondId);
+    assert.deepEqual(await snapshot(), second, "the other character is untouched");
+    await visit(firstId);
+    assert.deepEqual(await count(), []);
+    await chooseSelectAsPlayer(page, "background", SCRIBE);
+    assert.ok(await page.evaluate(() => Boolean(document.getElementById("derived-feat-background"))));
+    await chooseSelectAsPlayer(page, "background", LAMP);
+    await seed(LANGUAGE_BACKGROUNDS.filter(item => item.id !== LAMP));
+    await seed();
+    await setCount("3");
+    assert.deepEqual(await snapshot(), [["orc", "gnomish", "halfling"], { languages: ["dwarvish"] }, "骰子", ["精靈語", "矮人語", "燈語"]]);
+    assert.ok(await page.evaluate(() => saveAllFields()));
+    await visit(secondId);
+    assert.deepEqual(await snapshot(), second);
+    console.log("User background languages: fixed, limited, custom and free choices, reminders, page selects, autosave, JSON, share, merge remap, missing works, magic initiate recovery and two characters passed.");
+  } finally { await context.close(); }
+}
+
+// 背景不給屬性加值時，購點與擲骰收起加值區；有加值、內建與未選背景照舊。
+async function verifyUserBackgroundWithoutAbilities(browser, url) {
+  const { context, page } = await newUiContext(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+  const [, SCHOLAR, SCRIBE] = LANGUAGE_BACKGROUNDS.map(item => item.id);
+  const message = "這個背景不提供屬性加值。種族有加值時，請自行加到屬性欄。";
+  const locked = "尚未選擇背景：背景加值欄位已鎖定";
+  const abilities = ["str", "dex", "con", "int", "wis", "cha"];
+  const values = () => page.evaluate(ids => ids.map(id => document.getElementById(id).value), abilities);
+  const openPointBuy = async () => {
+    await page.evaluate(() => showTab("basic"));
+    await page.locator("#set-default-abilities").click();
+    await page.locator("#ability-choice-point-buy").click();
+    await page.locator("#point-buy-modal").waitFor({ state: "visible" });
+  };
+  const pointBuy = () => page.evaluate(() => {
+    const shown = selector => Array.from(document.querySelectorAll(selector)).filter(node => node.getClientRects().length > 0).length;
+    return { hint: document.getElementById("point-buy-hint").textContent, bonus: shown("#point-buy-rows .point-buy-control-group--bonus"),
+      rule: document.querySelector(".point-buy-rule").textContent.includes("背景"),
+      values: Array.from(document.querySelectorAll("#point-buy-rows .point-buy-total"), node => Number(node.textContent)) };
+  });
+  const step = async (ability, action, times = 1) => { for (let i = 0; i < times; i += 1) await page.locator(`#point-buy-rows [data-action="${action}"][data-ability="${ability}"]`).click(); };
+  const applyPointBuy = async () => { await page.locator("#point-buy-apply").click(); await page.locator("#point-buy-exit-confirm").click(); await page.locator("#point-buy-modal").waitFor({ state: "hidden" }); };
+  const closePointBuy = async () => {
+    await page.locator("#point-buy-close").click();
+    if (await page.locator("#point-buy-exit-confirm").isVisible()) await page.locator("#point-buy-exit-confirm").click();
+    await page.locator("#point-buy-modal").waitFor({ state: "hidden" });
+  };
+  const dice = page.locator(".dice-ability-form");
+  const openDice = async () => {
+    await page.evaluate(() => showTab("basic"));
+    await page.locator("#set-default-abilities").click();
+    await page.locator("#ability-choice-roll").click();
+    await dice.waitFor();
+  };
+  const closeDice = async () => { await page.keyboard.press("Escape"); await dice.waitFor({ state: "hidden" }); };
+  const diceState = () => dice.evaluate(form => ({
+    fieldset: form.querySelector(".dice-ability-background").getClientRects().length > 0,
+    note: form.querySelector(".dice-ability-no-bonus")?.getClientRects().length ? form.querySelector(".dice-ability-no-bonus").textContent : "",
+    status: form.querySelector(".dice-ability-status").textContent,
+    bonuses: Array.from(form.querySelectorAll(".dice-ability-bonuses select"), select => select.value),
+    pattern: form.querySelector('input[name="ability-bonus-pattern"]:checked').value,
+    ready: !form.querySelector(".dice-ability-apply").disabled }));
+  const assign = () => dice.evaluate(form => form.querySelectorAll(".dice-ability-assignments select").forEach(select => {
+    select.selectedIndex = 1;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  }));
+  try {
+    await disableClassPrompts(page);
+    await gotoWorkspaceSheet(page, url);
+    if (await page.locator("#legal-ack-btn").isVisible()) await page.locator("#legal-ack-btn").click();
+    await seedSheetLibrary(page, { backgrounds: LANGUAGE_BACKGROUNDS });
+
+    // 角色已選的背景不給加值時，第一次開購點就看得到提示，套用後背景也還在。內建背景照舊要在視窗裡選。
+    await page.evaluate(id => applyStateObject({ class: "fighter", level: "1", race: "human", background: id }), SCHOLAR);
+    await openPointBuy();
+    assert.deepEqual([await page.inputValue("#point-buy-background"), (await pointBuy()).hint, (await pointBuy()).bonus], [SCHOLAR, message, 0]);
+    await step("str", "base-inc");
+    await applyPointBuy();
+    assert.equal(await page.inputValue("#background"), SCHOLAR);
+    await page.evaluate(() => { dndStorage.removeItem(POINT_BUY_LAST_APPLIED_KEY); applyStateObject({ class: "fighter", level: "1", race: "human", background: "soldier" }); });
+
+    await openPointBuy();
+    assert.deepEqual(await pointBuy().then(state => [state.hint, state.bonus, state.rule]), [locked, 6, true]);
+    await page.selectOption("#point-buy-background", SCRIBE);
+    assert.match((await pointBuy()).hint, /^背景加值可分配在：智力、感知、魅力/u);
+    await step("str", "base-inc", 3);
+    await step("int", "bonus-inc", 2);
+    await page.selectOption("#point-buy-background", SCHOLAR);
+    assert.deepEqual(await pointBuy(), { hint: message, bonus: 0, rule: false, values: [11, 8, 8, 8, 8, 8] });
+    assert.equal(await page.locator("#point-buy-modal .point-buy-table-head").evaluate(head => head.textContent.includes("背景加值") && head.children[2].getClientRects().length > 0), false);
+    await page.selectOption("#point-buy-background", "soldier");
+    assert.deepEqual(await pointBuy().then(state => [state.bonus, state.rule]), [6, true]);
+    await page.selectOption("#point-buy-background", "");
+    assert.equal((await pointBuy()).hint, locked);
+    await page.selectOption("#point-buy-background", SCHOLAR);
+    await applyPointBuy();
+    assert.deepEqual([await values(), await page.inputValue("#background")], [["11", "8", "8", "8", "8", "8"], SCHOLAR]);
+    await openPointBuy();
+    assert.deepEqual([await page.inputValue("#point-buy-background"), await pointBuy()], [SCHOLAR, { hint: message, bonus: 0, rule: false, values: [11, 8, 8, 8, 8, 8] }]);
+
+    // 有加值的紀錄，作者之後關掉加值：基礎值留著，加值歸零。
+    await page.selectOption("#point-buy-background", SCRIBE);
+    await step("int", "bonus-inc", 2);
+    await step("wis", "bonus-inc", 1);
+    await applyPointBuy();
+    assert.deepEqual(await values(), ["11", "8", "8", "10", "9", "8"]);
+    const { abilities: dropped, ...plain } = LANGUAGE_BACKGROUNDS[2];
+    await seedSheetLibrary(page, { backgrounds: [...LANGUAGE_BACKGROUNDS.slice(0, 2), plain] });
+    await openPointBuy();
+    assert.deepEqual([await page.inputValue("#point-buy-background"), await pointBuy()], [SCRIBE, { hint: message, bonus: 0, rule: false, values: [11, 8, 8, 8, 8, 8] }]);
+    await closePointBuy();
+    await seedSheetLibrary(page, { backgrounds: LANGUAGE_BACKGROUNDS });
+
+    // 擲骰：有加值的背景照舊；不給加值時收起，套用的是原骰；換回來，先前選的加值還在。
+    await chooseSelectAsPlayer(page, "background", "soldier");
+    await openDice();
+    await page.locator(".dice-ability-start").click();
+    await page.waitForFunction(() => document.querySelectorAll(".dice-ability-results strong").length === 6);
+    await assign();
+    await dice.evaluate(form => ["str", "dex", "con"].forEach((key, index) => {
+      const select = form.querySelectorAll(".dice-ability-bonuses select")[index];
+      select.value = key;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    }));
+    const withBonus = await diceState();
+    assert.deepEqual([withBonus.fieldset, withBonus.note, withBonus.ready, withBonus.bonuses], [true, "", true, ["str", "dex", "con"]]);
+    const totals = await dice.evaluate(form => Array.from(form.querySelectorAll(".dice-ability-assignments select"), select => Number(select.selectedOptions[0].textContent)));
+    await closeDice();
+    await chooseSelectAsPlayer(page, "background", SCHOLAR);
+    await openDice();
+    const without = await diceState();
+    assert.deepEqual([without.fieldset, without.note, without.ready], [false, message, true]);
+    assert.equal(without.status, ["力量", "敏捷", "體質", "智力", "感知", "魅力"].map((label, index) => `${label} ${totals[index]}`).join(" · "));
+    assert.equal(/背景加值|背景屬性/u.test(await dice.evaluate(form => form.innerText)), false);
+    await dice.locator(".dice-ability-apply").click();
+    assert.deepEqual(await values(), totals.map(String));
+    assert.equal(await page.getByText("已套用六項屬性。", { exact: true }).count(), 1);
+    await chooseSelectAsPlayer(page, "background", "soldier");
+    await openDice();
+    assert.deepEqual(await diceState().then(state => [state.fieldset, state.note, state.bonuses, state.pattern]), [true, "", ["str", "dex", "con"], "1,1,1"]);
+    await closeDice();
+    await chooseSelectAsPlayer(page, "background", "");
+    await openDice();
+    assert.deepEqual(await diceState().then(state => [state.fieldset, state.note]), [true, ""]);
+    await closeDice();
+    console.log("Backgrounds without ability bonuses: point buy and rolled scores hide the bonus area, keep saved records and leave other backgrounds unchanged.");
+  } finally { await context.close(); }
+}
+
+// 背景編輯器：屬性加值與專長可關閉、工具 0～2 項、給語言；舊背景直接儲存資料不變。
+async function verifyUserBackgroundOptionalEditor(browser, url) {
+  const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+  const dialog = page.locator('.app-dialog[data-variant="user-background-editor"]');
+  const save = () => dialog.getByRole("button", { name: "儲存背景" }).click();
+  const library = () => page.evaluate(() => UserContent.getBackgrounds());
+  const open = async (id = null) => { await page.evaluate(id => { void UserContent.openBackgroundEditor(id); }, id); await dialog.waitFor(); };
+  const saved = async () => { await save(); await dialog.waitFor({ state: "detached" }); };
+  const cancel = async () => {
+    await dialog.getByRole("button", { name: "取消" }).click();
+    const discard = page.getByRole("button", { name: "放棄修改", exact: true });
+    if (await discard.isVisible()) await discard.click();
+    await dialog.waitFor({ state: "detached" });
+  };
+  const message = id => dialog.locator(`#${id}-message`).textContent();
+  const focused = () => page.evaluate(() => document.activeElement.id);
+  try {
+    await disableClassPrompts(page);
+    await gotoWorkspaceSheet(page, url);
+    await seedSheetLibrary(page, {});
+
+    await open();
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("ub-has-abilities").checked, document.getElementById("ub-has-feat").checked,
+      document.getElementById("ub-tool").value, document.getElementById("ub-tool-2").value]), [true, true, "", ""], "a new background starts like a 2024 one");
+    await page.locator("#ub-name").fill("守燈人");
+    await page.locator("#ub-skill-1").selectOption("察覺");
+    await page.locator("#ub-skill-2").selectOption("歷史");
+    await page.locator("#ub-equipment-a").fill("提燈");
+    // 關掉再打開，已填的內容還在。
+    await page.locator("#ub-ability-str").check();
+    await page.locator("#ub-feat").selectOption("魔法學徒");
+    await page.locator("#ub-spell-list").selectOption("druid");
+    await page.locator("#ub-has-abilities").uncheck();
+    await page.locator("#ub-has-feat").uncheck();
+    assert.deepEqual([await page.locator("#ub-ability-str").isVisible(), await page.locator("#ub-feat").isVisible(), await page.locator("#ub-spell-list").isVisible()], [false, false, false]);
+    await page.locator("#ub-has-abilities").check();
+    await page.locator("#ub-has-feat").check();
+    assert.deepEqual([await page.locator("#ub-ability-str").isChecked(), await page.inputValue("#ub-feat"), await page.inputValue("#ub-spell-list")], [true, "魔法學徒", "druid"]);
+    await page.locator("#ub-has-abilities").uncheck();
+    await page.locator("#ub-has-feat").uncheck();
+
+    // 自填工具：空白、和內建同名、兩項相同都擋下。
+    assert.equal(await page.locator("#ub-tool-name-1").isVisible(), false);
+    await page.locator("#ub-tool").selectOption("custom");
+    await save();
+    assert.deepEqual([await focused(), await message("ub-tool-name-1")], ["ub-tool-name-1", "請填工具名稱。"]);
+    await page.locator("#ub-tool-name-1").fill("盜賊工具");
+    await save();
+    assert.equal(await message("ub-tool-name-1"), "清單裡已經有「盜賊工具」，請直接從選單選。");
+    await page.locator("#ub-tool-name-1").fill("陸上載具");
+    await page.locator("#ub-tool").selectOption("里拉琴");
+    assert.equal(await page.locator("#ub-tool-name-1").isVisible(), false);
+    await page.locator("#ub-tool").selectOption("custom");
+    assert.equal(await page.inputValue("#ub-tool-name-1"), "陸上載具", "switching the menu keeps the typed name");
+    await page.locator("#ub-tool-2").selectOption("custom");
+    await page.locator("#ub-tool-name-2").fill("陸上載具");
+    await save();
+    assert.equal(await message("ub-tool-name-2"), "兩項工具不能相同。");
+    await page.locator("#ub-tool-2").selectOption("choose:gaming");
+
+    // 給語言沿用種族特質的介面。
+    assert.deepEqual(await page.locator("#user-background-grant-add option").evaluateAll(options => options.filter(option => option.value && !option.disabled).map(option => option.value)), ["languages"]);
+    await page.locator("#user-background-grant-add").selectOption("languages");
+    assert.equal(await page.locator("#user-background-grant-add").isVisible(), false, "the menu goes away once nothing is left to add");
+    assert.equal(/專長列|在角色卡顯示效果摘要/u.test(await dialog.innerText()), false);
+    await page.locator("#user-background-grant-languages-fixed-1-elvish").check();
+    await page.locator("#user-background-grant-language-name-1-1").fill("燈語");
+    for (const id of await page.locator('[id^="user-background-grant-languages-from-1-"]').evaluateAll(inputs => inputs.map(input => input.id))) {
+      await page.locator(`#${id}`).setChecked(/-(?:dwarvish|giant)$/u.test(id));
+    }
+    assert.equal(await dialog.evaluate(root => root.querySelector(".app-dialog__body").scrollWidth <= root.querySelector(".app-dialog__body").clientWidth), true);
+    await saved();
+    const [created] = await library();
+    assert.deepEqual(created, { id: created.id, name: "守燈人", skills: ["察覺", "歷史"], tool: [{ name: "陸上載具" }, { chooseFrom: "gaming" }],
+      grants: { languages: { fixed: ["elvish"], choose: 1, from: ["dwarvish", "giant"] }, languageNames: ["燈語"] }, equipmentA: "提燈" });
+    await open(created.id);
+    assert.deepEqual(await page.evaluate(() => ["ub-has-abilities", "ub-has-feat"].map(id => document.getElementById(id).checked)), [false, false]);
+    await saved();
+    assert.deepEqual(await library(), [created], "an untouched new-format background is saved as it was");
+
+    // 工具改成不提供、語言移除：欄位整個省略；只留第 2 項時存成一項。
+    await open(created.id);
+    await page.locator("#ub-tool").selectOption("none");
+    await dialog.getByRole("button", { name: "刪除語言", exact: true }).click();
+    await saved();
+    const { grants, ...rest } = created;
+    assert.deepEqual(await library(), [{ ...rest, tool: { chooseFrom: "gaming" } }]);
+    await open(created.id);
+    assert.deepEqual(await page.evaluate(() => ["ub-tool", "ub-tool-2"].map(id => document.getElementById(id).value)), ["choose:gaming", ""], "a single tool sits in the first slot");
+    await page.locator("#ub-tool").selectOption("none");
+    await saved();
+    const { tool, ...bare } = rest;
+    assert.deepEqual(await library(), [bare]);
+
+    // 舊背景與匯入的背景直接儲存，資料不變（含欄位順序不同的陣列與不認得的欄位）。
+    const old = [
+      { id: "user-bg-old00001", name: "老士兵", intro: "第一行\n第二行", abilities: ["con", "str", "dex"], feat: { id: "強韌體魄", note: "保留" }, skills: ["運動", "威嚇"], tool: { fixed: "里拉琴" }, equipmentA: "矛", mine: { keep: 1 } },
+      { id: "user-bg-old00002", name: "老學者", abilities: ["int", "wis", "cha"], feat: { id: "魔法學徒", spellList: "wizard" }, skills: ["奧祕", "歷史"], tool: { chooseFrom: "artisan" }, equipmentA: "書" },
+      { id: "user-bg-old00003", name: "匯入的", skills: ["奧祕", "歷史"], grants: { languageNames: ["燈語"], languages: { choose: 1, from: ["giant", "dwarvish"], fixed: ["elvish"] } }, tool: [{ fixed: "領航員工具" }, { name: "水上載具" }], equipmentA: "繩索" },
+      { id: "user-bg-old00004", name: "缺專長", abilities: ["str", "dex", "con"], feat: { id: "user-feat-missing1" }, skills: ["運動", "隱匿"], tool: { fixed: "里拉琴" }, equipmentA: "棍" },
+      { id: "user-bg-old00005", name: "同名工具", skills: ["運動", "隱匿"], tool: { name: "盜賊工具" }, equipmentA: "棍" }
+    ];
+    await seedSheetLibrary(page, { backgrounds: old });
+    const before = await library();
+    for (const item of before.slice(0, 3)) { await open(item.id); await saved(); }
+    assert.deepEqual(await library(), before);
+    await open("user-bg-old00004");
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("ub-has-feat").checked, document.getElementById("ub-feat").selectedOptions[0].textContent]),
+      [true, "找不到的自創專長"], "a missing feat is not the same as no feat");
+    await page.locator("#ub-has-feat").uncheck();
+    await page.locator("#ub-has-feat").check();
+    await save();
+    assert.equal(await message("ub-feat"), "原本的起源專長找不到了，請改選一個。");
+    await cancel();
+    await open("user-bg-old00005");
+    await save();
+    assert.equal(await message("ub-tool-name-1"), "清單裡已經有「盜賊工具」，請直接從選單選。");
+    await cancel();
+    assert.deepEqual(await library(), before);
+
+    // 總覽：沒有屬性加值的背景照樣列出。
+    await page.evaluate(() => { void UserContent.openLibraryOverview(); });
+    const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
+    await overview.waitFor();
+    assert.deepEqual(await overview.locator('[data-background-id="user-bg-old00003"]').evaluate(row => [row.querySelector(".user-library-item__name").textContent, row.querySelector(".user-library-item__type")?.textContent || ""]), ["匯入的", ""]);
+    assert.equal(await overview.locator("[data-background-id]").count(), 5);
+    console.log("User background editor options: optional abilities and feat, 0–2 tools with custom names, languages, unchanged resaves, missing feat and built-in names passed.");
+  } finally { await page.close(); }
+}
+
 // Each background remembers its own tool, Magic Initiate spells and free-use checks, in page memory only.
 async function verifyBackgroundChoiceMemory(browser, url) {
   const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 } });
@@ -8983,6 +9510,332 @@ async function verifyBackgroundChoiceMemory(browser, url) {
     assert.deepEqual(await magic(), { class: "wizard", ...sageSpells }, "cancelling an edit keeps the spells");
     console.log("Background choice memory: tools and conflicts, Magic Initiate spells, free uses, unchanged numbers and saved data, gates, clearing, manual spell and feat modes and custom background flows passed.");
   } finally { await page.close(); }
+}
+
+// 基本語言格數（角色第 13 版）：0～10 格，收起的格子照存但不算已取得。舊檔沒有格數時是 2 格。
+async function verifyBaseLanguageSlots(browser, url) {
+  const { context, page, newTab } = await newUiContext(browser, { viewport: { width: 320, height: 720 }, reducedMotion: "reduce" });
+  const base = { __spellManagement: { version: 2, manual: false, entries: [] }, class: "fighter", level: "1", race: "human", background: "criminal" };
+  const apply = state => page.evaluate(state => applyStateObject(state), { ...base, ...state });
+  const slots = (target = page) => target.evaluate(() => [...document.querySelectorAll(".language-base-grid > .language-field")]
+    .filter(field => !field.hidden).map(field => {
+      const select = field.querySelector("select");
+      return [select.id, select.value, field.querySelector("input").value];
+    }));
+  const count = (target = page) => target.locator("#base-language-count").inputValue();
+  const read = (target = page) => target.evaluate(() => {
+    const state = collectStateObject();
+    return { saved: Object.fromEntries(Object.entries(state).filter(([key]) => /^(?:base-language-count|language\d+(?:-custom)?)$/u.test(key))),
+      reminder: getClassFeatureChoiceIssues().filter(issue => issue.message === "基本語言尚未選完。").map(issue => issue.focusSelector),
+      sheet: getSheetLanguageEntries().map(entry => entry.value), shared: Object.keys(collectShareState()).filter(key => /^language\d/u.test(key)).sort(),
+      fromState: getStateBaseLanguages(state).map(item => item.label) };
+  });
+  const tabletopLanguages = () => page.evaluate(() => {
+    TabletopMode.setMode("tabletop"); TabletopMode.setPanel("skills");
+    document.getElementById("tabletop-proficiencies").open = true;
+    TabletopMode.refresh();
+    const text = document.getElementById("tabletop-languages").textContent;
+    TabletopMode.setMode("sheet");
+    return text;
+  });
+  const less = page.getByRole("button", { name: "減少一格基本語言", exact: true });
+  const more = page.getByRole("button", { name: "增加一格基本語言", exact: true });
+  try {
+    await disableClassPrompts(page);
+    await gotoWorkspaceSheet(page, url);
+
+    // 新卡、v12 與更早的檔案：兩格，選擇與自填文字不變。
+    await apply({});
+    assert.deepEqual([await count(), (await slots()).map(([id]) => id)], ["2", ["language1", "language2"]], "a new card keeps two slots");
+    for (const version of [undefined, 4, 12]) {
+      await apply({ ...(version ? { __saveVersion: version } : {}), language1: "elvish", language2: "custom", "language2-custom": "鴉語" });
+      assert.deepEqual([await count(), await slots()], ["2", [["language1", "elvish", ""], ["language2", "custom", "鴉語"]]], `version ${version} keeps its two languages`);
+    }
+
+    // 手機寬度：用按鈕加到三格，再減到零格。收起的選擇照存，不計入提醒、跑團與分享。
+    await page.evaluate(() => showTab("skills"));
+    await more.click();
+    await page.locator("#language3").selectOption("custom");
+    await page.locator("#language3-custom").fill("燈語");
+    const three = [["language1", "elvish", ""], ["language2", "custom", "鴉語"], ["language3", "custom", "燈語"]];
+    assert.deepEqual([await count(), await slots(), (await read()).sheet], ["3", three, ["elvish", "name:鴉語", "name:燈語"]]);
+    assert.match(await tabletopLanguages(), /^通用語、精靈語、鴉語、燈語$/u);
+    assert.deepEqual(await page.evaluate(() => {
+      const box = id => document.getElementById(id).getBoundingClientRect();
+      const buttons = ["base-language-less", "base-language-more"].map(box);
+      return [document.documentElement.scrollWidth <= innerWidth, buttons.every(rect => rect.width >= 44 && rect.height >= 44 && rect.right <= innerWidth)];
+    }), [true, true], "the slot buttons stay large enough at 320px");
+    await page.evaluate(() => showTab("skills"));
+    for (let left = 3; left > 1; left -= 1) await less.click();
+    await less.focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+    assert.deepEqual([await less.isDisabled(), await count()], [true, "0"], "pressing Enter again at zero does not add a slot back");
+    const saved = { "base-language-count": "0", language1: "elvish", "language1-custom": "", language2: "custom", "language2-custom": "鴉語", language3: "custom", "language3-custom": "燈語" };
+    assert.deepEqual([await count(), await slots(), await read()], ["0", [], { saved, reminder: [], sheet: [], shared: [], fromState: [] }],
+      "zero slots keep the choices but nothing counts as learned");
+    assert.equal(await tabletopLanguages(), "通用語");
+    assert.doesNotMatch(JSON.stringify(await page.evaluate(() => collectShareState())), /燈語|鴉語/u, "the share link leaves out collapsed languages");
+
+    // 自動存檔、JSON 都還原成零格，加回來時選擇還在。
+    await page.evaluate(() => saveAllFields());
+    await reloadWorkspaceSheet(page);
+    assert.deepEqual([await count(), await slots(), (await read()).saved], ["0", [], saved], "autosave keeps collapsed slots");
+    const json = await page.evaluate(() => collectJsonExportText().text);
+    await apply({ __saveVersion: 12, language1: "orc" });
+    assert.deepEqual([await count(), await slots(), (await read()).saved["language3-custom"]], ["2", [["language1", "orc", ""], ["language2", "", ""]], undefined],
+      "an older character does not inherit the previous slots");
+    await page.evaluate(text => applyWorkspaceCharacterWithLibrary(parseCharacterStateJson(text)), json);
+    await page.evaluate(() => showTab("skills"));
+    for (let index = 0; index < 3; index += 1) await more.click();
+    assert.deepEqual([await count(), await slots()], ["3", three], "adding the slots back restores every choice");
+    assert.equal(await page.evaluate(() => {
+      const input = document.getElementById("base-language-count");
+      const before = input.value;
+      input.value = "10";
+      const fits = input.scrollWidth <= input.clientWidth;
+      input.value = before;
+      return fits;
+    }), true, "two digits are not cut off");
+
+    // 停用的重複不提醒，加回後只提醒、不改選。缺項指到第一個空格。
+    await apply({ "base-language-count": "2", language1: "giant", language2: "orc", language3: "giant" });
+    assert.deepEqual((await read()).sheet, ["giant", "orc"]);
+    await page.evaluate(() => showTab("skills"));
+    await more.click();
+    assert.deepEqual([(await read()).sheet, (await read()).reminder], [["giant", "orc", "giant"], []]);
+    await more.click();
+    assert.deepEqual((await read()).reminder, ["#language4"]);
+    for (let index = 4; index < 10; index += 1) await more.click();
+    assert.deepEqual([await count(), await more.isDisabled(), (await slots()).length], ["10", true, 10], "ten slots at most");
+
+    // 格數不合格時整份拒絕，不截成別的數字。
+    assert.deepEqual(await page.evaluate(() => ["11", "-1", "二"].map(value => {
+      try { validateCharacterState({ class: "fighter", "base-language-count": value }); return "ok"; } catch { return "rejected"; }
+    })), ["rejected", "rejected", "rejected"]);
+
+    // 分享頁只列生效的語言，沒有增減按鈕。
+    await apply({ "base-language-count": "1", language1: "custom", "language1-custom": "鴉語", language2: "orc" });
+    const hash = await page.evaluate(async () => encodeStateToHash(collectShareState()));
+    const shared = await newTab();
+    try {
+      await shared.goto(url + hash);
+      await shared.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
+      await shared.evaluate(() => showTab("skills"));
+      assert.deepEqual([await count(shared), await slots(shared), await shared.locator("#base-language-more").isVisible(), (await read(shared)).sheet],
+        ["1", [["language1", "custom", "鴉語"]], false, ["name:鴉語"]]);
+    } finally { await shared.close(); }
+
+    // 快速創角固定兩格，不留前一張角色的第三格。
+    await apply({ "base-language-count": "3", language1: "giant", language2: "orc", language3: "elvish" });
+    await importQuickBuild(page, { race: "dwarf", class: "fighter", background: "criminal", alignment: "TN", backgroundWealth: "default", classEquipmentMethod: "gold",
+      classOptions: { skills: ["運動", "威嚇"] }, levelOne: { languages: ["dwarvish", "elvish"], fightingStyle: "箭術", weaponMasteries: ["巨斧", "手斧", "長弓"] } });
+    assert.deepEqual([await count(), (await read()).saved], ["2", { "base-language-count": "2", language1: "dwarvish", "language1-custom": "", language2: "elvish", "language2-custom": "" }]);
+    console.log("Base language slots: 0–10 slots on a phone, collapsed choices kept through autosave and JSON, left out of reminders, tabletop and shares, older files, validation and quick build.");
+  } finally { await context.close(); }
+}
+
+// 自創背景 0～2 項工具與玩家自填的工具名稱。
+const TOOL_BACKGROUND = Object.freeze({ abilities: ["str", "dex", "con"], feat: { id: "警覺" }, skills: ["運動", "察覺"], equipmentA: "提燈" });
+const TOOL_BACKGROUNDS = Object.freeze([
+  { ...TOOL_BACKGROUND, id: "user-bg-notools1", name: "無工具" },
+  { ...TOOL_BACKGROUND, id: "user-bg-soldier1", name: "老兵", tool: [{ chooseFrom: "gaming" }, { name: "陸上載具" }] },
+  { ...TOOL_BACKGROUND, id: "user-bg-sailor01", name: "水手", tool: [{ fixed: "領航員工具" }, { name: "水上載具" }] },
+  { ...TOOL_BACKGROUND, id: "user-bg-picktwo1", name: "藝匠", tool: [{ chooseFrom: "instrument" }, { chooseFrom: "artisan" }] },
+  { ...TOOL_BACKGROUND, id: "user-bg-lockpick", name: "鎖匠", tool: [{ name: "<img src=x>" }, { fixed: "盜賊工具" }] },
+  { ...TOOL_BACKGROUND, id: "user-bg-boatman1", name: "船夫", tool: { name: "水上載具" } },
+  { ...TOOL_BACKGROUND, id: "user-bg-samename", name: "鼓手", tool: { name: "鼓" } }
+]);
+async function verifyBackgroundToolSlots(browser, url) {
+  const { context, page, newTab } = await newUiContext(browser, { viewport: { width: 360, height: 760 }, reducedMotion: "reduce" });
+  const base = { __spellManagement: { version: 2, manual: false, entries: [] }, class: "fighter", level: "1", race: "human", str: "10", dex: "16", "prof-運動": true, "prof-察覺": true };
+  const apply = state => page.evaluate(state => applyStateObject(state), { ...base, ...state });
+  // 每一列：[標籤, 欄位, 名稱, 有沒有「查看」]。
+  const rows = (target = page) => target.evaluate(() => getToolProficiencyRows().map(row => [row.querySelector("label").textContent,
+    row.querySelector("select").id, getToolRowName(row), !row.querySelector(".tool-proficiency-view").hidden]));
+  const read = (target = page) => target.evaluate(() => {
+    const state = collectStateObject();
+    return { saved: Object.fromEntries(Object.entries(state).filter(([key]) => /^(?:background-tool-2|tool-proficiency-)/u.test(key))),
+      issues: (ProficiencyCheck.getIssues() || []).filter(issue => /工具/u.test(issue.message)).map(issue => [issue.message, issue.focusSelector]),
+      names: getEffectiveToolNames(), fromState: getStateToolNames(state) };
+  });
+  const tabletopTools = (target = page) => target.evaluate(() => {
+    TabletopMode.setMode("tabletop"); TabletopMode.setPanel("skills");
+    document.getElementById("tabletop-proficiencies").open = true;
+    TabletopMode.refresh();
+    const text = document.getElementById("tabletop-tools").textContent;
+    TabletopMode.setMode("sheet");
+    return text;
+  });
+  const choose = next => chooseSelectAsPlayer(page, "background", next);
+  const pick = async (id, value) => { await page.evaluate(() => showTab("skills")); await page.locator(`#${id}`).selectOption(value); };
+  const addCustomTool = async name => {
+    await page.evaluate(() => showTab("skills"));
+    await page.getByRole("button", { name: "＋ 新增工具", exact: true }).click();
+    const id = await page.evaluate(() => getManualToolProficiencyRows().at(-1).querySelector("select").id);
+    await page.locator(`#${id}`).selectOption("custom");
+    await page.locator(`#${id}-custom`).fill(name);
+    await page.locator(`#${id}-custom`).blur();
+    return id;
+  };
+  const warning = id => page.evaluate(id => document.getElementById(id).closest(".tool-proficiency-row").querySelector(".tool-custom__warning").textContent, id);
+  // 和別的分頁改了房規庫一樣：寫進資料庫後，開著的角色卡跟著重算。
+  const seed = backgrounds => page.evaluate(async backgrounds => {
+    const next = UserContent.normalizeLibrary({ version: UserContent.VERSION, backgrounds });
+    const result = await Twd20Data.changeLibrary(() => ({ ok: true, next }));
+    if (!result.ok || await UserContent.refreshWorkspace() !== "ok") throw new Error("無法更新測試房規庫");
+  }, backgrounds);
+  try {
+    await disableClassPrompts(page);
+    await gotoWorkspaceSheet(page, url);
+    await seed(TOOL_BACKGROUNDS);
+    await apply({});
+
+    // 0、1、2 項：零項不提醒，類別選一各自提醒，自填名稱沒有「查看」。房規名稱只當文字。
+    await choose("user-bg-notools1");
+    assert.deepEqual([(await rows()).map(([, , name]) => name), (await read()).issues, await tabletopTools()], [[""], [], "—"], "a background without tools never asks for one");
+    await choose("user-bg-boatman1");
+    assert.deepEqual([await rows(), (await read()).saved["background-tool-2"]], [[["背景提供", "tool-proficiency-0", "水上載具", false]], undefined]);
+    await choose("user-bg-samename");
+    assert.deepEqual(await rows(), [["背景提供", "tool-proficiency-0", "鼓", true]], "a custom name that matches a built-in tool counts as that tool");
+    await choose("user-bg-lockpick");
+    assert.deepEqual([await rows(), await page.locator("#tool-proficiency-list img").count()],
+      [[["背景提供 #1", "tool-proficiency-0", "<img src=x>", false], ["背景提供 #2", "background-tool-2", "盜賊工具", true]], 0], "library text never becomes markup");
+    await choose("user-bg-soldier1");
+    assert.deepEqual((await read()).issues, [["背景工具尚未選擇。", "#tool-proficiency-0"]]);
+    await pick("tool-proficiency-0", "骰子");
+    assert.deepEqual([(await read()).issues, (await read()).names, await tabletopTools()], [[], ["骰子", "陸上載具"], "骰子、陸上載具"]);
+    await choose("user-bg-picktwo1");
+    assert.deepEqual((await read()).issues, [["背景第 1 項工具尚未選擇。", "#tool-proficiency-0"], ["背景第 2 項工具尚未選擇。", "#background-tool-2"]]);
+    await pick("background-tool-2", "木匠工具");
+    assert.deepEqual((await read()).issues, [["背景第 1 項工具尚未選擇。", "#tool-proficiency-0"]], "each slot is tracked on its own");
+    await pick("tool-proficiency-0", "長笛");
+    await choose("user-bg-soldier1");
+    assert.deepEqual((await read()).names, ["骰子", "陸上載具"], "each background remembers its own picks");
+    await choose("user-bg-picktwo1");
+    assert.deepEqual((await read()).names, ["長笛", "木匠工具"]);
+
+    // 背景提供水上載具，玩家自填飛行載具並選一項內建工具：重載、JSON 後三項皆在，只有內建工具能查看。
+    await choose("user-bg-boatman1");
+    const flying = await addCustomTool("飛行載具");
+    await page.getByRole("button", { name: "＋ 新增工具", exact: true }).click();
+    await pick("tool-proficiency-2", "草藥工具");
+    const mixed = [["背景提供", "tool-proficiency-0", "水上載具", false], ["工具 2", "tool-proficiency-1", "飛行載具", false], ["工具 3", "tool-proficiency-2", "草藥工具", true]];
+    assert.deepEqual([flying, await rows()], ["tool-proficiency-1", mixed]);
+    const mixedSaved = { "tool-proficiency-0": "水上載具", "tool-proficiency-1": "custom", "tool-proficiency-1-custom": "飛行載具", "tool-proficiency-2": "草藥工具", "tool-proficiency-2-custom": "", "tool-proficiency-list-count": 3 };
+    assert.deepEqual([(await read()).saved, (await read()).fromState], [mixedSaved, ["水上載具", "飛行載具", "草藥工具"]]);
+    await page.evaluate(() => saveAllFields());
+    await reloadWorkspaceSheet(page);
+    assert.deepEqual([await rows(), await tabletopTools()], [mixed, "水上載具、飛行載具、草藥工具"], "autosave keeps all three");
+    const json = await page.evaluate(() => collectJsonExportText().text);
+    await apply({ __saveVersion: 12, background: "criminal", "tool-proficiency-0": "盜賊工具", "tool-proficiency-1": "紙牌", "tool-proficiency-list-count": 2 });
+    assert.deepEqual(await rows(), [["背景提供", "tool-proficiency-0", "盜賊工具", true], ["工具 2", "tool-proficiency-1", "紙牌", true]], "an older file keeps its rows in place");
+    await page.evaluate(text => applyWorkspaceCharacterWithLibrary(parseCharacterStateJson(text)), json);
+    assert.deepEqual(await rows(), mixed, "JSON keeps all three");
+    await page.evaluate(() => showTab("skills"));
+    assert.deepEqual(await page.evaluate(() => [document.documentElement.scrollWidth <= innerWidth,
+      [...document.querySelectorAll("#tool-proficiency-list select, #tool-proficiency-1-custom")].every(control => control.getBoundingClientRect().height >= 44)]), [true, true]);
+    await choose("user-bg-notools1");
+    assert.deepEqual((await read()).names, ["飛行載具", "草藥工具"], "a background without tools leaves the player's tools alone");
+
+    // 兩個不同的自填名稱並存。同名的後一項照現行方式清掉，和背景同名的玩家文字則留著，換背景時還在。
+    const second = await addCustomTool("飛毯");
+    assert.deepEqual((await read()).names, ["飛行載具", "草藥工具", "飛毯"]);
+    await page.locator(`#${second}-custom`).fill("飛行載具");
+    await page.locator(`#${second}-custom`).blur();
+    assert.deepEqual([(await read()).names, await page.locator(`#${second}`).inputValue(), await warning(second)], [["飛行載具", "草藥工具"], "", "⚠ 已經有「飛行載具」，請改選其他工具。"]);
+    await page.locator(`#${second}`).selectOption("custom");
+    await page.locator(`#${second}-custom`).fill("長笛");
+    await page.locator(`#${second}-custom`).blur();
+    assert.equal(await warning(second), "⚠ 清單裡已經有「長笛」，請直接從選單選。", "a built-in name points back to the list");
+    await page.locator(`#${second}-custom`).fill("水上載具");
+    await page.locator(`#${second}-custom`).blur();
+    await choose("user-bg-sailor01");
+    assert.deepEqual([(await read()).names, await page.locator(`#${second}-custom`).inputValue()], [["領航員工具", "水上載具", "飛行載具", "草藥工具"], "水上載具"]);
+    assert.equal(await warning(second), "⚠ 和「背景提供 #2」重複，請改選其他工具。");
+    await choose("user-bg-notools1");
+    assert.deepEqual((await read()).names, ["飛行載具", "草藥工具", "水上載具"], "the player's own row survives the background change");
+    await pick("tool-proficiency-2", "盜賊工具");
+    await choose("user-bg-lockpick");
+    assert.deepEqual([(await read()).names, await warning("tool-proficiency-2")], [["<img src=x>", "盜賊工具", "飛行載具", "水上載具"], "⚠ 和「背景提供 #2」重複，請改選其他工具。"]);
+    await choose("user-bg-notools1");
+    assert.deepEqual((await read()).names, ["飛行載具", "盜賊工具", "水上載具"], "a built-in tool the player added survives too");
+
+    // 第二項固定工具的檢定：+5，勾選同時用到技能仍是 +5，移除來源後 +3。
+    await apply({ background: "user-bg-lockpick", __inventory: { version: 1, items: [{ uid: "kit", itemId: "盜賊工具", quantity: 1 }] } });
+    const item = page.locator('.app-dialog[data-variant="inventory-item"]');
+    const check = async () => {
+      await page.evaluate(() => showTab("equipment"));
+      await page.locator("#inventory-tags .inventory-tag", { hasText: "盜賊工具" }).first().click();
+      await item.waitFor();
+      const related = item.locator(".inventory-check input");
+      if (await related.count()) await related.check();
+      const result = [await item.locator(".inventory-item-actions button", { hasText: "檢定" }).textContent(), await related.count()];
+      await page.keyboard.press("Escape");
+      await item.waitFor({ state: "detached" });
+      return result;
+    };
+    assert.deepEqual(await check(), ["敏捷檢定 +5", 1], "the second background tool grants proficiency once");
+    assert.equal(await page.evaluate(() => Inventory.entries().length), 1, "no vehicle appears in the inventory");
+    await choose("user-bg-notools1");
+    assert.deepEqual(await check(), ["敏捷檢定 +3", 0]);
+
+    // 分享帶得走兩項背景工具與自填名稱。
+    await apply({ background: "user-bg-soldier1", "tool-proficiency-0": "龍棋", "tool-proficiency-1": "custom", "tool-proficiency-1-custom": "飛行載具", "tool-proficiency-list-count": 2 });
+    const hash = await page.evaluate(async () => encodeStateToHash(collectShareState()));
+    const shared = await newTab();
+    try {
+      await shared.goto(url + hash);
+      await shared.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
+      assert.deepEqual([(await rows(shared)).map(([, , name]) => name), await tabletopTools(shared)], [["龍棋", "陸上載具", "飛行載具"], "龍棋、陸上載具、飛行載具"]);
+    } finally { await shared.close(); }
+
+    // 兩張角色共用背景：各自的選擇不互相影響，前一張的第二項不帶過來。
+    const states = { 甲: { background: "user-bg-picktwo1", "tool-proficiency-0": "長笛", "background-tool-2": "木匠工具" },
+      乙: { background: "user-bg-picktwo1", "tool-proficiency-0": "鼓" } };
+    await apply(states.甲);
+    assert.deepEqual((await read()).names, ["長笛", "木匠工具"]);
+    const first = await page.evaluate(() => collectStateObject());
+    await apply(states.乙);
+    assert.deepEqual([(await read()).names, (await read()).saved["background-tool-2"]], [["鼓"], ""], "the second character starts without the first one's pick");
+    await page.evaluate(state => applyStateObject(state), first);
+    assert.deepEqual((await read()).names, ["長笛", "木匠工具"]);
+
+    // 背景暫缺：選擇照存、不算已取得，補回後沿用。頁面開著時移除與載入時就缺都一樣。
+    const kept = state => [state["tool-proficiency-0"], state["background-tool-2"]];
+    await seed([]);
+    assert.deepEqual([(await read()).names, kept((await read()).saved), (await read()).fromState], [[], ["長笛", "木匠工具"], []], "removing the work keeps the picks");
+    const missing = await page.evaluate(() => collectStateObject());
+    assert.deepEqual(kept(await page.evaluate(() => collectShareState())), [undefined, undefined], "a share does not present unavailable tools as learned");
+    await seed(TOOL_BACKGROUNDS);
+    assert.deepEqual((await read()).names, ["長笛", "木匠工具"], "putting the work back restores both picks");
+    await seed([]);
+    await apply({ background: "criminal" });
+    await page.evaluate(state => applyStateObject(state), missing);
+    await page.evaluate(() => saveAllFields());
+    assert.deepEqual(kept((await savedWorkspaceCharacter(page)).state), ["長笛", "木匠工具"], "loading without the work keeps the picks");
+    await seed(TOOL_BACKGROUNDS);
+    assert.deepEqual((await read()).names, ["長笛", "木匠工具"]);
+
+    // 作者對調或插入工具時，玩家的選擇跟著類別走。
+    const retool = tool => seed(TOOL_BACKGROUNDS.map(item => item.id === "user-bg-picktwo1" ? { ...item, tool } : item));
+    await retool([{ chooseFrom: "artisan" }, { chooseFrom: "instrument" }]);
+    assert.deepEqual((await read()).names, ["木匠工具", "長笛"], "swapping the two tools keeps both picks");
+    await retool([{ name: "水上載具" }, { chooseFrom: "instrument" }]);
+    assert.deepEqual((await read()).names, ["水上載具", "長笛"]);
+    await retool([{ chooseFrom: "instrument" }, { chooseFrom: "artisan" }]);
+    assert.deepEqual([(await read()).names, (await read()).issues], [["長笛"], [["背景第 2 項工具尚未選擇。", "#background-tool-2"]]]);
+
+    // 同一頁接著套用另一張角色：前一張的背景工具不可清掉這張的兼職選擇。
+    for (const state of [{ "tool-proficiency-0": "長笛" }, { "tool-proficiency-0": "鼓", "background-tool-2": "木匠工具" }]) {
+      await apply({ background: "user-bg-picktwo1", ...state });
+      await apply({ class: "monk", level: "2", background: "criminal", "tool-proficiency-0": "盜賊工具",
+        __multiclass: { enabled: true, classes: [{ classId: "bard", level: 1, options: { values: { "multiclass-tool-1": state["tool-proficiency-0"] }, lists: {} } }] } });
+      assert.equal(await page.evaluate(() => collectStateObject().__multiclass.classes[0].options?.values?.["multiclass-tool-1"]), state["tool-proficiency-0"],
+        "the previous character's background tools do not clear this one's multiclass pick");
+    }
+    console.log("Background tool slots: 0–2 tools, own reminders and memory, custom names beside built-in tools, checks, autosave, JSON, shares, shared backgrounds, missing works and older files.");
+  } finally { await context.close(); }
 }
 
 // A player's background change ticks that background's skills, and only ever takes back what it ticked itself.
@@ -12615,7 +13468,7 @@ function userFeatCharacter(extra = {}) {
 }
 
 // 匯出、裝置儲存和舊檔遷移都必須得到同一版完整內容庫，未使用的種類保留空陣列。
-const EXPECTED_USER_LIBRARY_VERSION = 11;
+const EXPECTED_USER_LIBRARY_VERSION = 12;
 function fullUserLibrary({ version: _oldVersion, ...content } = {}) {
   return { version: EXPECTED_USER_LIBRARY_VERSION, feats: [], classes: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [], ...content };
 }
@@ -16643,6 +17496,8 @@ async function verifyOptionLibraryEditor(browser, url) {
     assert.deepEqual(await page.evaluate(() => [UserContent.getOptionLibraries().length, collectStateObject().__userClassOptions || {}]), [0, {}], "deleting clears the current character's picks");
     await overview.getByRole("button", { name: "關閉", exact: true }).click();
 
+    await verifyOptionLibraryMissingSpend(page);
+
     // 整個庫的合計（方案 E）：跑團按鈕 20 個、給予法術 20 列；到上限時新增停用並說明，照存得進去。
     await page.evaluate(async () => {
       const options = Array.from({ length: 11 }, (_, index) => ({ n: index + 1, name: `選項${index + 1}`, text: "x",
@@ -16729,6 +17584,129 @@ async function verifyOptionLibraryEditor(browser, url) {
   } finally {
     await page.close();
   }
+}
+
+// 扣點設定：適用對象暫缺時原樣保留並可存檔；對象還在、資源不在時擋下，不自動改扣別的資源。
+async function verifyOptionLibraryMissingSpend(page) {
+  const editor = page.locator('.app-dialog[data-variant="user-option-library-editor"]');
+  const save = editor.locator(".app-dialog__button--primary");
+  const classId = "user-cl-mist0001";
+  const subclassId = "user-sc-mist0001";
+  const pool = label => ({ uses: { kind: "fixed", count: 20 }, recover: { short: 0 }, label, pool: true });
+  const profession = { id: classId, name: "霧行者", shortName: { medium: "霧行", narrow: "霧", pdf: "霧" }, hitDie: 8,
+    primaryAbility: { all: ["智力"] }, saves: ["敏捷", "智力"], skills: { choose: 2, from: ["察覺", "求生", "運動"] },
+    proficiencies: {}, multiclass: {}, subclassLevels: [3], spellcasting: { progression: "none" }, featureSeq: 1,
+    features: [{ n: 1, level: 1, name: "聚霧", text: "聚集霧氣。", resource: { ...pool("霧氣"), shareWithSubclass: true } }] };
+  const subclass = { id: subclassId, class: "fighter", name: "霧刃", shortName: "霧刃", featureSeq: 2,
+    features: [{ n: 1, level: 3, name: "霧刃", text: "凝霧成刃。", resource: pool("刃數") }] };
+  const library = (id, attach, spend) => ({ id, name: "霧中戲法", shortName: "霧術", attach, picks: [{ level: 1, value: 1 }], spend, optionSeq: 2, options: [
+    { n: 1, name: "化霧", text: "化為霧氣。", use: { cost: 6, dice: "1d6" }, actionSeq: 2, actions: [
+      { n: 1, mode: "action", label: "化霧", cost: 2, dice: "1d4", upgrades: [{ level: 5, cost: 7 }, { level: 9, text: "更濃的霧。", cost: 9 }] },
+      { n: 2, mode: "bonus", label: "散霧" }] },
+    { n: 2, name: "觀霧", text: "看穿霧氣。" }] });
+  const seed = (optionLibrary, extra = {}) => page.evaluate(async ([optionLibrary, extra]) => {
+    await seedWorkspaceTestLibrary({ version: UserContent.VERSION, ...extra, optionLibraries: [optionLibrary] });
+    void UserContent.openOptionLibraryEditor(optionLibrary.id);
+  }, [optionLibrary, extra]);
+  const open = async () => {
+    await editor.waitFor();
+    await editor.evaluate(dialog => dialog.querySelectorAll("details").forEach(node => { node.open = true; }));
+  };
+  const stored = () => page.evaluate(async () => (await Twd20Data.readLibrary()).value.optionLibraries[0]);
+  const spendState = key => editor.evaluate((dialog, key) => {
+    const row = dialog.querySelector('input[name="user-ol-spend"][value="' + key + '"]').closest(".user-content-choice-row");
+    const select = row.querySelector("select");
+    return [dialog.querySelector('input[name="user-ol-spend"]:checked')?.value, select.selectedOptions[0]?.text, select.disabled,
+      row.querySelector(".option-library-form__why").textContent];
+  }, key);
+  const spendRow = key => editor.locator('.user-content-choice-row', { has: page.locator('input[name="user-ol-spend"][value="' + key + '"]') });
+  const held = "找不到適用對象，扣點設定會原樣保留。加入原本的職業或子職後即可修改。";
+
+  const missing = [
+    [library("user-ol-mist0001", { kind: "class", id: classId }, { from: "class", key: classId + "-f1-r", future: "保留" }), "class"],
+    [library("user-ol-mist0002", { kind: "subclass", id: subclassId }, { from: "feature", n: 1 }), "feature"],
+    [library("user-ol-mist0003", { kind: "subclass", id: "pack-subclass" }, { from: "class", key: "monk-focus-points" }), "class"]
+  ];
+  for (const [item, key] of missing) {
+    await seed(item);
+    await open();
+    const before = await stored();
+    assert.deepEqual(before, item, "the sample is stored as written");
+    await editor.locator('.option-library-option textarea[id$="-text"]').first().fill("改正錯字。");
+    assert.deepEqual(await spendState(key), [key, "找不到原本的資源，保留設定", true, held], "a missing owner keeps the original resource and says why");
+    assert.deepEqual(await editor.evaluate(dialog => [".option-library-option__action-grid input[id$='-cost']", "input[id*='-upgrade-'][id$='-cost']"]
+      .map(selector => Array.from(dialog.querySelectorAll(selector), input => [input.value, input.disabled]))),
+    [[["2", true], ["0", true]], [["7", true], ["9", true]]], "the kept costs are shown and cannot be edited");
+    await save.click();
+    await editor.waitFor({ state: "detached" });
+    const expected = structuredClone(before);
+    expected.options[0].text = "改正錯字。";
+    assert.deepEqual(await stored(), expected, "saving without the owner only changes the edited text");
+  }
+
+  // 對象還在、原本的資源不在：另有別的資源也不可自動改選。
+  const lost = [
+    [library("user-ol-mist0004", { kind: "class", id: "monk" }, { from: "class", key: "sorcerer-sorcery-points" }), "class", "monk-focus-points", {}],
+    [library("user-ol-mist0005", { kind: "subclass", id: subclassId }, { from: "feature", n: 2 }), "feature", "1", { subclasses: [subclass] }]
+  ];
+  for (const [item, key, replacement, extra] of lost) {
+    await seed(item, extra);
+    await open();
+    const before = await stored();
+    assert.deepEqual(await spendState(key), [key, "（這項資源已不在，請改選）", false, ""], "a lost resource is not replaced by another one");
+    await save.click();
+    assert.equal(await spendRow(key).locator(".user-content-field-message").textContent(), "這項資源已不在，請改選。");
+    assert.deepEqual(await stored(), before, "a refused save leaves the library unchanged");
+    await spendRow(key).locator("select").selectOption(replacement);
+    await save.click();
+    await editor.waitFor({ state: "detached" });
+    assert.deepEqual(await stored(), { ...before, spend: key === "class" ? { from: "class", key: replacement } : { from: "feature", n: 1 } },
+      "choosing a replacement keeps every cost");
+  }
+
+  // 作者主動換對象後不再沿用保留狀態；換回來時恢復原設定。
+  await seed(missing[0][0]);
+  await open();
+  const target = editor.locator("#user-ol-target");
+  await target.selectOption("monk");
+  assert.deepEqual(await spendState("class"), ["class", "（這項資源已不在，請改選）", false, ""]);
+  await save.click();
+  assert.equal(await spendRow("class").locator(".user-content-field-message").textContent(), "這項資源已不在，請改選。");
+  await spendRow("class").locator("select").selectOption("monk-focus-points");
+  await target.selectOption(classId);
+  assert.deepEqual(await spendState("class"), ["class", "找不到原本的資源，保留設定", true, held]);
+  await save.click();
+  await editor.waitFor({ state: "detached" });
+  assert.deepEqual(await stored(), missing[0][0], "returning to the missing owner restores its resource");
+  await seed(missing[0][0]);
+  await open();
+  await target.selectOption("wizard");
+  await editor.locator("#user-ol-spend-none").check();
+  // 升級改扣的點數照既有規則由作者清掉，不會跟著消失。
+  await save.click();
+  assert.match(await editor.locator(".user-content-error-summary").textContent(), /消耗資源/u);
+  await editor.locator('button[id*="-upgrade-"][id$="-remove"]').first().click();
+  await editor.locator('input[id*="-upgrade-"][id$="-cost"]').fill("");
+  await save.click();
+  await editor.waitFor({ state: "detached" });
+  const cleared = await stored();
+  assert.deepEqual([cleared.attach.id, cleared.spend, cleared.options[0].use], ["wizard", undefined, { dice: "1d6" }],
+    "an author who picks another owner can turn spending off");
+
+  // 補回主職後，照原設定扣點。
+  await page.evaluate(async ([optionLibrary, profession]) => {
+    await applyWorkspaceCharacterWithLibrary({ class: profession.id, level: "5", race: "human", background: "soldier",
+      __userContent: { version: UserContent.VERSION, classes: [profession], optionLibraries: [optionLibrary] } });
+    UserContent.addLibraryPick(optionLibrary.id, 1);
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("actions");
+  }, [missing[0][0], profession]);
+  await page.locator('[data-option-library-block="user-ol-mist0001"]').getByRole("button", { name: /使用/u }).first().click();
+  const confirm = page.locator('.app-dialog[aria-hidden="false"]').last();
+  assert.match(await confirm.textContent(), /消耗 6 點霧氣（20 → 14）/u);
+  await confirm.getByRole("button", { name: "使用能力" }).click();
+  assert.equal(await page.evaluate(id => TabletopMode.getBuiltInResourceSpent(id + "-f1-r"), classId), 6, "the restored class is charged as before");
+  await page.evaluate(() => TabletopMode.setMode("sheet"));
 }
 
 // 選項庫的實際效果與流程：給予與給予法術真的生效、角色卡的說明換成這一級的值；用真實的刪除流程刪掉掛的自訂子職與種族
@@ -22854,6 +23832,167 @@ async function verifyPdfOutput(browser, url, fieldsOnly) {
   } finally { await page.close(); }
 }
 
+// 四種 PDF 的語言與工具：收起的語言不印、依語言身分去重、自填與背景第 2 項工具、背景頁給的語言。
+async function verifyPdfLanguagesAndTools(browser, url) {
+  const page = await newUiPage(browser);
+  const [LAMP, SCHOLAR] = LANGUAGE_BACKGROUNDS.map(item => item.id);
+  try {
+    await disableClassPrompts(page);
+    await gotoWorkspaceSheet(page, url);
+    await page.addScriptTag({ url: "/pdf-field-map.js" });
+    await seedSheetLibrary(page, { backgrounds: LANGUAGE_BACKGROUNDS });
+    const languages = (state, grantedLanguages) => page.evaluate(([state, grantedLanguages]) => [
+      buildPdfFieldPayload(state, { grantedLanguages }).language1,
+      buildPdfFieldPayload(state, { grantedLanguages, sheetTemplate: "official" }).Lang
+    ], [{ class: "fighter", level: "1", ...state }, grantedLanguages]);
+    assert.deepEqual(await languages({ "base-language-count": "0", language1: "orc", language2: "custom", "language2-custom": "鴉語" }),
+      ["", "通用語"], "collapsed slots are not printed");
+    assert.deepEqual(await languages({ "base-language-count": "3", language1: "elvish", language2: "giant", language3: "custom", "language3-custom": "燈語" }),
+      ["精靈語, 巨人語, 燈語", "通用語、精靈語、巨人語、燈語"], "the third slot is printed");
+    // 通用手語在基本語言印成「手語」，和自填同名、來源給予的是同一種；通用語是另一種。
+    assert.deepEqual(await languages({ "base-language-count": "5", language1: "common-sign", language2: "custom", "language2-custom": "鴉語",
+      language3: "custom", "language3-custom": "通用手語", language4: "custom", "language4-custom": "通用語", language5: "elvish", language6: "orc" },
+    ["通用手語", "精靈語", "鴉語", "燈語"]),
+    ["手語, 鴉語, 通用語, 精靈語, 燈語", "通用語、手語、鴉語、精靈語、燈語"], "languages are deduplicated by identity");
+    assert.deepEqual(await languages({ "base-language-count": "0" }, ["通用手語"]), ["通用手語", "通用語、通用手語"], "a granted sign language keeps its label");
+    assert.equal((await languages({ class: "rogue", language1: "common-sign", "language-extra-2": "common-sign" }))[1],
+      "通用語、手語、盜賊黑話", "a class sign language is the same language");
+
+    const tools = state => page.evaluate(state => {
+      const third = buildPdfFieldPayload(state);
+      return [third.toolsProficiency1, (third.extra1 || "").split("\n").find(line => line.startsWith("其他工具熟練")) || "",
+        buildPdfFieldPayload(state, { sheetTemplate: "official" }).tool_pro];
+    }, { class: "fighter", level: "1", ...state });
+    const manual = { "tool-proficiency-1": "custom", "tool-proficiency-1-custom": " 飛行載具 ", "tool-proficiency-2": "custom",
+      "tool-proficiency-2-custom": "", "tool-proficiency-3": "盜賊工具" };
+    assert.deepEqual(await tools({ background: "soldier", "tool-proficiency-0": "紙牌", ...manual }),
+      ["紙牌、飛行載具", "其他工具熟練：盜賊工具", "紙牌、飛行載具、盜賊工具"], "self-named tools print their names");
+    assert.deepEqual(await tools({ background: LAMP, "tool-proficiency-0": "紙牌", "background-tool-2": "陸上載具", ...manual }),
+      ["紙牌、陸上載具", "其他工具熟練：飛行載具、盜賊工具", "紙牌、陸上載具、飛行載具、盜賊工具"], "both background tools are printed");
+    assert.deepEqual(await tools({ background: SCHOLAR, "tool-proficiency-0": "紙牌", "background-tool-2": "陸上載具" }),
+      ["", "", ""], "a background without tools drops the stored choices");
+
+    const item = async state => {
+      await page.evaluate(state => applyStateObject(state), { __spellManagement: { version: 2, manual: false, entries: [] },
+        class: "fighter", level: "1", race: "human", ...state });
+      return page.evaluate(() => {
+        const landscapeDetails = {};
+        buildPdfFieldPayload(collectStateObject(), { landscapeDetails, grantedLanguages: getGrantedLanguageLabels() });
+        return landscapeDetails.sections.find(section => section.kind === "background").items[0].text.split("\n");
+      });
+    };
+    assert.deepEqual(await item({ background: LAMP, "tool-proficiency-0": "紙牌", __userContentPicks: { [LAMP]: { languages: ["giant"] } } }),
+      ["技能熟練：察覺、歷史", "工具熟練：紙牌、陸上載具", "語言：精靈語、巨人語、燈語"], "the background page lists both tools and its languages");
+    assert.deepEqual(await item({ background: SCHOLAR, __userContentPicks: { [SCHOLAR]: { languages: ["giant", "goblin"] } } }),
+      ["技能熟練：奧祕、歷史", "語言：巨人語、哥布林語"], "omitted tool, ability and feat rows are not listed");
+    console.log("PDF languages and tools: collapsed slots, identity deduplication, self-named tools, two background tools and background languages passed.");
+  } finally { await page.close(); }
+}
+
+// 主欄放不下的語言、工具與武器熟練：主欄留摘要和頁碼，全文在指到的那一頁。實際匯出可編輯版與固定版。
+async function verifyPdfLanguageOverflow(browser, url) {
+  const page = await newUiPage(browser);
+  try {
+    await disableClassPrompts(page);
+    await gotoWorkspaceSheet(page, url);
+    for (const script of ["/pdf-field-map.js", "/pdf-lib.custom.min.js", "/fontkit.custom.min.js", "/pdf-export.js"]) {
+      await page.addScriptTag({ url: script });
+    }
+    const templates = privateAssetsSkipped() ? ["third-party"] : ["third-party", "official"];
+    const results = await page.evaluate(async templates => {
+      const names = ["燈塔守望者密語", "鹽沼商旅手勢", "深礦敲擊暗號", "雲海信鴿旗語", "古王朝碑文體", "河港船工行話", "北境狼嚎聯絡", "沙丘星象口訣", "高山牧人哨音", "地下水道記號"];
+      const state = { class: "fighter", level: "1", "base-language-count": "10", "tool-proficiency-4": "盜賊工具" };
+      names.forEach((name, index) => {
+        state[`language${index + 1}`] = "custom";
+        state[`language${index + 1}-custom`] = name;
+      });
+      const toolNames = ["深海潛水鐘操作暨檢修", "高空熱氣球繫留與導航", "古代機關鎖具拆解鑑定"];
+      toolNames.forEach((name, index) => {
+        state[`tool-proficiency-${index + 1}`] = "custom";
+        state[`tool-proficiency-${index + 1}-custom`] = name;
+      });
+      const weapons = ["長劍", "刺劍", "短劍", "巨斧", "手斧", "長弓", "短弓", "手弩", "戰鎚", "硬頭錘", "三叉戟", "長矛", "彎刀", "戰鎬"];
+      const userGrants = { armor: [], weaponCategories: [], weaponItems: weapons, improvisedWeapons: false };
+      const create = URL.createObjectURL.bind(URL);
+      const flatten = PDFLib.PDFForm.prototype.flatten;
+      const drawText = PDFLib.PDFPage.prototype.drawText;
+      let blob; let drawn = []; let primary = {}; let front = [];
+      // 依欄位的註解分頁收集文字。固定版要在扁平化之前讀。
+      const fieldPages = doc => {
+        const texts = doc.getPages().map(() => "");
+        const refs = doc.getPages().map(item => item.node.Annots()?.asArray().map(String) || []);
+        for (const field of doc.getForm().getFields()) {
+          if (!field.getText) continue;
+          for (const widget of field.acroField.getWidgets()) {
+            const ref = String(doc.context.getObjectRef(widget.dict));
+            const index = refs.findIndex(list => list.includes(ref));
+            if (index >= 0) texts[index] += field.getText() || "";
+          }
+        }
+        return texts;
+      };
+      URL.createObjectURL = value => { blob = value; return create(value); };
+      PDFLib.PDFPage.prototype.drawText = function (text, options) { drawn.push([this, text]); return drawText.call(this, text, options); };
+      const out = [];
+      try {
+        for (const sheetTemplate of templates) for (const outputMode of ["editable", "compact"]) {
+          const official = sheetTemplate === "official";
+          const ids = official ? ["Lang", "tool_pro", "wp_pro"] : ["language1", "toolsProficiency1", "weaponsProficiency1"];
+          const read = form => Object.fromEntries(ids.map(id => {
+            const field = form.getTextField(id);
+            return [id, { value: field.getText(), size: Number(/([\d.]+)\s+Tf/u.exec(field.acroField.getDefaultAppearance())?.[1]) }];
+          }));
+          drawn = []; primary = {}; front = [];
+          PDFLib.PDFForm.prototype.flatten = function (options) { primary = read(this); front = fieldPages(this.doc); return flatten.call(this, options); };
+          await exportCharacterPdfFromState(state, { outputMode, sheetTemplate, userGrants, characterName: "測試" });
+          const doc = await PDFLib.PDFDocument.load(await blob.arrayBuffer());
+          let pages;
+          if (outputMode === "editable") {
+            primary = read(doc.getForm());
+            pages = fieldPages(doc);
+          } else {
+            const owners = drawn.at(-1)?.[0].doc.getPages() || [];
+            pages = doc.getPages().map((_, index) => front[index] || "");
+            for (const [target, text] of drawn) {
+              const index = owners.findIndex(item => item.ref === target.ref);
+              if (index >= 0) pages[index] += text;
+            }
+          }
+          out.push({ sheetTemplate, outputMode, primary, pages: pages.map(text => text.replace(/\n/gu, "")),
+            // 橫式主欄是前兩項工具，其餘本來就列在「其他工具熟練」。
+            full: { [ids[0]]: names, [ids[1]]: official ? [...toolNames, "盜賊工具"] : toolNames.slice(0, 2), [ids[2]]: weapons },
+            others: official ? [] : [toolNames[2], "盜賊工具"] });
+        }
+      } finally {
+        URL.createObjectURL = create;
+        PDFLib.PDFForm.prototype.flatten = flatten;
+        PDFLib.PDFPage.prototype.drawText = drawText;
+      }
+      return out;
+    }, templates);
+    for (const { sheetTemplate, outputMode, primary, pages, full, others } of results) {
+      for (const name of others) assert.ok(pages.join("").includes(name), `${sheetTemplate}/${outputMode}: ${name} is readable in the file`);
+      for (const [id, names] of Object.entries(full)) {
+        const label = `${sheetTemplate}/${outputMode}/${id}`;
+        const { value, size } = primary[id];
+        const guide = /見第\s*(\d+)\s*頁$/u.exec(value);
+        // 直式的欄位是多行，放得下全文就不需要頁碼（沿用直式原本 6 pt 的下限）。
+        assert.ok(!(size < (sheetTemplate === "official" ? 6 : 7)), `${label}: the main box stays readable: ${size}`);
+        if (sheetTemplate === "official" && !guide) {
+          for (const name of names) assert.ok(value.includes(name), `${label}: ${name} is in the main box`);
+          continue;
+        }
+        assert.ok(guide, `${label}: the main box points to the full list: ${value}`);
+        const target = pages[Number(guide[1]) - 1] || "";
+        assert.ok(Number(guide[1]) > 2 && target.includes(names[0]), `${label}: page ${guide[1]} starts the full list`);
+        const rest = pages.slice(Number(guide[1]) - 1).join("");
+        for (const name of names) assert.ok(rest.includes(name), `${label}: ${name} is readable in the file`);
+      }
+    }
+    console.log(`PDF language, tool and weapon overflow: ${templates.join(" and ")} main boxes point to complete supplements.`);
+  } finally { await page.close(); }
+}
+
 const verifyPdfExport = (browser, url) => verifyPdfOutput(browser, url, false);
 const verifyPdfFields = (browser, url) => verifyPdfOutput(browser, url, true);
 
@@ -22869,6 +24008,7 @@ function listChecks(sections) {
     verifyMulticlassProficienciesAndHp, verifyMulticlassClassOptions, verifyMulticlassC7Data, verifyMulticlassHitDice,
     verifyLevelTenPersistence, verifyManualStatsRestore, verifyCharacterDataSafety, verifyFieldDetailsIntro, verifyFirstLoadDefaults,
     verifySubclassSelection, verifySubclassAppend, verifyClassPicks, verifyClassOptionMemory, verifyBackgroundChoiceMemory,
+    verifyBaseLanguageSlots, verifyBackgroundToolSlots,
     verifyBackgroundSkillAutoTick, verifyCharacterProfile, verifyAutoCalculatedChecks, verifyInventoryPersistence, verifyPrivateMagicItemPersistence, verifyUserFeatPersistence
   );
   if (all || sections.has("--data-only") || sections.has("--library-limits-only")) add(
@@ -22880,7 +24020,8 @@ function listChecks(sections) {
   );
   if (all || sections.has("--data-only")) add(
     verifyUserLibraryMerge, verifyCustomSpellSavePaths, verifyUserFeatProficiencyGrants, verifyUserFeatGrantEffects,
-    verifyUserFeatLanguagePersistence, verifyUserRace, verifyUserBackground, verifyUserSubclass, verifyUserSubclassCasting,
+    verifyUserFeatLanguagePersistence, verifyUserRace, verifyUserBackground, verifyUserBackgroundLanguages, verifyUserBackgroundWithoutAbilities,
+    verifyUserBackgroundOptionalEditor, verifyUserSubclass, verifyUserSubclassCasting,
     verifyUserSubclassResources, verifyUserSubclassOptions, verifyUserGrantedSpells, verifyUserSpellLine,
     verifyUserGrantedShortRestSpells
   );
@@ -22960,6 +24101,8 @@ function listChecks(sections) {
   if (all || sections.has("--journal-only")) add(verifyAdventureJournal);
   if (all || sections.has("--offline-cache-only")) add(verifyOfflineCache);
   if (all || sections.has("--pdf-only") || sections.has("--pdf-fields-only")) add(sections.has("--pdf-fields-only") ? verifyPdfFields : verifyPdfExport);
+  if (all || sections.has("--pdf-only") || sections.has("--pdf-fields-only")) add(verifyPdfLanguagesAndTools);
+  if (all || sections.has("--pdf-only")) add(verifyPdfLanguageOverflow);
   return checks;
 }
 

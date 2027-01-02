@@ -218,6 +218,13 @@ const createUserEditorOptionLibrary = ({
       const next = libraryAttachInfo({ attach: currentAttach() });
       if ((previous.classId !== next.classId || !previous.classId) && !formulas.canChangeParent()) fields.target.value = previousTarget;
       previousTarget = fields.target.value;
+      // 換回原本暫缺的對象時，恢復原設定。中途在其他對象選過的資源不能跟過來。
+      if (["class", "feature"].includes(spendValue()) && fields.target.value === draft.attach.id
+          && libraryAttachInfo({ attach: currentAttach() }).status === "missing") {
+        spendChoices[spend0?.from || "none"].input.checked = true;
+        classResourceSelect.replaceChildren();
+        featureResourceSelect.replaceChildren();
+      }
       syncAttach();
     });
     fields.shortName.addEventListener("input", syncAttach);
@@ -472,11 +479,12 @@ const createUserEditorOptionLibrary = ({
     // ── 使用與跑團 ──
     const useBox = element("fieldset", "user-content-box user-content-compact option-library-form__use");
     useBox.appendChild(element("legend", "", "跑團使用設定"));
+    const HELD_SPEND_TEXT = "找不到適用對象，扣點設定會原樣保留。加入原本的職業或子職後即可修改。";
     const spendName = "user-ol-spend";
     const spend0 = draft.spend || null;
-    const classResourceSelect = selectInput("user-ol-spend-class", [], spend0?.from === "class" ? spend0.key : "");
+    const classResourceSelect = selectInput("user-ol-spend-class-key", [], spend0?.from === "class" ? spend0.key : "");
     classResourceSelect.setAttribute("aria-label", "職業資源");
-    const featureResourceSelect = selectInput("user-ol-spend-feature", [], spend0?.from === "feature" ? String(spend0.n) : "");
+    const featureResourceSelect = selectInput("user-ol-spend-feature-key", [], spend0?.from === "feature" ? String(spend0.n) : "");
     featureResourceSelect.setAttribute("aria-label", "子職能力");
     const spendChoices = {
       none: choice("radio", { name: spendName, id: `${spendName}-none`, value: "none", checked: !spend0, text: "不消耗" }),
@@ -492,6 +500,8 @@ const createUserEditorOptionLibrary = ({
       spendWrap.appendChild(item.row);
     });
     attachFieldMessage(spendChoices.library.input);
+    [[classResourceSelect, spendChoices.class], [featureResourceSelect, spendChoices.feature]].forEach(([select, item]) =>
+      item.row.appendChild(attachFieldMessage(select)));
     const spendTitle = element("p", "option-library-form__subtitle", "使用時消耗的資源");
     const spendMessage = fieldMessages.get(spendChoices.library.input);
     const spendNote = element("p", "user-content-note", "在各選項的「使用」或快捷按鈕設定每次消耗量，填 0 表示不消耗。");
@@ -500,18 +510,32 @@ const createUserEditorOptionLibrary = ({
     const alsoSpells = choice("checkbox", { id: "user-ol-panels-spells", checked: Boolean(draft.panels?.includes("spells")), text: "同時顯示在跑團模式的法術頁" });
     useBox.append(spendTitle, spendWrap, ...(spendMessage ? [spendMessage] : []), spendNote, panelsTitle, panelsNote, alsoSpells.row);
     const spendValue = () => Object.entries(spendChoices).find(([, item]) => item.input.checked)?.[0] || "none";
-    content.appendChild(foldEditor(useBox, () => [spendLabel(), alsoSpells.input.checked ? "顯示在法術頁" : ""].filter(Boolean).join("、")));
+    content.appendChild(foldEditor(useBox, () => [spendGap === "held" ? "保留原本的扣點設定" : spendGap ? "消耗的資源已不在" : spendLabel(), alsoSpells.input.checked ? "顯示在法術頁" : ""].filter(Boolean).join("、")));
+    // 原本的資源不在時：held 是連適用對象都暫缺，扣點設定原樣保留；lost 是對象還在，要由作者改選。
+    let spendGap = "";
+    function fillSpendResources(select, entries, original, chosen, attachMissing) {
+      const keep = select.value || original;
+      select.replaceChildren(...entries.map(([value, text]) => new Option(text, value)));
+      const gap = chosen && keep && !entries.some(([value]) => value === keep) ? attachMissing ? "held" : "lost" : "";
+      if (gap) select.appendChild(new Option(gap === "held" ? "找不到原本的資源，保留設定" : "（這項資源已不在，請改選）", keep));
+      if (!select.options.length) select.appendChild(new Option("（沒有）", ""));
+      select.value = gap || entries.some(([value]) => value === keep) ? keep : select.options[0].value;
+      return gap;
+    }
     function syncSpend() {
-      const classId = libraryAttachInfo({ attach: currentAttach() }).classId || "";
+      const attachInfo = libraryAttachInfo({ attach: currentAttach() });
+      const attachMissing = !knownAttach || attachInfo.status === "missing";
+      const classId = attachInfo.classId || "";
       const classResources = classId ? classSubclassResources(classId) : [];
-      const keepClass = classResourceSelect.value || (spend0?.from === "class" ? spend0.key : "");
-      classResourceSelect.replaceChildren(...(classResources.length ? classResources.map(item => new Option(item.label, item.key)) : [new Option("（沒有）", "")]));
-      classResourceSelect.value = classResources.some(item => item.key === keepClass) ? keepClass : classResourceSelect.options[0]?.value || "";
+      const spendKind = spendValue();
+      const classGap = fillSpendResources(classResourceSelect, classResources.map(item => [item.key, item.label]),
+        spend0?.from === "class" ? spend0.key : "", spendKind === "class", attachMissing);
       const subclass = attachKind === "subclass" ? subclassById(fields.target.value) : null;
       const features = (subclass?.features || []).filter(feature => feature.name && feature.resource);
-      const keepFeature = featureResourceSelect.value || (spend0?.from === "feature" ? String(spend0.n) : "");
-      featureResourceSelect.replaceChildren(...(features.length ? features.map(feature => new Option(feature.resource.label || feature.name, String(feature.n))) : [new Option("（沒有）", "")]));
-      featureResourceSelect.value = features.some(feature => String(feature.n) === keepFeature) ? keepFeature : featureResourceSelect.options[0]?.value || "";
+      const featureGap = fillSpendResources(featureResourceSelect, features.map(feature => [String(feature.n), feature.resource.label || feature.name]),
+        spend0?.from === "feature" ? String(spend0.n) : "", spendKind === "feature", attachMissing);
+      spendGap = classGap || featureGap;
+      const held = spendGap === "held";
       const label = fields.resourceLabel.value.trim();
       const reasons = {
         none: "",
@@ -520,14 +544,15 @@ const createUserEditorOptionLibrary = ({
         feature: features.length ? "" : attachKind === "subclass" && isUserSubclassId(fields.target.value) ? "這個子職的能力沒有使用次數。" : "適用對象為自創子職時才能選擇。"
       };
       spendChoices.library.row.querySelector("label").lastChild.textContent = label ? `這個庫的使用次數（${label}）` : "這個庫的使用次數";
+      if (spendGap) reasons[spendKind] = held ? HELD_SPEND_TEXT : "";
       Object.entries(reasons).forEach(([key, reason]) => {
-        spendChoices[key].input.disabled = Boolean(reason);
-        spendReasons[key].textContent = reason;
-        spendReasons[key].hidden = !reason;
+        spendChoices[key].input.disabled = held || Boolean(reason);
+        spendReasons[key].textContent = held && key !== spendKind ? "" : reason;
+        spendReasons[key].hidden = !spendReasons[key].textContent;
       });
-      if (spendChoices[spendValue()].input.disabled) spendChoices.none.input.checked = true;
-      classResourceSelect.disabled = !spendChoices.class.input.checked;
-      featureResourceSelect.disabled = !spendChoices.feature.input.checked;
+      if (!held && spendChoices[spendValue()].input.disabled) spendChoices.none.input.checked = true;
+      classResourceSelect.disabled = held || !spendChoices.class.input.checked;
+      featureResourceSelect.disabled = held || !spendChoices.feature.input.checked;
       panelsNote.textContent = `跑團模式的行動頁會新增「${fields.name.value.trim() || "這個選項庫"}」區塊。`;
       optionRows.forEach(row => row.onSpendChange());
     }
@@ -553,6 +578,7 @@ const createUserEditorOptionLibrary = ({
       input.max = points ? String(OPTION_LIBRARY_LIMITS.cost) : "1";
     }
     function readCost(input, flag) {
+      if (spendGap === "held") return Number(input.value);
       if (input.disabled) return 0;
       const amount = Number(input.value);
       if (input.validity.badInput || !Number.isInteger(amount) || amount < 0 || amount > Number(input.max)) {
@@ -562,6 +588,7 @@ const createUserEditorOptionLibrary = ({
     }
     // 「使用」扣的資源名稱（選項的「扣 [N] 點○○」）；不扣時空字串。
     function spendLabel() {
+      if (spendGap) return "";
       const value = spendValue();
       if (value === "library") return fields.resourceLabel.value.trim() || "使用次數";
       if (value === "class") return classResourceSelect.selectedOptions[0]?.text || "";
@@ -749,9 +776,11 @@ const createUserEditorOptionLibrary = ({
           syncCost(item.cost, label, points);
           item.costLabel.textContent = label ? `消耗資源（0～${item.cost.max} ${unit}）` : "消耗資源";
           item.upgrades.sync();
+          item.lockUpgradeCosts();
         });
         costUnit.textContent = label ? `${unit}${label}` : "";
-        costNote.textContent = label ? `每次可扣 0～${row.cost.max} ${unit}，填 0 表示不消耗。` : "要消耗資源，請先在「跑團使用設定」選擇資源。";
+        costNote.textContent = label ? `每次可扣 0～${row.cost.max} ${unit}，填 0 表示不消耗。` : spendGap === "held" ? HELD_SPEND_TEXT
+          : spendGap ? "原本消耗的資源已不在，請先在「跑團使用設定」改選。" : "要消耗資源，請先在「跑團使用設定」選擇資源。";
         row.syncTitle();
       };
       row.cost.addEventListener("input", () => row.syncTitle());
@@ -820,9 +849,11 @@ const createUserEditorOptionLibrary = ({
         const resolutionEditor = globalScope.TabletopResolutionEditor.create(current.resolution);
         const upgrades = createActionUpgradesEditor({ prefix: `user-ol-o${index}-a${actionIndex}-upgrade`, action: current,
           start: row.prereqLevel, levelLabel: () => ["class", "subclass"].includes(attachKind) ? "職業幾級起生效" : "角色幾級起生效", editorContext,
-          usesPoints: () => Boolean(spendLabel() && spendIsPoints() && Number(cost.value)), spendField: "消耗資源" });
+          usesPoints: () => Boolean((spendGap || (spendLabel() && spendIsPoints())) && Number(cost.value)), spendField: "消耗資源" });
         cost.addEventListener("input", upgrades.sync);
-        const item = { n: current.n, legend, mode, label, dice, cost, costLabel: costField.querySelector("label"), resolutionEditor, upgrades,
+        const lockUpgradeCosts = () => upgrades.box.querySelectorAll('input[id$="-cost"]').forEach(input => { input.disabled = spendGap === "held"; });
+        upgrades.box.addEventListener("click", lockUpgradeCosts);
+        const item = { n: current.n, legend, mode, label, dice, cost, costLabel: costField.querySelector("label"), resolutionEditor, upgrades, lockUpgradeCosts,
           extras: extrasOf(action, ["n", "mode", "label", "dice", "cost", "resolution", "upgrades"]) };
         remove.addEventListener("click", () => {
           upgrades.detach();
@@ -869,7 +900,7 @@ const createUserEditorOptionLibrary = ({
         const prereqName = row.prereqOption.value ? optionRows.find(other => String(other.n) === row.prereqOption.value)?.name.value.trim() : "";
         const prereq = [row.prereqLevel.value ? `${row.prereqLevel.value} 級` : "", prereqName].filter(Boolean).join("、");
         if (prereq) parts.push(`先決：${prereq}`);
-        if (Number(row.cost.value) && !row.cost.disabled) parts.push(`使用：扣 ${row.cost.value}`);
+        if (Number(row.cost.value) && (spendGap === "held" || !row.cost.disabled)) parts.push(`使用：扣 ${row.cost.value}`);
         titleMeta.textContent = parts.join("・");
       };
       row.onContextChange = () => {
@@ -1067,9 +1098,11 @@ const createUserEditorOptionLibrary = ({
           ...(pool.input.checked ? { pool: true } : {}) };
       }
       const spendKind = spendValue();
-      if (spendKind === "library") library.spend = { from: "library" };
-      if (spendKind === "class" && classResourceSelect.value) library.spend = { from: "class", key: classResourceSelect.value };
-      if (spendKind === "feature" && featureResourceSelect.value) library.spend = { from: "feature", n: Number(featureResourceSelect.value) };
+      const spendExtras = spendKind === spend0?.from ? extrasOf(existing.spend, ["from", "key", "n"]) : {};
+      if (spendKind === "library") library.spend = { ...spendExtras, from: "library" };
+      if (spendKind === "class" && classResourceSelect.value) library.spend = { ...spendExtras, from: "class", key: classResourceSelect.value };
+      if (spendKind === "feature" && featureResourceSelect.value) library.spend = { ...spendExtras, from: "feature", n: Number(featureResourceSelect.value) };
+      if (spendGap === "lost") flag("這項資源已不在，請改選。", spendKind === "class" ? classResourceSelect : featureResourceSelect, false, "使用時消耗的資源");
       if (alsoSpells.input.checked) library.panels = ["spells"];
       const total = textUsed();
       if (total > OPTION_LIBRARY_LIMITS.textTotal) {

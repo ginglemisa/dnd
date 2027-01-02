@@ -63,6 +63,8 @@ function applyStateObjectNow(data) {
   for (const id of ["character-story", "character-appearance"]) {
     if (!Object.hasOwn(data, id)) data = { ...data, [id]: "" };
   }
+  // 舊檔沒有格數時是 2 格，沒有背景第 2 項工具時是還沒選。明確補上，不留上一張角色的值。
+  data = { ...data, "base-language-count": String(normalizeBaseLanguageCount(data["base-language-count"])), "background-tool-2": data["background-tool-2"] || "" };
   // 徒手與武藝一一對應：讀檔時照職業對換（非武僧的「武藝」變「徒手」、武僧的「徒手」變「武藝」），是裝備欄位讀檔不轉換的唯一例外。
   // 兼職（C7）：兼職的武僧也是「武藝」（同角色卡的 isMonkClassSelected()）。
   const unarmedChoice = stateHasClass(data, "monk") ? MONK_UNARMED_NAME : UNARMED_STRIKE_NAME;
@@ -120,6 +122,8 @@ function applyStateObjectNow(data) {
       const n = parseInt(data[`${area.key}-count`] || "0", 10);
       area.ensureCount(n);
     });
+    prepareBaseLanguageSlots(data);
+    clearSavedToolRows();
 
     // syncStartingClassOptions 已選定起始職業。先依它建立等級選項，再套等級，
     // 讓兩次 change 都看到完整職等，避免兼職驗證拿上一張卡的等級計算而退回舊職業。
@@ -200,7 +204,7 @@ function applyStateObjectNow(data) {
     syncDerivedFeatRows();
     syncClassToolRows({ restored: true });
     // 職業來源列建立後再補還原，避免 JSON／分享欄位順序遺失選擇。
-    getToolProficiencyRows().filter(isDerivedToolProficiencyRow).forEach(row => {
+    getToolProficiencyRows().filter(row => isDerivedToolProficiencyRow(row) && !isBackgroundToolRow(row)).forEach(row => {
       const select = row.querySelector("select");
       if (!row.dataset.fixedClassTool && Object.hasOwn(data, select.id)) select.value = data[select.id];
     });
@@ -241,13 +245,10 @@ function applyStateObjectNow(data) {
     updateHighElfCantripVisibility();
     updateBaseLanguageOptions();
     updateExtraLanguageFields(hasClass ? data : undefined);
-    updateBackgroundToolRow(data["tool-proficiency-0"] || "");
-    // 缺少本機背景時，保留原本的工具與專長選項供存檔，不讓這些值啟用規則。
-    const backgroundOption = document.getElementById("background")?.selectedOptions[0];
-    if (backgroundOption?.dataset.missingBackground && isSavedBuiltInOriginId(data.background)) {
-      backgroundOption.savedChoices = Object.fromEntries(Object.entries(data).filter(([key, value]) =>
-        (key === "tool-proficiency-0" || /^derived-feat-background(?:-|$)/u.test(key)) && typeof value === "string"));
-    }
+    updateBackgroundToolRow(data["tool-proficiency-0"] || "", data["background-tool-2"]);
+    // 找不到背景（本機內容包或自創作品）時，保留原本的工具與專長選項供存檔，不讓這些值啟用規則。
+    keepMissingBackgroundChoices(Object.fromEntries(Object.entries(data).filter(([key, value]) =>
+      (Object.hasOwn(BACKGROUND_TOOL_FIELDS, key) || /^derived-feat-background(?:-|$)/u.test(key)) && value && typeof value === "string")));
     updateSpellCastingStatsVisibility();
     updateSpellsByClassLevel();
     updatePickedSpellBoxes();
