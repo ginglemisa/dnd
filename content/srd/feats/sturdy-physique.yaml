@@ -8,4 +8,4 @@ grants: { hitPoints: { perLevel: 2 } }
 effects:
   - name: 生命強化
     text: 最大 HP 額外增加「角色等級 × 2」。
-pdf: [強韌體魄(起源), HP上限+等級×2]
+pdf: [強韌體魄(起源), "HP上限+{doubleLevel}"]

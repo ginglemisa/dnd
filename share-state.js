@@ -56,6 +56,9 @@ const SHARE_ALWAYS_INCLUDED_IDS = new Set([
 //    autosave、JSON 與分享都不收，讀檔時也不套用（舊存檔留下的同名欄位會被略過）。
 // 2. 要存、但不隨分享連結帶出去的當下狀態：列在這裡（跑團狀態另見 SHARE_TABLETOP_STATE_KEYS）。
 const SHARE_OMITTED_IDS = new Set([
+  // 角色介紹只由分享視窗在玩家勾選後加入這次的快照。
+  "character-story",
+  "character-appearance",
   "lifedicen",
   "__hitDiceUsed", // 兼職時各職業用掉的生命骰（同 #lifedicen 不分享）
   "heroic-inspiration",
@@ -327,9 +330,21 @@ function resetOmittedShareCheckboxes(data) {
   });
 }
 
+// 角色檔允許較長的介紹，無論網址是否附帶頭像或日誌，分享與還原都沿用較短的上限。
+function validateSharedCharacter(character) {
+  validateCharacterState(character);
+  for (const [id, { recommended }] of Object.entries(CHARACTER_PROFILE_LIMITS)) {
+    if (Object.hasOwn(character, id) && characterProfileLength(character[id]) > recommended) {
+      const label = id === "character-story" ? "背景故事與性格" : "外貌描述";
+      throw new RangeError(`「${label}」超過分享上限 ${recommended} 字。`);
+    }
+  }
+  return character;
+}
+
 async function encodeStateToHash(data) {
   const { __shareAttachments, ...character } = data;
-  validateCharacterState(character);
+  validateSharedCharacter(character);
   const json = JSON.stringify(data);
   assertCharacterJsonSize(json);
   const compressed = await compressJson(json);
@@ -347,13 +362,13 @@ async function parseSharedCharacterStateJson(text) {
   assertCharacterJsonSize(text);
   const snapshot = JSON.parse(text);
   if (!snapshot || !Object.hasOwn(snapshot, "__shareAttachments")) {
-    return { data: validateCharacterState(snapshot), attachments: {} };
+    return { data: validateSharedCharacter(snapshot), attachments: {} };
   }
   const { __shareAttachments: extras, ...character } = snapshot;
   if (character.__shareStateVersion !== SHARE_STATE_VERSION || !extras || typeof extras !== "object" || Array.isArray(extras)) {
     throw new TypeError("分享的附件格式不正確。");
   }
-  const data = validateCharacterState(character);
+  const data = validateSharedCharacter(character);
   const attachments = {};
   if (Object.hasOwn(extras, "avatar")) {
     await window.TabletopAvatar.validateShared(extras.avatar);

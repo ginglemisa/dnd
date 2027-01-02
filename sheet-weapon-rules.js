@@ -198,6 +198,13 @@ function isUnarmoredForFeatures(wear) {
     && (wear?.off === false || !isEffectiveEquippedShield());
 }
 
+// 角色卡、跑團和單獨匯出角色都用同一種武器判定。主手 2 是替換裝備，只看本次使用的武器。
+function allowsMartialArtsWeapons(mainHand, offHand, alternateMain, weaponName = "") {
+  // 手持的非武器魔法物品不是武器，不影響武藝。
+  const allowed = name => !name || Boolean(getHeldMagicItem(name)) || isMonkWeapon(getWeaponOrShieldByName(name));
+  return alternateMain ? allowed(weaponName) : allowed(mainHand) && allowed(offHand);
+}
+
 function isMonkMartialArtsActive(weaponName = "", tabletop = false) {
   if (!hasCharacterClass("monk")) return false;
 
@@ -207,17 +214,7 @@ function isMonkMartialArtsActive(weaponName = "", tabletop = false) {
   const offHandName = equipmentWear?.off === false ? "" : document.getElementById("offHand")?.value || "";
   if (!isUnarmoredForFeatures(equipmentWear)) return false;
 
-  if (isOffHandAlternateMain()) {
-    const currentWeapon = getWeaponOrShieldByName(weaponName);
-    return !weaponName || Boolean(getHeldMagicItem(weaponName)) || isMonkWeapon(currentWeapon);
-  }
-
-  const mainWeapon = getWeaponOrShieldByName(mainHandName);
-  const offWeapon = getWeaponOrShieldByName(offHandName);
-  // 手持的非武器魔法物品不是武器，不影響武藝。
-  const mainIsValid = !mainHandName || Boolean(getHeldMagicItem(mainHandName)) || isMonkWeapon(mainWeapon);
-  const offIsValid = !offHandName || Boolean(getHeldMagicItem(offHandName)) || isMonkWeapon(offWeapon);
-  return mainIsValid && offIsValid;
+  return allowsMartialArtsWeapons(mainHandName, offHandName, isOffHandAlternateMain(), weaponName);
 }
 
 // 護甲訓練的內容檔 ID → 護甲資料的分類名稱（special 只有給予有：特殊護甲只有明確給予才受過訓練）。

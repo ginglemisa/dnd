@@ -304,6 +304,9 @@ window.addEventListener("DOMContentLoaded", async function() {
       exportPdfBtn.disabled = true;
       try {
         const state = collectStateObject({ includeDerivedSpellRows: true });
+        // 同名物品的充能可能不同。只在這份 PDF 快照保留按下匯出時的裝備位置，
+        // 不改存檔格式，也不等到選完格式才反查當前角色。
+        if (state.__inventory && window.Inventory) state.__inventory.items = window.Inventory.entries();
         const reminders = buildPdfPrecheckMessages();
         const exportOptions = await showPdfExportModal(state, reminders, document.getElementById("utility-menu-toggle"));
         if (!exportOptions) return;

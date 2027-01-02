@@ -43,14 +43,19 @@ function loadScriptOnce(src) {
   });
 }
 
+// 選項與匯出共用原有載入順序。格式頁只需等到欄位對照，毋須等繪圖程式、範本或字型。
+async function loadPdfFieldMapScripts() {
+  await loadScriptOnce("pdf-lib.custom.min.js");
+  await loadScriptOnce("fontkit.custom.min.js");
+  await loadScriptOnce("pdf-field-map.js?v=20270105-profile");
+}
+
 async function ensurePdfExportReady() {
   if (typeof window.exportCharacterPdfFromState === "function") return;
   if (!pdfExportLoaderPromise) {
     pdfExportLoaderPromise = (async () => {
-      await loadScriptOnce("pdf-lib.custom.min.js");
-      await loadScriptOnce("fontkit.custom.min.js");
-      await loadScriptOnce("pdf-field-map.js?v=20270103-pdf");
-      await loadScriptOnce("pdf-export.js?v=20270103-pdf");
+      await loadPdfFieldMapScripts();
+      await loadScriptOnce("pdf-export.js?v=20270105-profile");
     })().catch((error) => {
       pdfExportLoaderPromise = null;
       throw error;
@@ -93,6 +98,7 @@ function getPdfSpellCastingRows() {
 // 和角色卡同一個來源；由匯出選項帶給 buildPdfFieldPayload。
 function getPdfMagicOptions() {
   return {
+    temporaryWeaponBonuses: window.Soulknife?.pdfBonuses?.(),
     magicProficiencyBonus: window.getActiveMagicEffects?.().proficiencyBonus || 0,
     magicSpeedOptions: window.getMagicSpeedOptions?.() || {}
   };
@@ -288,6 +294,7 @@ function showPdfExportModal(state, reminders, exportPdfBtn) {
       sheetTemplate:"third-party",
       includeAvatar:false,
       includeSpellbook:true,
+      includeMagicItems:false,
       ...getPdfRaceChoiceOptions(state)
     };
     const raceChoice = raceChoiceDefinitions[race];
@@ -518,12 +525,14 @@ function showPdfExportModal(state, reminders, exportPdfBtn) {
           if(emphasis){const strong=document.createElement('strong');strong.textContent=emphasis;detail.append(strong);}
           heading.append(name,tag); button.append(heading,detail); button.onclick=async()=>{
             formatError='';
-            options.querySelectorAll('button').forEach((option)=>{option.disabled=true;});
+            options.querySelectorAll('button,input').forEach((option)=>{option.disabled=true;});
             waitTitle.textContent='正在依實際字型檢查名稱…';
             try{
               await ensurePdfExportReady();
+              if (!options.isConnected) return;
               if(typeof window.validatePdfCharacterName!=='function') throw new Error('角色名字寬檢查函式不存在');
               const measurement=await window.validatePdfCharacterName(result.characterName,mode,result.sheetTemplate);
+              if (!options.isConnected) return;
               if(measurement && !measurement.fits){
                 formatError=`角色名稱即使縮小至 ${measurement.minimumFontSize.toFixed(1)} pt 仍超出欄位，請縮短後再輸出。`;
                 invalidNameField='characterName';
@@ -532,6 +541,7 @@ function showPdfExportModal(state, reminders, exportPdfBtn) {
               }
               if(typeof window.validatePdfEnglishName!=='function') throw new Error('英文名字寬檢查函式不存在');
               const englishMeasurement=await window.validatePdfEnglishName(result.englishName,mode,result.sheetTemplate);
+              if (!options.isConnected) return;
               if(englishMeasurement && !englishMeasurement.fits){
                 formatError='英文名超出欄位在 12 pt 可容納的寬度，請縮短後再輸出。';
                 invalidNameField='englishName';
@@ -541,6 +551,7 @@ function showPdfExportModal(state, reminders, exportPdfBtn) {
               selectedNameMeasurement=measurement;
               startExport(mode,measurement);
             }catch(error){
+              if (!options.isConnected) return;
               formatError=`無法檢查名稱：${error?.message||'未知錯誤'}`;
               render();
             }
@@ -567,9 +578,47 @@ function showPdfExportModal(state, reminders, exportPdfBtn) {
         d.append(wait,options,note);
         if(formatError){
           const back=document.createElement('button');back.type='button';back.className='pdf-export-flow-modal__button pdf-export-flow-modal__button--secondary';back.textContent='返回修改名稱';back.onclick=()=>{formatError='';idx=steps.indexOf('name');render();};a.append(back);a.hidden=false;back.focus();
-        }else{
-          a.hidden=true;options.querySelector('button')?.focus();
-        }
+        }else a.hidden=true;
+
+        // 第一次匯出可能比背景載入更快到這一步。先判斷可附上的內容，才接受格式選擇。
+        const prepareOptions = async () => {
+          const buttons=options.querySelectorAll('button');
+          buttons.forEach(button=>{button.disabled=true;});
+          if (!window.PDF_FIELD_MAP?.hasMagicItems) {
+            const title=waitTitle.textContent, hint=waitText.textContent;
+            wait.setAttribute('role','status');
+            waitTitle.textContent='正在載入 PDF 選項…';
+            waitText.textContent='載入完成後即可選擇格式。';
+            if (!formatError) { wait.tabIndex=-1; wait.focus(); }
+            await loadPdfFieldMapScripts();
+            if (!options.isConnected) return;
+            waitTitle.textContent=title;
+            waitText.textContent=hint;
+          }
+          if (window.PDF_FIELD_MAP.hasMagicItems(state)) {
+            const field=document.createElement('div'); field.className='pdf-export-name-field pdf-export-avatar-option';
+            const label=document.createElement('label');
+            const box=document.createElement('input'); box.type='checkbox'; box.checked=result.includeMagicItems;
+            box.dataset.stateTransient='true';
+            box.addEventListener('change',()=>{result.includeMagicItems=box.checked;});
+            label.append(box, '附上魔法物品詳情');
+            field.appendChild(label);
+            options.prepend(field);
+          } else result.includeMagicItems=false;
+          buttons.forEach(button=>{button.disabled=false;});
+          if (!formatError) buttons[0].focus();
+        };
+        prepareOptions().catch(error=>{
+          if (!options.isConnected) return;
+          console.warn('PDF 選項載入失敗：',error);
+          waitTitle.textContent='無法載入 PDF 選項';
+          waitText.textContent='請確認網路連線後重試。';
+          const retry=document.createElement('button'); retry.type='button';
+          retry.className='pdf-export-flow-modal__button pdf-export-flow-modal__button--primary';
+          retry.textContent='重新載入選項';
+          retry.onclick=()=>render();
+          a.append(retry); a.hidden=false; retry.focus();
+        });
       }
     }
 

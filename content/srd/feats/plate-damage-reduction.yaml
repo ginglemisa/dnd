@@ -15,4 +15,4 @@ hints:
     panels: [overview]
     group: defense
     when: heavyArmor
-pdf: [重甲減傷(通用), 重甲物傷減熟練]
+pdf: [重甲減傷(通用), "重甲物傷減{proficiency}"]
