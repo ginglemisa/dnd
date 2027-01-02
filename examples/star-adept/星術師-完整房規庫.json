@@ -1,0 +1,1537 @@
+{
+  "version": 11,
+  "feats": [],
+  "classes": [
+    {
+      "id": "user-cl-astral11",
+      "name": "星術師",
+      "intro": "港裡的星圖從不畫北方。每艘船出海時，星術師會在紙中央點一盞燈，記下船員們想回去的地方。\n你用智力施法，用星力改變一場遭遇的走向。彗尾學派把敵人逼離陣地，燈塔學派把隊友帶回安全處。",
+      "shortName": {
+        "medium": "星術",
+        "narrow": "星",
+        "pdf": "星術"
+      },
+      "hitDie": 8,
+      "primaryAbility": {
+        "all": [
+          "智力"
+        ]
+      },
+      "saves": [
+        "智力",
+        "感知"
+      ],
+      "skills": {
+        "choose": 2,
+        "from": [
+          "奧祕",
+          "歷史",
+          "調查",
+          "自然",
+          "洞悉",
+          "察覺",
+          "求生"
+        ]
+      },
+      "proficiencies": {
+        "weapons": {
+          "categories": [
+            "simple"
+          ]
+        },
+        "armor": [
+          "light"
+        ],
+        "tools": {
+          "fixed": "領航員工具"
+        }
+      },
+      "multiclass": {
+        "proficiencies": {
+          "armor": [
+            "light"
+          ]
+        }
+      },
+      "subclassLevels": [
+        3,
+        6,
+        10,
+        14
+      ],
+      "spellcasting": {
+        "progression": "half",
+        "ability": "int",
+        "spells": [
+          "light",
+          "mage-hand",
+          "message",
+          "ray-of-frost",
+          "starry-wisp",
+          "minor-illusion",
+          "guidance",
+          "alarm",
+          "comprehend-languages",
+          "detect-magic",
+          "faerie-fire",
+          "feather-fall",
+          "guiding-bolt",
+          "identify",
+          "longstrider",
+          "magic-missile",
+          "shield",
+          "aid",
+          "augury",
+          "darkvision",
+          "levitate",
+          "locate-object",
+          "mirror-image",
+          "misty-step",
+          "moonbeam",
+          "see-invisibility",
+          "shatter",
+          "clairvoyance",
+          "daylight",
+          "dispel-magic",
+          "fly",
+          "haste",
+          "sending",
+          "slow",
+          "tiny-hut",
+          "arcane-eye",
+          "dimension-door",
+          "divination",
+          "freedom-of-movement",
+          "locate-creature",
+          "resilient-sphere",
+          "contact-other-plane",
+          "scrying",
+          "telekinesis",
+          "telepathic-bond",
+          "teleportation-circle",
+          "wall-of-force",
+          "custom-spell-astral11-0",
+          "custom-spell-astral11-1",
+          "custom-spell-astral11-2",
+          "custom-spell-astral11-3",
+          "custom-spell-astral11-4",
+          "custom-spell-astral11-5"
+        ],
+        "cantrips": [
+          {
+            "level": 1,
+            "value": 2
+          },
+          {
+            "level": 5,
+            "value": 3
+          },
+          {
+            "level": 11,
+            "value": 4
+          }
+        ],
+        "prepared": [
+          {
+            "level": 1,
+            "value": 2
+          },
+          {
+            "level": 2,
+            "value": 3
+          },
+          {
+            "level": 3,
+            "value": 4
+          },
+          {
+            "level": 5,
+            "value": 5
+          },
+          {
+            "level": 7,
+            "value": 6
+          },
+          {
+            "level": 9,
+            "value": 7
+          },
+          {
+            "level": 11,
+            "value": 8
+          },
+          {
+            "level": 13,
+            "value": 9
+          },
+          {
+            "level": 15,
+            "value": 10
+          },
+          {
+            "level": 17,
+            "value": 11
+          },
+          {
+            "level": 19,
+            "value": 12
+          }
+        ]
+      },
+      "featureSeq": 39,
+      "features": [
+        {
+          "n": 1,
+          "level": 1,
+          "name": "星力",
+          "text": "每次長休後，重畫你的星圖。星力上限為 〔#1〕 點，短休恢復 {熟練} 點，長休回滿。一次注能至多花 〔#6〕 點。你可以選擇下列兩種用法。\n墜星。以魔法動作選擇 90 呎內一個可見生物，消耗至少 1 點星力。目標進行敏捷豁免，失敗受每點 1d8，再加一次智力調整值的光耀傷害，成功減半。\n星癒。以附贈動作消耗至少 1 點星力，讓 30 呎內一個你看得見的生物（可包含自己）恢復每點 1d6，再加一次智力調整值的 HP。",
+          "hint": {
+            "panels": [
+              "spells"
+            ],
+            "text": "注能上限 〔#6〕 點。星術豁免 DC 〔#2〕。"
+          },
+          "resource": {
+            "uses": {
+              "kind": "formula",
+              "formula": "〔#1〕"
+            },
+            "recover": {
+              "short": {
+                "formula": "{熟練}"
+              },
+              "long": {
+                "formula": "〔#1〕"
+              }
+            },
+            "label": "星力",
+            "pool": true,
+            "shareWithSubclass": true
+          },
+          "actionSeq": 2,
+          "actions": [
+            {
+              "n": 1,
+              "mode": "action",
+              "label": "墜星",
+              "level": 1,
+              "use": {
+                "from": "self",
+                "maxCost": {
+                  "formula": "〔#6〕"
+                }
+              },
+              "resolution": [
+                {
+                  "check": {
+                    "kind": "target-save",
+                    "abilities": [
+                      "dex"
+                    ],
+                    "dcFormula": "〔#2〕"
+                  },
+                  "effect": {
+                    "kind": "damage",
+                    "amountFormula": "〔#7〕",
+                    "damageType": "radiant"
+                  },
+                  "onSuccess": "half"
+                }
+              ]
+            },
+            {
+              "n": 2,
+              "mode": "bonus",
+              "label": "星癒",
+              "level": 1,
+              "use": {
+                "from": "self",
+                "maxCost": {
+                  "formula": "〔#6〕"
+                }
+              },
+              "resolution": [
+                {
+                  "effect": {
+                    "kind": "healing",
+                    "target": "choice",
+                    "amountFormula": "〔#8〕"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "n": 2,
+          "level": 1,
+          "name": "星爆",
+          "text": "以魔法動作投出一顆星火。60 呎內一個你看得見的生物須進行敏捷豁免，DC 〔#2〕。失敗受 〔#5〕 光耀傷害，成功則不受傷害。星爆不消耗星力。",
+          "actionSeq": 1,
+          "actions": [
+            {
+              "n": 1,
+              "mode": "action",
+              "label": "星爆",
+              "level": 1,
+              "resolution": [
+                {
+                  "check": {
+                    "kind": "target-save",
+                    "abilities": [
+                      "dex"
+                    ],
+                    "dcFormula": "〔#2〕"
+                  },
+                  "effect": {
+                    "kind": "damage",
+                    "amountFormula": "〔#5〕",
+                    "damageType": "radiant"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "n": 3,
+          "level": 1,
+          "name": "星圖施法",
+          "text": "智力是你的施法屬性。你可以用水晶或領航員工具作為星術師法術的施法法器。你從星術師清單學會戲法並準備法術。每次長休後能重選準備的法術，每次獲得星術師等級可替換一個星術師戲法。\n星術能力使用星術 DC 〔#2〕。施放法術另用法術位與法術頁的數值。兩者不共用消耗。"
+        },
+        {
+          "n": 4,
+          "level": 2,
+          "name": "夜航星圖",
+          "text": "在「夜航星圖」選項庫選兩幅星圖。第 5、9、13、17 級各再選一幅。每次獲得星術師等級可以改選一幅。星圖記載的距離以你為起點，星距目前為 〔#9〕 呎。\n若同一時機能發動兩幅星圖，只能選一幅。"
+        },
+        {
+          "n": 6,
+          "level": 2,
+          "name": "測星術",
+          "text": "學會 〔#11〕 種觀測手法。每次獲得星術師等級可替換一種。除非另有說明，須花 1 分鐘使用領航員工具觀測。",
+          "optionSet": {
+            "mode": "learn",
+            "count": {
+              "formula": "〔#11〕"
+            },
+            "itemSeq": 4,
+            "items": [
+              {
+                "n": 1,
+                "name": "辨北",
+                "text": "即使在地底，也能指出北方，並判斷距離下一次日出還有幾小時。"
+              },
+              {
+                "n": 2,
+                "name": "估距",
+                "text": "選擇兩個一哩內可見的地標，得知兩者的直線距離與高度差，精確到 5 呎。"
+              },
+              {
+                "n": 3,
+                "name": "潮時",
+                "text": "摸一摸自然水體，得知接下來 24 小時的水位變化與主要流向。"
+              },
+              {
+                "n": 4,
+                "name": "摹星",
+                "text": "在紙面重現過去 24 小時內親眼見過的一片夜空。見過同一片夜空的生物能辨認它。"
+              }
+            ]
+          }
+        },
+        {
+          "n": 7,
+          "level": 3,
+          "name": "選定學派",
+          "text": "選擇彗尾學派或燈塔學派，在第 3、6、10、14 級獲得所選學派的能力。"
+        },
+        {
+          "n": 24,
+          "level": 4,
+          "name": "屬性值提升",
+          "text": "選擇「屬性值提升」或另一項你符合先決條件的一般專長。",
+          "feat": "general"
+        },
+        {
+          "n": 5,
+          "level": 5,
+          "name": "星盾",
+          "text": "以附贈動作選擇星距內一個可見生物（可包含自己），花 1 至 〔#3〕 點星力。每點形成一顆 d6 護盾骰。目標受傷時，你可以用反應擲任意顆剩餘的護盾骰，將該次傷害降低擲骰總和，最低為 0。\n重施、骰池用盡或長休時，舊盾消失。保護他人時請把減傷數值告知對方。",
+          "hint": {
+            "panels": [
+              "overview"
+            ],
+            "text": "星盾的目標受傷時，可用反應擲剩餘護盾骰減傷。",
+            "group": "defense"
+          },
+          "state": {
+            "label": "星盾",
+            "start": {
+              "use": {
+                "from": "feature",
+                "n": 1,
+                "maxCost": {
+                  "formula": "〔#3〕"
+                }
+              }
+            },
+            "shieldDie": 6
+          }
+        },
+        {
+          "n": 8,
+          "level": 7,
+          "name": "星躍",
+          "text": "以附贈動作傳送到星距內可見且未被占據的空間。不會引發藉機攻擊。長休後恢復使用次數。已用盡時，可以花 7 點星力恢復 1 次，此時尚未傳送。",
+          "resource": {
+            "uses": {
+              "kind": "fixed",
+              "count": 1
+            },
+            "recover": {
+              "short": 0
+            },
+            "restoreUse": {
+              "from": "feature",
+              "n": 1,
+              "cost": 7
+            }
+          },
+          "actionSeq": 1,
+          "actions": [
+            {
+              "n": 1,
+              "mode": "bonus",
+              "label": "星躍",
+              "level": 7,
+              "use": {
+                "from": "self"
+              }
+            }
+          ]
+        },
+        {
+          "n": 28,
+          "level": 8,
+          "name": "屬性值提升",
+          "text": "選擇「屬性值提升」或另一項你符合先決條件的一般專長。",
+          "feat": "general"
+        },
+        {
+          "n": 9,
+          "level": 9,
+          "name": "紙上歸途",
+          "text": "長休結束時，你可把一個眼前的地標畫在星圖上，取代原有地標。只要你仍在同一位面，便能感知地標的方位和大致距離。地標一旦被摧毀，紙上的墨跡就會消失。"
+        },
+        {
+          "n": 10,
+          "level": 11,
+          "name": "雙星定位",
+          "text": "當你或星距內一名你看得見的盟友未通過屬性檢定，你可用反應花 1 點星力，將 〔#10〕 加在結果上，可能使其成功。同一次檢定只能受益一次。",
+          "hint": {
+            "panels": [
+              "skills"
+            ],
+            "text": "未通過屬性檢定時，可用反應與 1 點星力補 〔#10〕。"
+          },
+          "actionSeq": 1,
+          "actions": [
+            {
+              "n": 1,
+              "mode": "reaction",
+              "label": "雙星定位",
+              "level": 11,
+              "dice": "〔#10〕",
+              "use": {
+                "from": "feature",
+                "n": 1,
+                "cost": 1
+              }
+            }
+          ]
+        },
+        {
+          "n": 32,
+          "level": 12,
+          "name": "屬性值提升",
+          "text": "選擇「屬性值提升」或另一項你符合先決條件的一般專長。",
+          "feat": "general"
+        },
+        {
+          "n": 11,
+          "level": 13,
+          "name": "循軌同行",
+          "text": "使用星躍時，你可帶著 5 呎內一名自願的中型或更小生物同行。它出現在你目的地 5 呎內未被占據的空間，沒有合適空間時無法同行。",
+          "hint": {
+            "panels": [
+              "overview"
+            ],
+            "text": "星躍可攜 1 名相鄰且自願的中型或更小生物。"
+          }
+        },
+        {
+          "n": 12,
+          "level": 15,
+          "name": "不落星",
+          "text": "擲先攻時，若星力少於 〔#12〕 點，可以將星力回復至 〔#12〕 點。每次短休或長休後只能這樣做一次。請在資源欄調整星力。",
+          "hint": {
+            "panels": [
+              "overview"
+            ],
+            "text": "擲先攻時，星力不足 〔#12〕 點可補到 〔#12〕 點，並記一次不落星。"
+          },
+          "resource": {
+            "uses": {
+              "kind": "fixed",
+              "count": 1
+            },
+            "recover": {
+              "short": "all"
+            }
+          }
+        },
+        {
+          "n": 36,
+          "level": 16,
+          "name": "屬性值提升",
+          "text": "選擇「屬性值提升」或另一項你符合先決條件的一般專長。",
+          "feat": "general"
+        },
+        {
+          "n": 13,
+          "level": 17,
+          "name": "長夜迴響",
+          "text": "在你的回合中，若一個生物未通過星爆的豁免，你可讓該生物 15 呎內另一個你看得見的生物受到等同該次光耀傷害一半的光耀傷害，向下取整。每回合限一次。",
+          "hint": {
+            "panels": [
+              "spells"
+            ],
+            "text": "星爆豁免失敗時，可讓 15 呎內另一目標受到一半傷害。"
+          }
+        },
+        {
+          "n": 14,
+          "level": 18,
+          "name": "守夜人",
+          "text": "在短休期間，你能同時觀察周圍並繪製星圖。完成短休時，選擇至多 {熟練} 個一同完成休息的生物，分別獲得 〔#3〕 點臨時 HP。",
+          "hint": {
+            "panels": [
+              "overview"
+            ],
+            "text": "完成短休時，提醒至多 {熟練} 名同伴各獲得 〔#3〕 點臨時 HP。",
+            "group": "defense"
+          }
+        },
+        {
+          "n": 39,
+          "level": 19,
+          "name": "傳奇恩惠",
+          "text": "選擇一項傳奇恩惠，或一項你符合先決條件的一般專長。",
+          "feat": [
+            "general",
+            "epic"
+          ]
+        },
+        {
+          "n": 15,
+          "level": 20,
+          "name": "白晝見星",
+          "text": "以附贈動作展開白晝星圖，持續 1 分鐘，失能時提前結束。其間你的速度增加 10 呎，AC 獲得 +2 加值。每個自己的回合第一次使用星爆時，可另選第二名不同的合法目標，各自豁免並分別擲傷害。每次長休後能展開一次。",
+          "stateGrants": [
+            {
+              "state": "user-cl-astral11-f15",
+              "grants": {
+                "acBonus": {
+                  "value": 2
+                },
+                "speedBonus": {
+                  "value": 10
+                }
+              }
+            }
+          ],
+          "state": {
+            "label": "白晝見星",
+            "start": {
+              "use": {
+                "from": "self"
+              }
+            }
+          },
+          "resource": {
+            "uses": {
+              "kind": "fixed",
+              "count": 1
+            },
+            "recover": {
+              "short": 0
+            }
+          }
+        }
+      ],
+      "equipment": {
+        "A": {
+          "items": [
+            {
+              "kind": "gear",
+              "id": "皮甲",
+              "quantity": 1
+            },
+            {
+              "kind": "gear",
+              "id": "匕首",
+              "quantity": 1
+            },
+            {
+              "kind": "gear",
+              "id": "長棍",
+              "quantity": 1
+            },
+            {
+              "kind": "gear",
+              "id": "水晶",
+              "quantity": 1
+            },
+            {
+              "kind": "gear",
+              "id": "領航員工具",
+              "quantity": 1
+            },
+            {
+              "kind": "gear",
+              "id": "探索套組",
+              "quantity": 1
+            },
+            {
+              "kind": "gear",
+              "id": "羊皮紙",
+              "quantity": 5
+            },
+            {
+              "kind": "gear",
+              "id": "墨水筆",
+              "quantity": 1
+            },
+            {
+              "kind": "gear",
+              "id": "墨水",
+              "quantity": 1
+            }
+          ],
+          "gold": 8
+        },
+        "B": {
+          "gold": 105
+        }
+      },
+      "table": [
+        {
+          "n": 1,
+          "label": "星距",
+          "kind": "number",
+          "values": [
+            {
+              "level": 1,
+              "value": 30
+            },
+            {
+              "level": 5,
+              "value": 45
+            },
+            {
+              "level": 11,
+              "value": 60
+            },
+            {
+              "level": 17,
+              "value": 90
+            }
+          ]
+        },
+        {
+          "n": 2,
+          "label": "引航骰",
+          "kind": "dice",
+          "values": [
+            {
+              "level": 1,
+              "value": "1d4"
+            },
+            {
+              "level": 5,
+              "value": "1d6"
+            },
+            {
+              "level": 11,
+              "value": "1d8"
+            },
+            {
+              "level": 17,
+              "value": "1d10"
+            }
+          ]
+        }
+      ],
+      "tableSeq": 2,
+      "formulaSeq": 12,
+      "formulas": [
+        {
+          "n": 1,
+          "name": "星力上限",
+          "expr": "max(1,{職業等級}+{智力})",
+          "shared": true
+        },
+        {
+          "n": 2,
+          "name": "星術DC",
+          "expr": "8+{熟練}+{智力}",
+          "shared": true
+        },
+        {
+          "n": 3,
+          "name": "護盾值",
+          "expr": "max(1,〔#1〕/2)",
+          "shared": true
+        },
+        {
+          "n": 4,
+          "name": "星爆骰數",
+          "expr": "ceil({職業等級}/4)",
+          "shared": true
+        },
+        {
+          "n": 5,
+          "name": "星爆傷害",
+          "expr": "〔#4〕d6+{智力}",
+          "shared": true
+        },
+        {
+          "n": 6,
+          "name": "注能上限",
+          "expr": "min({熟練},ceil({職業等級}/2))",
+          "shared": true
+        },
+        {
+          "n": 7,
+          "name": "注能傷害",
+          "expr": "{本次消耗}d8+{智力}"
+        },
+        {
+          "n": 8,
+          "name": "星癒量",
+          "expr": "{本次消耗}d6+{智力}"
+        },
+        {
+          "n": 9,
+          "name": "導引距離",
+          "expr": "{#1}",
+          "shared": true
+        },
+        {
+          "n": 10,
+          "name": "引航加骰",
+          "expr": "{#2}",
+          "shared": true
+        },
+        {
+          "n": 11,
+          "name": "測法數量",
+          "expr": "min(3,1+floor({職業等級}/7))"
+        },
+        {
+          "n": 12,
+          "name": "回光",
+          "expr": "max(1,{智力})",
+          "shared": true
+        }
+      ]
+    }
+  ],
+  "subclasses": [
+    {
+      "id": "user-sc-firetail",
+      "class": "user-cl-astral11",
+      "name": "彗尾學派",
+      "shortName": "彗尾",
+      "intro": "你在星圖背面標記戰場上最危險的位置。彗星總會劃過那裡，再帶你離開。",
+      "featureSeq": 4,
+      "features": [
+        {
+          "n": 1,
+          "level": 3,
+          "name": "掃尾",
+          "text": "你的回合中，當敵人未通過墜星的豁免時，可用附贈動作花 1 點星力，讓它身旁 5 呎內另一名你看得見的生物受到 〔#1〕 火焰傷害。每回合一次。",
+          "hint": {
+            "panels": [
+              "spells"
+            ],
+            "text": "墜星豁免失敗時，能用附贈動作花 1 點星力掃尾。"
+          },
+          "actions": [
+            {
+              "n": 1,
+              "mode": "bonus",
+              "label": "掃尾",
+              "level": 3,
+              "dice": "〔#1〕",
+              "use": {
+                "from": "class",
+                "key": "user-cl-astral11-f1-r",
+                "cost": 1
+              }
+            }
+          ],
+          "actionSeq": 1
+        },
+        {
+          "n": 2,
+          "level": 6,
+          "name": "曳光",
+          "text": "每回合一次，你用墜星或星爆造成傷害後，能立即移動至多 15 呎。這段移動不會引發該目標的藉機攻擊。",
+          "hint": {
+            "panels": [
+              "overview"
+            ],
+            "text": "墜星或星爆造成傷害後，可移動 15 呎。"
+          }
+        },
+        {
+          "n": 3,
+          "level": 10,
+          "name": "撞開星門",
+          "text": "以魔法動作花 3 點星力。從你的位置劃出長 〔主職・#9〕 呎、寬 5 呎的直線。線上每個生物進行力量豁免，DC 〔主職・#2〕。失敗受 〔#2〕 力場傷害並被推離你 15 呎，成功則傷害減半且不移動。所有目標共用一次傷害擲骰。",
+          "actions": [
+            {
+              "n": 1,
+              "mode": "action",
+              "label": "撞開星門",
+              "level": 10,
+              "use": {
+                "from": "class",
+                "key": "user-cl-astral11-f1-r",
+                "cost": 3
+              },
+              "resolution": [
+                {
+                  "check": {
+                    "kind": "target-save",
+                    "abilities": [
+                      "str"
+                    ],
+                    "dcFormula": "〔主職・#2〕"
+                  },
+                  "effect": {
+                    "kind": "damage",
+                    "amountFormula": "〔#2〕",
+                    "damageType": "force"
+                  },
+                  "onSuccess": "half"
+                }
+              ]
+            }
+          ],
+          "actionSeq": 1
+        },
+        {
+          "n": 4,
+          "level": 14,
+          "name": "回頭彗星",
+          "text": "施展撞開星門後，你能用附贈動作傳送到直線上未被占據的可見空間。選擇 10 呎內一名可見生物，它受到 〔#1〕 火焰傷害。短休或長休後恢復一次使用機會。",
+          "resource": {
+            "uses": {
+              "kind": "fixed",
+              "count": 1
+            },
+            "recover": {
+              "short": "all"
+            }
+          },
+          "actions": [
+            {
+              "n": 1,
+              "mode": "bonus",
+              "label": "回頭彗星",
+              "level": 14,
+              "dice": "〔#1〕",
+              "use": {
+                "from": "self"
+              }
+            }
+          ],
+          "actionSeq": 1
+        }
+      ],
+      "formulaSeq": 2,
+      "formulas": [
+        {
+          "n": 1,
+          "name": "彗尾傷害",
+          "expr": "〔主職・#4〕d6"
+        },
+        {
+          "n": 2,
+          "name": "撞擊傷害",
+          "expr": "〔主職・#4〕d8+{智力}"
+        }
+      ]
+    },
+    {
+      "id": "user-sc-litshore",
+      "class": "user-cl-astral11",
+      "name": "燈塔學派",
+      "shortName": "燈塔",
+      "intro": "守燈人會背下每一艘船的名字。即使大霧吞沒海岸，你仍知道該把光照向哪裡。",
+      "featureSeq": 4,
+      "features": [
+        {
+          "n": 1,
+          "level": 3,
+          "name": "照岸",
+          "text": "以反應花 1 點星力，在星距內可見盟友受傷後立即讓它恢復 〔#1〕 HP。若這次傷害使它死亡，照岸無效。",
+          "hint": {
+            "panels": [
+              "overview"
+            ],
+            "text": "盟友受傷後，1 點星力可用照岸恢復 〔#1〕 HP。",
+            "group": "defense"
+          },
+          "actions": [
+            {
+              "n": 1,
+              "mode": "reaction",
+              "label": "照岸",
+              "level": 3,
+              "use": {
+                "from": "class",
+                "key": "user-cl-astral11-f1-r",
+                "cost": 1
+              },
+              "resolution": [
+                {
+                  "effect": {
+                    "kind": "healing",
+                    "target": "choice",
+                    "amountFormula": "〔#1〕"
+                  }
+                }
+              ]
+            }
+          ],
+          "actionSeq": 1
+        },
+        {
+          "n": 2,
+          "level": 6,
+          "name": "引水人",
+          "text": "你的速度增加 5 呎。每回合一次，當你以星癒為另一名生物恢復 HP，它可以使用反應移動至多 10 呎，此移動不會引發藉機攻擊。",
+          "hint": {
+            "panels": [
+              "spells"
+            ],
+            "text": "星癒的盟友可以用反應安全移動 10 呎。"
+          },
+          "grants": {
+            "speedBonus": {
+              "value": 5
+            }
+          }
+        },
+        {
+          "n": 3,
+          "level": 10,
+          "name": "燈下無霧",
+          "text": "以附贈動作花 2 點星力，點亮一盞跟著你移動的燈，持續 1 分鐘。在半徑 〔#2〕 呎內，你與盟友能看穿非魔法造成的霧，對抗恐懼狀態的豁免具有優勢。若你失能或再度點燈，原本的燈熄滅。",
+          "hint": {
+            "panels": [
+              "overview"
+            ],
+            "text": "點燈時，半徑 〔#2〕 呎內的友方能穿霧視物，抗恐懼豁免有優勢。",
+            "group": "defense"
+          },
+          "state": {
+            "label": "燈下無霧",
+            "start": {
+              "use": {
+                "from": "class",
+                "key": "user-cl-astral11-f1-r",
+                "cost": 2
+              }
+            }
+          }
+        },
+        {
+          "n": 4,
+          "level": 14,
+          "name": "最後一盞燈",
+          "text": "當星距內一名你看得見的盟友降至 0 HP 且未立即死亡時，你可用反應令其改為剩下 1 HP，並傳送到你身旁 5 呎內未被占據的空間。沒有空間就留在原處。每次長休後能用一次。",
+          "hint": {
+            "panels": [
+              "overview"
+            ],
+            "text": "盟友降至 0 HP 時，可用反應讓它留在 1 HP。",
+            "group": "defense"
+          },
+          "resource": {
+            "uses": {
+              "kind": "fixed",
+              "count": 1
+            },
+            "recover": {
+              "short": 0
+            }
+          },
+          "actions": [
+            {
+              "n": 1,
+              "mode": "reaction",
+              "label": "最後一盞燈",
+              "level": 14,
+              "use": {
+                "from": "self"
+              }
+            }
+          ],
+          "actionSeq": 1
+        }
+      ],
+      "formulaSeq": 2,
+      "formulas": [
+        {
+          "n": 1,
+          "name": "近岸療效",
+          "expr": "〔主職・#10〕+〔主職・#12〕"
+        },
+        {
+          "n": 2,
+          "name": "燈火半徑",
+          "expr": "〔主職・#9〕/2"
+        }
+      ]
+    }
+  ],
+  "races": [],
+  "spells": [
+    {
+      "spellId": "custom-spell-astral11-0",
+      "nameZh": "燈語",
+      "level": 0,
+      "school": "幻術",
+      "castingTime": "action",
+      "castingTimeText": "",
+      "ritual": false,
+      "rangeType": "touch",
+      "rangeFeet": 10,
+      "rangeText": "",
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "materials": "",
+      "duration": "hour",
+      "durationText": "",
+      "concentration": false,
+      "description": "碰觸一件未被穿戴或攜帶的小型或更小物品，在表面留下至多十個字的冷光字跡。距離 5 呎內的生物能在黑暗中讀到它，但它不照亮周圍。你可以用附贈動作使字跡熄滅。同時最多保有 {熟練} 則燈語，超過時最早的一則消失。",
+      "classes": [
+        "user-cl-astral11"
+      ]
+    },
+    {
+      "spellId": "custom-spell-astral11-1",
+      "nameZh": "碎星針",
+      "level": 1,
+      "school": "塑能",
+      "castingTime": "action",
+      "castingTimeText": "",
+      "ritual": false,
+      "rangeType": "120",
+      "rangeFeet": 120,
+      "rangeText": "",
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "materials": "",
+      "duration": "instant",
+      "durationText": "",
+      "concentration": false,
+      "description": "將一根銀針彈向射程內一名可見生物。它進行敏捷豁免，DC {法術DC}。失敗受到 〔#2〕 光耀傷害，成功傷害減半。每升一環多擲 1d6。",
+      "classes": [
+        "user-cl-astral11"
+      ],
+      "resolution": [
+        {
+          "check": {
+            "kind": "target-save",
+            "abilities": [
+              "dex"
+            ],
+            "dcFormula": "{法術DC}"
+          },
+          "effect": {
+            "kind": "damage",
+            "amountFormula": "〔#2〕",
+            "damageType": "radiant"
+          },
+          "onSuccess": "half"
+        }
+      ],
+      "formulaSeq": 2,
+      "formulas": [
+        {
+          "n": 1,
+          "name": "針數",
+          "expr": "{法術環階}+2"
+        },
+        {
+          "n": 2,
+          "name": "針雨",
+          "expr": "〔#1〕d6"
+        }
+      ]
+    },
+    {
+      "spellId": "custom-spell-astral11-2",
+      "nameZh": "折光帷幕",
+      "level": 2,
+      "school": "防護",
+      "castingTime": "reaction",
+      "castingTimeText": "",
+      "ritual": false,
+      "rangeType": "30",
+      "rangeFeet": 30,
+      "rangeText": "",
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "materials": "",
+      "duration": "round",
+      "durationText": "",
+      "concentration": false,
+      "description": "當你或射程內一名可見生物受到傷害時，以反應在受擊者身前張開帷幕。該次傷害減少 〔#1〕，最低為 0。直到你下回合開始，受擊者對遠程攻擊的 AC 獲得 +2 加值。每升一環多擲 1d8。",
+      "classes": [
+        "user-cl-astral11"
+      ],
+      "formulaSeq": 1,
+      "formulas": [
+        {
+          "n": 1,
+          "name": "折光量",
+          "expr": "{法術環階}d8"
+        }
+      ]
+    },
+    {
+      "spellId": "custom-spell-astral11-3",
+      "nameZh": "引星燕",
+      "level": 3,
+      "school": "咒法",
+      "castingTime": "action",
+      "castingTimeText": "",
+      "ritual": false,
+      "rangeType": "60",
+      "rangeFeet": 60,
+      "rangeText": "",
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "materials": "",
+      "duration": "hour",
+      "durationText": "",
+      "concentration": true,
+      "description": "在射程內一處未被占據的可見空間召來一隻{星渡燕}。它對你和你的盟友友善，緊接著你的回合行動，遵從你的口頭指令，無須你使用動作。未得到指令時，它只會迴避並飛向你。降至 0 HP 或法術結束時消失。\n點開星渡燕，以本次使用的 {法術環階} 環、法術命中加值與豁免 DC {法術DC} 結算。",
+      "classes": [
+        "user-cl-astral11"
+      ]
+    },
+    {
+      "spellId": "custom-spell-astral11-4",
+      "nameZh": "彗尾穿廊",
+      "level": 4,
+      "school": "塑能",
+      "castingTime": "action",
+      "castingTimeText": "",
+      "ritual": false,
+      "rangeType": "self",
+      "rangeFeet": 10,
+      "rangeText": "",
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "materials": "",
+      "duration": "instant",
+      "durationText": "",
+      "concentration": false,
+      "description": "由你劃出長 90 呎、寬 5 呎的火線。線上每個生物進行敏捷豁免，DC {法術DC}。失敗受 〔#1〕 火焰傷害，成功傷害減半。所有目標共用一次傷害擲骰。接著你可以傳送到線上未被占據的可見空間。每升一環多擲 1d6。",
+      "classes": [
+        "user-cl-astral11"
+      ],
+      "resolution": [
+        {
+          "check": {
+            "kind": "target-save",
+            "abilities": [
+              "dex"
+            ],
+            "dcFormula": "{法術DC}"
+          },
+          "effect": {
+            "kind": "damage",
+            "amountFormula": "〔#1〕",
+            "damageType": "fire"
+          },
+          "onSuccess": "half"
+        }
+      ],
+      "formulaSeq": 1,
+      "formulas": [
+        {
+          "n": 1,
+          "name": "廊火",
+          "expr": "({法術環階}+2)d6"
+        }
+      ]
+    },
+    {
+      "spellId": "custom-spell-astral11-5",
+      "nameZh": "萬燈歸岸",
+      "level": 5,
+      "school": "防護",
+      "castingTime": "action",
+      "castingTimeText": "",
+      "ritual": false,
+      "rangeType": "60",
+      "rangeFeet": 60,
+      "rangeText": "",
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "materials": "",
+      "duration": "instant",
+      "durationText": "",
+      "concentration": false,
+      "description": "選擇射程內一名你看得見的生物。它恢復 〔#1〕 HP，並可立即結束自身的恐懼或魅惑狀態，二選一。若目標自願，可將它傳送到你身旁 5 呎內未被占據的可見空間。每升一環多擲 1d8。",
+      "classes": [
+        "user-cl-astral11"
+      ],
+      "resolution": [
+        {
+          "effect": {
+            "kind": "healing",
+            "target": "choice",
+            "amountFormula": "〔#1〕"
+          }
+        }
+      ],
+      "formulaSeq": 1,
+      "formulas": [
+        {
+          "n": 1,
+          "name": "歸岸療效",
+          "expr": "({法術環階}+1)d8+8"
+        }
+      ]
+    }
+  ],
+  "items": [],
+  "backgrounds": [],
+  "classOptions": [],
+  "creatures": [
+    {
+      "id": "user-creature-startern",
+      "name": "星渡燕",
+      "size": "small",
+      "type": "celestial",
+      "alignment": "unaligned",
+      "cr": "none",
+      "ac": "〔#1〕",
+      "initiative": "shared",
+      "hp": {
+        "value": "〔#2〕"
+      },
+      "speed": {
+        "walk": 10,
+        "fly": 60
+      },
+      "abilities": {
+        "str": 8,
+        "dex": 16,
+        "con": 12,
+        "int": 7,
+        "wis": 14,
+        "cha": 10
+      },
+      "saves": {
+        "dex": "3+{熟練}"
+      },
+      "skills": [
+        {
+          "skill": "察覺",
+          "bonus": "2+{熟練}"
+        }
+      ],
+      "passivePerception": "12+{熟練}",
+      "actions": [
+        {
+          "id": "e1",
+          "name": "連啄",
+          "multiattack": [
+            {
+              "ref": "e2",
+              "count": "〔#3〕"
+            }
+          ]
+        },
+        {
+          "id": "e2",
+          "name": "星喙",
+          "attack": {
+            "kind": "melee",
+            "bonus": "{法術命中}",
+            "reach": 5
+          },
+          "hit": [
+            {
+              "dice": "1d6+3+{法術環階}",
+              "type": "radiant"
+            }
+          ]
+        },
+        {
+          "id": "e3",
+          "name": "碎光振翅",
+          "save": {
+            "ability": "con",
+            "dc": "{法術DC}",
+            "targetText": "自身 5 呎內每個其他生物",
+            "failure": [
+              {
+                "dice": "2d4",
+                "type": "thunder"
+              }
+            ],
+            "success": "half"
+          }
+        }
+      ],
+      "entrySeq": 3,
+      "formulaSeq": 3,
+      "formulas": [
+        {
+          "n": 1,
+          "name": "星羽護甲",
+          "expr": "11+{法術環階}"
+        },
+        {
+          "n": 2,
+          "name": "星羽體力",
+          "expr": "25+10*({法術環階}-3)"
+        },
+        {
+          "n": 3,
+          "name": "啄擊次數",
+          "expr": "max(1,floor({法術環階}/2))"
+        }
+      ]
+    }
+  ],
+  "optionLibraries": [
+    {
+      "id": "user-ol-skyatlas",
+      "name": "夜航星圖",
+      "shortName": "星圖",
+      "intro": "選擇已描好的星圖。每次獲得星術師等級可以換掉一幅。除非另有說明，每項能力都以自己為起點，且需要看見目標。",
+      "attach": {
+        "kind": "class",
+        "id": "user-cl-astral11"
+      },
+      "picks": [
+        {
+          "level": 1,
+          "value": 0
+        },
+        {
+          "level": 2,
+          "value": 2
+        },
+        {
+          "level": 5,
+          "value": 3
+        },
+        {
+          "level": 9,
+          "value": 4
+        },
+        {
+          "level": 13,
+          "value": 5
+        },
+        {
+          "level": 17,
+          "value": 6
+        }
+      ],
+      "spend": {
+        "from": "class",
+        "key": "user-cl-astral11-f1-r"
+      },
+      "panels": [
+        "spells"
+      ],
+      "optionSeq": 8,
+      "options": [
+        {
+          "n": 1,
+          "name": "啟明星",
+          "text": "你能預見衝突。先攻檢定獲得 +〔#1〕 加值。",
+          "grants": {
+            "initiativeBonus": {
+              "value": {
+                "formula": "〔#1〕"
+              }
+            }
+          }
+        },
+        {
+          "n": 2,
+          "name": "破浪鯨",
+          "text": "以魔法動作花 1 點星力，選擇 〔主職・#9〕 呎內一個生物。它必須進行體質豁免，DC 〔主職・#2〕。失敗則受到 〔#2〕 雷鳴傷害且本回合無法使用反應，成功則不受影響。",
+          "actions": [
+            {
+              "n": 1,
+              "mode": "action",
+              "label": "破浪鯨",
+              "cost": 1,
+              "resolution": [
+                {
+                  "check": {
+                    "kind": "target-save",
+                    "abilities": [
+                      "con"
+                    ],
+                    "dcFormula": "〔主職・#2〕"
+                  },
+                  "effect": {
+                    "kind": "damage",
+                    "amountFormula": "〔#2〕",
+                    "damageType": "thunder"
+                  }
+                }
+              ]
+            }
+          ],
+          "actionSeq": 1
+        },
+        {
+          "n": 3,
+          "name": "無風帆",
+          "text": "你以魔法動作花 1 點星力，讓自己或星距內一名自願生物在 10 分鐘內能在水面行走。若結束時仍在水面，會落入水中。",
+          "use": {
+            "cost": 1
+          }
+        },
+        {
+          "n": 4,
+          "name": "問路人",
+          "text": "你總是備妥偵測魔法，它不計入星術師準備法術的數量。",
+          "spells": [
+            {
+              "n": 1,
+              "spell": "detect-magic",
+              "use": "prepared"
+            }
+          ],
+          "spellSeq": 1
+        },
+        {
+          "n": 5,
+          "name": "安港灣",
+          "text": "以魔法動作花 2 點星力，選擇星距內一個生物。它恢復 〔#3〕 HP。若它處於倒地狀態，可以立即起身且無須花費移動力。",
+          "prereq": {
+            "level": 5
+          },
+          "actions": [
+            {
+              "n": 1,
+              "mode": "action",
+              "label": "安港灣",
+              "cost": 2,
+              "resolution": [
+                {
+                  "effect": {
+                    "kind": "healing",
+                    "target": "choice",
+                    "amountFormula": "〔#3〕"
+                  }
+                }
+              ]
+            }
+          ],
+          "actionSeq": 1
+        },
+        {
+          "n": 6,
+          "name": "十字錨",
+          "text": "當星距內一名自願生物將被強制移動時，你可以用反應花 1 點星力，將該段移動距離減少至多 20 呎。傳送不受影響。",
+          "prereq": {
+            "level": 9
+          },
+          "actions": [
+            {
+              "n": 1,
+              "mode": "reaction",
+              "label": "十字錨",
+              "cost": 1
+            }
+          ],
+          "actionSeq": 1
+        },
+        {
+          "n": 7,
+          "name": "天河帆",
+          "text": "使用無風帆時，可多花 2 點星力，讓同一目標在最初 1 分鐘內也獲得 30 呎飛行速度。若飛行結束時仍在空中，會墜落。",
+          "prereq": {
+            "level": 13,
+            "option": 3
+          },
+          "use": {
+            "cost": 2
+          }
+        },
+        {
+          "n": 8,
+          "name": "極夜星冠",
+          "text": "你以附贈動作花 4 點星力。在你下一回合開始前，星距內的盟友不會陷入恐懼或魅惑。既有的恐懼與魅惑在此期間暫停生效。",
+          "prereq": {
+            "level": 17
+          },
+          "actions": [
+            {
+              "n": 1,
+              "mode": "bonus",
+              "label": "極夜星冠",
+              "cost": 4
+            }
+          ],
+          "actionSeq": 1
+        }
+      ],
+      "formulaSeq": 3,
+      "formulas": [
+        {
+          "n": 1,
+          "name": "初航加值",
+          "expr": "〔主職・#12〕"
+        },
+        {
+          "n": 2,
+          "name": "破浪傷害",
+          "expr": "2d6+〔主職・#12〕"
+        },
+        {
+          "n": 3,
+          "name": "安港療效",
+          "expr": "2d8+〔主職・#12〕"
+        }
+      ]
+    }
+  ]
+}
