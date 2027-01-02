@@ -8,17 +8,20 @@
   };
   const labels = { ...chapters, race: "種族", background: "背景", feat: "專長", equipment: "裝備與工具",
     action: "動作", condition: "狀態與危害", skill: "技能", travel: "旅行與環境", trap: "陷阱與毒藥",
-    affliction: "詛咒與疾病", encounter: "戰鬥遭遇", mental: "恐懼與壓力", deity: "神祇", league: "冒險者聯盟規則" };
-  const dmDirectory = ["DM 工具箱", "travel", "trap", "affliction", "mental", "encounter", "magic"];
+    affliction: "詛咒與疾病", encounter: "戰鬥遭遇", mental: "恐懼與壓力", deity: "神祇簡介", league: "冒險者聯盟",
+    playerCreature: "野獸與召喚物", monster: "怪物資料" };
+  // 論壇開放後改為 true，兩種目錄都會在 DM 工具箱末尾顯示入口。
+  const SHOW_TRPG_FORUM = false;
+  const dmDirectory = ["DM 工具箱", "travel", "trap", "affliction", "mental", "encounter", "monster", "magic"];
   const monsterRules = "monsters:parts-of-a-stat-block";
-  const rulesDirectory = ["遊戲規則", "action", "condition", "skill", "glossary", "play", "creation", "gear", "casting"];
+  const rulesDirectory = ["遊戲規則", "creation", "play", "action", "skill", "gear", "casting", "condition", "glossary"];
   const directories = [
     ["角色選項", "class", "race", "background", "feat"],
-    ["冒險資料", "spell", "equipment", "magicItem", "monster", "deity", "league"],
+    ["冒險資料", "spell", "equipment", "magicItem", "playerCreature", "deity", "league"],
     rulesDirectory,
     dmDirectory
   ];
-  const menuNames = { class: "職業", equipment: "裝備", glossary: "規則速查", league: "聯盟規則" };
+  const menuNames = { class: "職業", equipment: "裝備", glossary: "規則速查" };
   const dmGroups = {
     "travel-pace": "travel", "environmental-effects": "travel", poison: "trap", traps: "trap",
     "curses-and-magical-contagions": "affliction", "fear-and-mental-stress": "mental",
@@ -47,6 +50,9 @@
     left: "m15 5-7 7 7 7", right: "m9 5 7 7-7 7", down: "m5 9 7 7 7-7", clock: "M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M12 7v6l3 2",
     deity: "M12 7.5a4.5 4.5 0 1 0 0 9a4.5 4.5 0 1 0 0-9M12 1.5v3m0 15v3M1.5 12h3m15 0h3M4.6 4.6l2.1 2.1m10.6 10.6 2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1",
     league: "M6 22V3h13l-3.5 4.5L19 12H6",
+    playerCreature: "M9 13q3-5 6 0l3 4q2 5-3 4l-3-1-3 1q-5 1-3-4zM2 10a1.8 2.5 0 1 0 3.6 0 1.8 2.5 0 1 0-3.6 0M6.8 5.8a1.9 2.8 0 1 0 3.8 0 1.9 2.8 0 1 0-3.8 0M13.4 5.8a1.9 2.8 0 1 0 3.8 0 1.9 2.8 0 1 0-3.8 0M18.4 10a1.8 2.5 0 1 0 3.6 0 1.8 2.5 0 1 0-3.6 0",
+    forum: "M4 4h16q2 0 2 2v10q0 2-2 2H9l-6 4v-4q-1 0-1-2V6q0-2 2-2zM7 9h10M7 13h6",
+    external: "M13 4h7v7M20 4 9 15M9 5H4v15h15v-5",
     travel: "m2 20 7-15 5 10 3-6 5 11zM6 12l3 2 3-2",
     trap: "M4 4l4 5 4-6 4 6 4-5v12l-4-4-4 6-4-6-4 4zM4 20h16",
     affliction: "M8 3h8m-6 0v6L4 18q-1 3 2 3h12q3 0 2-3l-6-9V3M7 14h10",
@@ -171,10 +177,28 @@
     if (!current.history.contains(document.activeElement)) showRecent();
   }
 
-  function inspect(item, trigger) {
+  function inspect(item, trigger, group) {
     remember(item.id);
-    if (item.book) article(item, trigger);
+    if (item.book || item.group === "playerCreature") article(item, trigger);
+    else if (item.monsterId) item.open(trigger, { links: creatureLinks(item), readOnly: group === "playerCreature" });
     else item.open(trigger);
+  }
+
+  function creatureLinks(item) {
+    if (!item.player) return null;
+    const ids = new Set();
+    for (const source of item.player.sources) {
+      if (source.referenceId) ids.add(source.referenceId);
+      if (source.spellId) ids.add(`spell:${source.spellId}`);
+    }
+    const links = element("div", "reader-links reader-creature-links");
+    for (const id of ids) {
+      const target = current.byId.get(id);
+      if (target && target !== item) links.append(button("reader-more", target.name, node => inspect(target, node)));
+    }
+    if (!links.childElementCount) return null;
+    links.prepend(element("span", "reader-meta", "相關規則"));
+    return links;
   }
 
   // 從怪物清單直接開啟這一篇，不另外建立查閱索引或讀取書籤。
@@ -200,7 +224,7 @@
     const item = current?.byId?.get(entry.id) || entry;
     const content = element("div", "reader-article");
     const heading = element("div", "reader-line");
-    const meta = item.meta === item.name ? "" : item.meta;
+    const meta = item.meta === item.name || item.group === "playerCreature" ? "" : item.meta;
     heading.append(element("span", "reader-meta", [item.en, meta].filter(Boolean).join(" · ")));
     if (current && item.id) heading.append(star(item));
     content.append(heading);
@@ -255,6 +279,8 @@
       const links = (book.related || []).map(key => current?.byId?.get(key)).filter(Boolean);
       if (links.length) content.append(linkList("另見", links));
     } else {
+      const links = creatureLinks(item);
+      if (links) content.append(links);
       item.render(content);
     }
     dialog(item.name, content, trigger);
@@ -412,13 +438,16 @@
         const remaining = row.filter(group => !player.includes(group) && !embedded.has(group));
         return row === rulesDirectory ? [...remaining, ...player] : remaining;
       });
-      current.directories.push([title, ...dm, ...groups.filter(group => available.has(group))]);
+      // 怪物清單來自生物目錄，不能用書籍是否有對應章節來決定是否顯示。
+      current.directories.push([title, ...dm, ...groups.filter(group => group === "monster" || available.has(group))]);
       current.chapters = current.chapters.filter(group =>
         !player.includes(group) && (!["toolbox", "magic"].includes(group) || items.some(item => item.book.chapter === group)));
       current.chapters.push(...current.privateGroups);
     }
     appendQuickRules(items);
-    items.push(...ReferenceCharacters.list(), ...ReferenceCatalogs.list());
+    const creatures = BestiaryCatalog.listForBrowse();
+    items.push(...ReferenceCharacters.list(), ...ReferenceCatalogs.list(creatures));
+    ReferenceCatalogs.addPlayerCreatures(items, creatures);
     for (const row of items) {
       row.titles = [row.name, row.en, ...(row.book?.aliases || [])].map(normalize);
       row.filter = normalize(`${current.labels[row.group]} ${row.meta || ""} ${row.book?.source || ""}`);
@@ -470,7 +499,7 @@
   function rowFor(item, query, { preview = false, first = false, group = "" } = {}) {
     const wrapper = element("div", "reader-result");
     const head = element("div", "reader-line");
-    const label = button("reader-title", "", node => preview ? expand(detail.hidden) : inspect(item, node));
+    const label = button("reader-title", "", node => preview ? expand(detail.hidden) : inspect(item, node, group));
     const repeated = current.privateGroups.includes(group) && item.meta === current.labels[group];
     label.append(nameplate(item, query, !preview && !repeated), icon(preview ? "down" : "right", 17));
     head.append(label, star(current.byId.get(item.id)));
@@ -569,10 +598,76 @@
 
   function browse(group, trigger) {
     if (ReferenceCatalogs.openGroup(group, trigger)) return;
+    if (group === "playerCreature") return dialog(labels.playerCreature, playerCreatures(), trigger);
     const marks = group === "marks";
     const rows = marks ? Array.from(current.marks, id => current.byId.get(id)).filter(Boolean) : groupRows(group);
     if (!marks && rows.length === 1 && rows[0].book?.directory === "player") return inspect(rows[0], trigger);
     dialog(marks ? "我的書籤" : current.labels[group], browserList(group, rows), trigger);
+  }
+
+  function playerCreatures() {
+    const rows = current.items.filter(item => item.player);
+    const content = element("div", "reader-browser reader-creatures");
+    const tabs = element("div", "reader-creature-tabs");
+    tabs.setAttribute("role", "group");
+    tabs.setAttribute("aria-label", "生物用途");
+    const controls = element("div", "reader-controls");
+    const result = element("div");
+    const hint = element("div", "reader-creature-hint");
+    const count = element("span", "reader-meta");
+    count.setAttribute("role", "status");
+    const categories = ReferenceCatalogs.playerCategories;
+    const types = { "": "全部", ...categories };
+    const hints = {
+      beast: "可用形態依能力或法術而定。",
+      familiar: "一般魔寵不能攻擊，特例見鏈之魔契。",
+      mount: "法術坐騎的數值請看相關法術。",
+      summon: "使用限制請看相關法術或能力。"
+    };
+    let type = "";
+    let text = "";
+    let subset;
+    const cr = select("全部 CR", []);
+    cr.addEventListener("change", update);
+    for (const [key, label] of Object.entries(types)) {
+      const tab = button("reader-tool", label, () => showCategory(key));
+      tab.dataset.creatureCategory = key;
+      tabs.append(tab);
+    }
+    controls.append(searchBox("搜尋名稱", value => { text = value; update(); }), cr);
+    content.append(tabs, controls, hint, result);
+    function showCategory(key) {
+      type = key;
+      for (const tab of tabs.children) tab.setAttribute("aria-pressed", String(tab.dataset.creatureCategory === type));
+      // 一般清單從低 CR 開始。坐騎與召喚物優先列出法術專用的資料卡。
+      const xp = BestiaryCatalog.labels.XP_BY_CR;
+      const order = item => xp[item.player.cr] ?? (type === "mount" || type === "summon" ? -1 : Infinity);
+      subset = rows.filter(item => !type || item.player.categories.includes(type))
+        .sort((a, b) => order(a) - order(b));
+      cr.length = 1;
+      for (const rating of new Set(subset.map(item => item.player.cr))) {
+        if (xp[rating] != null) cr.add(new Option("CR " + rating, rating));
+      }
+      cr.hidden = cr.length < 3;
+      hint.replaceChildren(count, hints[type] || "");
+      update();
+    }
+    function update() {
+      const matches = search(subset.filter(item => !cr.value || String(item.player.cr) === cr.value), text);
+      count.textContent = `${matches.length} 筆`;
+      result.replaceChildren(matches.length ? paged(matches, 30, item => {
+        const { player } = item;
+        const uses = player.sources.filter(source => (!type || source.category === type)
+          && (source.spellId || source.category === "summon")).map(source => source.label);
+        const info = item.monsterId ? BestiaryViewer.getReferenceMeta(player)
+          : player.spellOnly ? "詳見法術說明" : player.referenceOnly ? "詳見職業特性" : "";
+        const meta = [...new Set([player.user && "自創", player.mm && "MM", info, ...uses]
+          .filter(label => label && label !== item.name))].join("｜");
+        return rowFor({ ...item, meta }, text, { group: "playerCreature" });
+      }) : element("p", "reader-empty", "沒有符合的資料。"));
+    }
+    showCategory("");
+    return content;
   }
 
   function browserList(group, rows, pageSize = 30) {
@@ -671,6 +766,15 @@
         if (privateGroup) entry.classList.add("reader-entry--book");
         entry.append(icon(group, 23), element("span", "", privateGroup ? current.labels[group] : menuNames[group] || labels[group]), icon("right", 15));
         grid.append(entry);
+      }
+      if (SHOW_TRPG_FORUM && label === dmDirectory[0]) {
+        const link = element("a", "reader-entry");
+        link.href = "https://twtrpg.com/";
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.setAttribute("aria-label", "跑團基地論壇（另開新視窗）");
+        link.append(icon("forum", 23), element("span", "", "跑團基地論壇"), icon("external", 15));
+        grid.append(link);
       }
       root.append(groupTitle(label), grid);
     }

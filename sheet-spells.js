@@ -1312,31 +1312,10 @@ function appendSpellDescTextWithBreaks(target, text) {
   });
 }
 
-// 法術說明裡可點開的野獸資料，依法術 ID 判斷，不從說明文字反推。法術 YAML 只寫純文字，不內嵌 beast-tip。
-const SPELL_BEAST_REFERENCES = Object.freeze({
-  "summon-dragon": Object.freeze([
-    ["龍族靈體", "draconic_spirit"]
-  ]),
-  "find-steed": Object.freeze([
-    ["異界坐騎", "otherworldly_steed"]
-  ]),
-  "phantom-steed": Object.freeze([
-    ["騎乘馬", "riding_horse"]
-  ]),
-  "find-familiar": Object.freeze([
-    ["蝙蝠", "bat"],
-    ["貓", "cat"],
-    ["青蛙", "frog"],
-    ["獵鷹", "hawk"],
-    ["蜥蜴", "lizard"],
-    ["章魚", "octopus"],
-    ["貓頭鷹", "owl"],
-    ["老鼠", "rat"],
-    ["渡鴉", "raven"],
-    ["蜘蛛", "spider"],
-    ["鼬", "weasel"]
-  ])
-});
+// 法術內文的資料卡連結與「野獸與召喚物」共用同一組生物 ID。
+function getSpellBeastReferences(spellId) {
+  return window.BestiaryCatalog?.getSpellReferences?.(spellId) || [];
+}
 
 // 野獸資料以疊加的 AppDialog 顯示，在任何對話框或視窗裡都能操作，關閉後回到原本的畫面。
 // createCardElement 可畫出怪物資料庫裡的卡與內建法術附帶的召喚物。
@@ -1366,15 +1345,15 @@ function createBeastReferenceButton(label, beastKey, cast = null) {
 
 // 怪物目錄的索引已包含召喚物可選的生物類型。施法時不必先載入完整資料卡。
 function getSpellSummonTypes(spellId) {
-  return SPELL_BEAST_REFERENCES[spellId]?.flatMap(([, id]) => {
+  return getSpellBeastReferences(spellId).flatMap(([, id]) => {
     const row = window.BestiaryCatalog?.getRow(id);
     return row?.summon && Array.isArray(row.type)
       ? row.type.map(key => [key, window.BestiaryCatalog.labels.TYPE[key]]) : [];
-  }) || [];
+  });
 }
 
 function getSpellSummonReferences(spellId) {
-  return SPELL_BEAST_REFERENCES[spellId]?.filter(([, id]) => window.BestiaryCatalog?.getRow(id)?.summon) || [];
+  return getSpellBeastReferences(spellId).filter(([, id]) => window.BestiaryCatalog?.getRow(id)?.summon);
 }
 
 // 法術附帶的形態和怪物目錄中的靈體共用判定，不必建立按鈕才能分辨傷害來源。
@@ -1411,7 +1390,7 @@ function appendSpellDescription(container, spellId, raw, appendText = appendSpel
   }
   const summon = !hideSummonLinks && window.SpellCatalog?.getCastMetadata?.(spellId)?.summon;
   const beasts = summon ? [[summon.name, spellId]]
-    : SPELL_BEAST_REFERENCES[spellId]?.filter(([, id]) => !hideSummonLinks || !window.BestiaryCatalog?.getRow(id)?.summon);
+    : getSpellBeastReferences(spellId).filter(([, id]) => !hideSummonLinks || !window.BestiaryCatalog?.getRow(id)?.summon);
   if (!beasts?.length) {
     appendSpellDescContent(container, raw, appendText);
     return container;

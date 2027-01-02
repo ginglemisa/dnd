@@ -1564,7 +1564,7 @@ async function verifyAboutRoutes(browser, url) {
   console.log("About: lazy loading retry, routes, close and hash lifecycle passed.");
 }
 
-// 資料查閱的「聯盟規則」：官方資源連結、譯本公告、視窗寬度與焦點還原。
+// 資料查閱的「冒險者聯盟」：新手介紹、官方資源連結、視窗寬度與焦點還原。
 async function verifyAdventurersLeagueRules(browser, url, viewport) {
   const page = await newUiPage(browser, { viewport });
   const officialResource = "https://www.dndbeyond.com/forums/dungeons-dragons-discussion/d-d-organized-play/192532-d-d-adventurers-league-resources-links-updated-08";
@@ -1575,14 +1575,23 @@ async function verifyAdventurersLeagueRules(browser, url, viewport) {
     const dialog = page.locator('.app-dialog[data-variant="al-rules"]');
     await dialog.waitFor();
     assert.equal(await page.locator("#utility-menu").getAttribute("aria-hidden"), "true", "the menu closes behind the dialog");
-    assert.equal(await dialog.locator(".app-dialog__header h2").innerText(), "冒險者聯盟規則");
+    assert.equal(await reader.locator('[data-reader-group="league"]').textContent(), "冒險者聯盟");
+    assert.equal(await dialog.locator(".app-dialog__header h2").innerText(), "冒險者聯盟");
     assert.equal(await page.evaluate(() => document.activeElement?.classList.contains("app-dialog__close")), true, "focus starts on the close button");
     assert.equal(await dialog.locator(".app-dialog__actions").count(), 0);
     assert.deepEqual(await dialog.locator(".al-rules-link").evaluateAll(links =>
       links.map(link => [link.textContent, link.href, link.target, link.rel, link.getAttribute("aria-label")])), [
       ["官方英文指南與資源", officialResource, "_blank", "noopener noreferrer", "官方英文指南與資源（另開新分頁）"]
     ]);
-    await dialog.getByRole("heading", { name: "AL 指南繁體中文譯本暫停公開", exact: true }).waitFor();
+    const intro = dialog.locator(".al-rules-content");
+    assert.doesNotMatch(await intro.innerText(), /譯本暫停公開/);
+    assert.deepEqual(await intro.locator("h3").allTextContents(), [
+      "和一般固定團有什麼不同？", "沒玩過也能參加嗎？", "報名前要注意什麼？", "玩完之後要記得什麼？", "想了解更多？"
+    ]);
+    const example = intro.locator("p").filter({ hasText: "台中 TRPG 冒險者聯盟" });
+    assert.equal(await example.innerText(), "試著搜尋「冒險者聯盟」或「DDAL」，看看你家附近有沒有店家或 DM 在開團。也可以加上 TRPG 和地區名稱，例如「台中 TRPG 冒險者聯盟」。");
+    assert.equal(await example.locator("strong").innerText(), "「冒險者聯盟」或「DDAL」");
+    assert.deepEqual(await intro.locator("tbody td").allTextContents(), ["1～4 級", "5～10 級", "11～16 級", "17～20 級"]);
     assert.equal(await dialog.locator(".al-rules-notice").innerText(), "本站為非官方網站，未經 Wizards of the Coast 核准或背書。");
     assert.equal(await dialog.locator(".app-dialog__surface").evaluate(surface => {
       const body = surface.querySelector(".app-dialog__body");
@@ -1594,7 +1603,7 @@ async function verifyAdventurersLeagueRules(browser, url, viewport) {
     await page.keyboard.press("Escape");
     await reader.waitFor({ state: "detached" });
     assert.equal(await page.evaluate(() => document.activeElement?.id), "utility-menu-toggle", "focus returns to the menu toggle");
-    // 以來源標記與模擬頁面驗證 al-return.js。即使譯本暫停公開，仍保留回到角卡的案例。
+    // 以來源標記與模擬頁面驗證 al-return.js，保留舊連結回到角卡的案例。
     const site = await browser.newContext({ viewport, serviceWorkers: "block" });
     try {
       const local = new URL(url).origin;
@@ -1626,7 +1635,7 @@ async function verifyAdventurersLeagueRules(browser, url, viewport) {
       await tab.goto("https://twd20.com/al/DnDALDMG.html?analytics=owner");
       assert.equal(await tab.getByRole("button", { name: "回到角卡" }).count(), 0, "a rules page opened directly has no return button");
     } finally { await site.close(); }
-    console.log(`Adventurers League rules: menu button, official resources, translation notice, layout, focus return and the legacy return button passed at ${viewport.width}px.`);
+    console.log(`Adventurers League: menu button, beginner guide, official resources, layout, focus return and the legacy return button passed at ${viewport.width}px.`);
   } finally { await page.close(); }
 }
 

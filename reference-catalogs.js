@@ -84,10 +84,10 @@
       stats.actions.map(action => action.name).join("、")].filter(Boolean).join("\n"));
   }
 
-  function monsters() {
+  function monsters(rows) {
     const catalog = globalScope.BestiaryCatalog;
     const viewer = globalScope.BestiaryViewer;
-    return catalog.listForBrowse().map(row => {
+    return rows.map(row => {
       const alignment = catalog.labels.ALIGNMENT[row.alignment];
       const categories = join([row.habitatText && `棲地 ${row.habitatText}`,
         row.treasures?.length && `寶藏 ${row.treasures.join("、")}`]);
@@ -100,9 +100,38 @@
           if (!catalog.getForBrowse(row.id)) await catalog.load();
           return monsterSummary(catalog.getForBrowse(row.id), categories);
         },
-        open: trigger => viewer.openFromReference(row.id, trigger)
+        open: (trigger, options) => viewer.openFromReference(row.id, trigger, options)
       };
     });
+  }
+
+  const playerCategories = { beast: "野獸", familiar: "魔寵", mount: "坐騎", summon: "其他召喚物" };
+
+  // 同一隻生物只建一個索引。法術內附、沒有怪物條目的資料卡才另建查閱條目。
+  function addPlayerCreatures(items, rows) {
+    const byId = new Map(items.map(item => [item.id, item]));
+    for (const row of globalScope.BestiaryCatalog.listPlayerCreatures(rows)) {
+      const id = row.referenceOnly || (row.spellOnly ? `spell:${row.id}` : `monster:${row.id}`);
+      let item = byId.get(id);
+      if (!item && row.summon && !row.spellOnly && !row.referenceOnly) {
+        const cast = row.spellSummon ? { summon: row.spellSummon } : null;
+        item = {
+          id: `summon:${row.id}`, group: "playerCreature", name: row.name, en: row.nameEn || "",
+          meta: join(row.sources.map(source => source.label)),
+          summary: cast ? cast.summon.forms.map(form => form.name).join("、") : "可選擇施法環階，查看召喚物的數值。",
+          render(content) {
+            const card = globalScope.BestiaryViewer.createCardElement(row.id, { cast, readOnly: true, showTitle: false });
+            content.append(card || "暫時找不到這張資料卡。");
+          }
+        };
+        items.push(item);
+      }
+      if (!item) continue;
+      item.player = row;
+      item.keywords = [item.keywords, ...row.categories.map(key => playerCategories[key]),
+        row.categories.includes("familiar") && "使魔 Familiar",
+        ...row.sources.map(source => source.label)].filter(Boolean).join("\n");
+    }
   }
 
   function deities() {
@@ -112,9 +141,9 @@
   }
 
   const league = {
-    id: "league:adventurers-league", group: "league", name: "冒險者聯盟規則", en: "D&D Adventurers League", meta: "官方組織遊戲",
-    summary: "角色符合場次的等級與戰役設定，就能參加其他聯盟冒險，延續等級、裝備與冒險紀錄。",
-    keywords: "AL DDAL 分級 Tier 玩家指南 冒險紀錄",
+    id: "league:adventurers-league", group: "league", name: "冒險者聯盟", en: "D&D Adventurers League", meta: "D&D 官方跑團活動",
+    summary: "換了 DM 還能玩同一個角色嗎？看看怎麼找新手團、確認場次等級，以及記錄每次冒險的收穫。",
+    keywords: "AL DDAL TRPG 聯盟規則 冒險者聯盟規則 分級 Tier 玩家指南 冒險紀錄 戰役",
     open: trigger => globalScope.AdventurersLeagueRules.open(trigger)
   };
 
@@ -128,7 +157,10 @@
   }
 
   globalScope.ReferenceCatalogs = Object.freeze({
-    list: () => [...spells(), ...equipment(), ...magicItems(), ...monsters(), ...deities(), league],
+    list(rows = globalScope.BestiaryCatalog.listForBrowse()) {
+      return [...spells(), ...equipment(), ...magicItems(), ...monsters(rows), ...deities(), league];
+    },
+    addPlayerCreatures, playerCategories,
     openGroup
   });
 })(window);

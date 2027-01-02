@@ -1,6 +1,6 @@
 "use strict";
 
-// 資料查閱的「聯盟規則」：簡短說明與正式站的文件連結（離線版也連正式站）。
+// 資料查閱的「冒險者聯盟」提供新手介紹與官方資源。
 (function attachAdventurersLeagueRules() {
   const AL_RULES_LINKS = [
     { label: "官方英文指南與資源", href: "https://www.dndbeyond.com/forums/dungeons-dragons-discussion/d-d-organized-play/192532-d-d-adventurers-league-resources-links-updated-08", fullWidth: true }
@@ -9,36 +9,36 @@
   const AL_RULES_DRAFT_LINK = null;
 
   const AL_RULES_HTML = `
-    <section class="al-rules-warning">
-      <h3>AL 指南繁體中文譯本暫停公開</h3>
-      <p>因應 2027 年度 D&amp;D Adventurers League 翻譯規範更新，在官方進一步釐清翻譯與散布的相關規定之前，本站暫停提供 AL 指南的繁體中文譯本。</p>
-      <p>期間請參閱官方英文文件。待相關規範明確後，本站將重新評估恢復公開譯本的可行性。感謝各位的理解。</p>
-    </section>
-    <p>冒險者聯盟（Adventurers League，簡稱 AL）是 D&amp;D 官方的組織遊戲計畫，對角色建立、升級與冒險獎勵訂有共通規範。</p>
+    <p>冒險者聯盟（Adventurers League，簡稱 AL）是 D&amp;D 官方推出的跑團活動。世界各地的玩家遵循相同的角色創建、升級與獎勵規則，讓你有機會帶著自己的角色到不同的地方冒險。</p>
     <h3>和一般固定團有什麼不同？</h3>
-    <p>一般固定團的角色通常只在該團使用。聯盟角色只要符合場次的等級、戰役設定等條件，就能<strong>參加其他聯盟冒險</strong>，延續先前累積的等級、裝備與冒險紀錄。</p>
-    <p>聯盟的短篇冒險常見 <strong>2～4 小時</strong>，也可以由固定成員一起跑長篇故事。參加前請先確認活動公告的內容與預計時間。</p>
-    <h3>參加前需要知道的事</h3>
-    <ul>
-      <li><strong>先看《玩家指南》</strong>：角色怎麼建立、可以使用哪些選項、如何升級與獲得獎勵，請以官方最新版《冒險者聯盟玩家指南》及相關更新為準，可從官方資源頁查閱。</li>
-      <li><strong>保留冒險紀錄</strong>：每場結束後，記下冒險名稱、日期、DM，以及等級、金幣、物品與休整時間等變動。參加其他場次時也帶著紀錄，方便自己與 DM 查閱。</li>
-      <li><strong>確認場次的等級要求</strong>：報名前先確認自己的角色符合活動公告的等級限制。Tier 是角色等級的分組：
-        <table aria-label="Tier 與角色等級對照">
-          <thead>
-            <tr><th scope="col">分級</th><th scope="col">角色等級</th></tr>
-          </thead>
-          <tbody>
-            <tr><th scope="row">Tier 1</th><td>1～4 級</td></tr>
-            <tr><th scope="row">Tier 2</th><td>5～10 級</td></tr>
-            <tr><th scope="row">Tier 3</th><td>11～16 級</td></tr>
-            <tr><th scope="row">Tier 4</th><td>17～20 級</td></tr>
-          </tbody>
-        </table>
-      </li>
-    </ul>
+    <p>一般固定團的角色通常只在該團使用。聯盟角色只要符合場次的等級和世界觀等要求，就能<strong>參加其他 DM 主持的聯盟冒險</strong>，延續先前累積的等級、裝備與冒險紀錄。</p>
+    <p>你可以這個星期和一群人冒險，下個星期換一家店、換一位 DM，繼續玩同一個角色。</p>
+    <p>聯盟的短篇冒險通常一場約 <strong>2～4 小時</strong>，也有固定成員一起跑的長篇冒險。</p>
     <h3>沒玩過也能參加嗎？</h3>
-    <p>沒玩過 D&amp;D，也可以找適合新手的場次參加。建議搜尋<strong>「冒險者聯盟」或「DDAL」</strong>，查看近期的招募資訊，也可以加上所在地名稱縮小搜尋範圍。</p>
-    <p>報名前先向主辦方說明自己是新手，詢問是否提供預設角色或協助創角，以及需要事先準備哪些東西。</p>
+    <p>當然可以！</p>
+    <p>試著搜尋<strong>「冒險者聯盟」或「DDAL」</strong>，看看你家附近有沒有店家或 DM 在開團。也可以加上 TRPG 和地區名稱，例如「台中 TRPG 冒險者聯盟」。</p>
+    <p>看到有興趣的場次，可以直接問 DM「我是第一次玩 D&amp;D，還沒有角色。這場適合新手嗎？現場有人可以教我創角嗎？」</p>
+    <p>有些場次也會提供現成的角色，讓你先體驗看看。</p>
+    <h3>報名前要注意什麼？</h3>
+    <p>每場冒險都有適合的角色等級。你可能會在揪團資訊中看到 Tier 1、Tier 2 之類的標示，這是角色等級的分組。</p>
+    <table aria-label="Tier 與角色等級對照">
+      <thead>
+        <tr><th scope="col">分級</th><th scope="col">角色等級</th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">Tier 1</th><td>1～4 級</td></tr>
+        <tr><th scope="row">Tier 2</th><td>5～10 級</td></tr>
+        <tr><th scope="row">Tier 3</th><td>11～16 級</td></tr>
+        <tr><th scope="row">Tier 4</th><td>17～20 級</td></tr>
+      </tbody>
+    </table>
+    <p>如果你已經有聯盟角色，也要確認這場冒險所屬的戰役（Campaign）。不確定自己的角色能不能參加，直接問 DM 就可以了。</p>
+    <h3>玩完之後要記得什麼？</h3>
+    <p>記得留下你的<strong>冒險紀錄</strong>！</p>
+    <p>每次冒險結束後，記下冒險名稱、日期、DM，以及角色獲得的等級、金幣、物品和休整時間等資訊。下次參加其他聯盟冒險時，記得把紀錄一起帶著。</p>
+    <p>你也可以使用 twD20 的「冒險日誌」來記錄。</p>
+    <h3>想了解更多？</h3>
+    <p>如果你想自己建立聯盟角色，或是了解角色升級、獎勵和其他相關規定，可以參閱官方最新版的《冒險者聯盟玩家指南》。</p>
   `;
 
   const AL_RULES_NOTICE = "本站為非官方網站，未經 Wizards of the Coast 核准或背書。";
@@ -88,7 +88,7 @@
     if (!window.AppDialog) return;
     let dialogBody = null;
     window.AppDialog.showContent({
-      title: "冒險者聯盟規則",
+      title: "冒險者聯盟",
       variant: "al-rules",
       trigger,
       allowNested: true,

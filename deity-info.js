@@ -1,6 +1,6 @@
 "use strict";
 
-/** 被遺忘國度神祇整理。資料查閱的目錄、搜尋與書籤都從這裡取得，內容保留來源聲明。 */
+/** 被遺忘國度神祇簡介。資料查閱的目錄、搜尋與書籤都從這裡取得，內容保留來源聲明。 */
 (function attachDeityInfo(globalScope) {
   const { alignments, domains, groups } = ReferenceData.deities;
   const domainNames = codes => codes.map(code => domains[code] || code).join("、");
@@ -63,7 +63,7 @@
       content.append(section);
     }
     const closed = globalScope.AppDialog.showContent({
-      title: "被遺忘國度神祇整理", headerNote: disclaimer, content, variant: "deities",
+      title: "被遺忘國度神祇簡介", headerNote: disclaimer, content, variant: "deities",
       trigger, allowNested: true, stackOnTrigger: true, showActions: false
     });
     const target = id && content.querySelector(`[data-deity-id="${CSS.escape(id)}"]`);

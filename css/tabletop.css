@@ -1048,7 +1048,7 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
 .sheet-download__link--dndbeyond { left: 37.5%; top: 92.6%; width: 20%; height: 3.9%; }
 .sheet-download__link--wotc { left: 71.2%; top: 92.6%; width: 9.5%; height: 3.9%; }
 
-/* 冒險者聯盟規則（al-rules.js）：短說明、文件連結與版權聲明。 */
+/* 冒險者聯盟（al-rules.js）：新手介紹、文件連結與版權聲明。 */
 .app-dialog[data-variant="al-rules"] .app-dialog__surface {
   width: min(100%, 34rem);
 }
@@ -1070,33 +1070,6 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
   margin: 1rem 0 0.35rem;
   color: var(--text);
   font-size: var(--fs-base);
-}
-
-.al-rules-warning {
-  margin-bottom: 1rem;
-  padding: 0.75rem;
-  border: 1px solid var(--warning-border);
-  border-radius: var(--radius-md);
-  background: var(--warning-soft);
-  color: var(--warning);
-}
-
-.al-rules-warning h3 {
-  margin-top: 0;
-  color: inherit;
-}
-
-.al-rules-warning p:last-child {
-  margin-bottom: 0;
-}
-
-.al-rules-content ul {
-  margin: 0 0 0.6rem;
-  padding-inline-start: 1.3em;
-}
-
-.al-rules-content li + li {
-  margin-top: 0.3rem;
 }
 
 .al-rules-content strong {

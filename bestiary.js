@@ -746,6 +746,110 @@
     }
     return list;
   }
+
+  // 法術內文已有連結的形態。查閱分類與法術按鈕共用 ID，名稱只從已載入的索引取得。
+  const spellForms = new Map([
+    ["summon-dragon", ["draconic_spirit"]],
+    ["find-steed", ["otherworldly_steed"]],
+    ["phantom-steed", ["riding_horse"]],
+    ["find-familiar", ["bat", "cat", "frog", "hawk", "lizard", "octopus", "owl", "rat", "raven", "spider", "weasel"]]
+  ]);
+  function getSpellReferences(spellId) {
+    const byId = rows();
+    return (spellForms.get(spellId) || []).filter(id => byId.has(id)).map(id => [byId.get(id).name, id]);
+  }
+
+  // 查閱的是各種用途，不用目前角色的等級篩選，也不改怪物、荒野形態和變形的候選清單。
+  function listPlayerCreatures(browseRows) {
+    const share = globalScope.SHARE_MODE === true;
+    const spells = globalScope.SpellCatalog;
+    const list = browseRows && !share ? browseRows : listForBrowse();
+    const cards = new Map([...list, ...index().creatures.filter(row => row.summon)].map(row => [row.id, row]));
+    const entries = new Map();
+    function add(id, category, source) {
+      if (!cards.has(id)) return;
+      if (!entries.has(id)) entries.set(id, { ...cards.get(id), categories: [], sources: [] });
+      const entry = entries.get(id);
+      if (!entry.categories.includes(category)) entry.categories.push(category);
+      if (source) entry.sources.push({ category, ...source });
+    }
+    function spellSource(spellId) {
+      const spell = spells?.getSpell?.(spellId) || spells?.getReferenceSpell?.(spellId);
+      return { spellId, label: (share && spell?.publicNameZh) || spell?.nameZh || spellId };
+    }
+    function featureSource(classId, featureId) {
+      const feature = globalScope.getClassRules?.(classId)?.features?.find(item => item.id === featureId);
+      return feature && { label: feature.name, referenceId: `class-feature:${classId}:${featureId}` };
+    }
+
+    // 尋獲魔寵也允許其他 CR 0 野獸。鏈之魔契讀取實際掛載的附錄，包括只標中英名的私人補文。
+    const familiar = spellSource("find-familiar");
+    const wildCompanion = featureSource("druid", "druid-wild-companion");
+    const chain = globalScope.getClassRules?.("warlock")?.appendix?.find(item => item.kind === "invocations")
+      ?.parts?.find(part => part.id === "warlock-pact-of-the-chain");
+    const special = new Set(Array.from((chain?.html || "").matchAll(/data-beast="([^"]+)"/gu), match => match[1]));
+    for (const row of list) {
+      const beast = globalScope.isDruidWildShapeCandidate(row, Infinity);
+      if (beast) add(row.id, "beast");
+      if ((beast && String(row.cr) === "0") || spellForms.get("find-familiar").includes(row.id)) {
+        add(row.id, "familiar", familiar);
+        if (wildCompanion) add(row.id, "familiar", wildCompanion);
+      }
+      if (special.has(row.id) || (row.mm && row.nameEn && chain?.html?.includes(`${row.name}（${row.nameEn}）`))) {
+        add(row.id, "familiar", { label: chain.name, spellId: "find-familiar",
+          referenceId: `class-appendix:warlock:invocations:${chain.id}` });
+      }
+      if (row.user && row.summon) add(row.id, "summon");
+    }
+    // 一般坐騎只取裝備章表列的動物。魅影駒另連回法術，供查閱速度等差異。
+    for (const id of spellForms.get("phantom-steed")) add(id, "mount", spellSource("phantom-steed"));
+    for (const id of spellForms.get("find-steed")) {
+      add(id, "mount", spellSource("find-steed"));
+      add(id, "mount", featureSource("paladin", "paladin-faithful-steed"));
+    }
+    for (const id of ["camel", "elephant", "draft_horse", "riding_horse", "mastiff", "mule", "pony", "warhorse"]) {
+      add(id, "mount", { label: "坐騎與載具", referenceId: "gear:mounts-and-vehicles" });
+    }
+    for (const id of spellForms.get("summon-dragon")) add(id, "summon", spellSource("summon-dragon"));
+    for (const id of ["skeleton", "zombie"]) add(id, "summon", spellSource("animate-dead"));
+    for (const id of ["ghoul", "ghast", "wight", "mummy"]) add(id, "summon", spellSource("create-undead"));
+
+    // 法術專用的資料保留法術 ID 與所有形態，沒有獨立資料卡時直接查閱法術原文。
+    for (const spell of spells?.getAllSpells?.() || []) {
+      const { spellId } = spell;
+      if (spells.isUserSpell?.(spellId)) {
+        // {名稱} 也可能只是在說明中提及一般生物，只為房規已標示的召喚物補上連結。
+        const text = globalScope.UserContent?.getSpellRecord?.(spellId)?.description || spell.desc;
+        const ids = new Set(Array.from(String(text || "").matchAll(NAME_TOKEN_PATTERN), match => findIdByName(match[1])));
+        for (const id of ids) if (userRows.get(id)?.summon) add(id, "summon", spellSource(spellId));
+        continue;
+      }
+      if (share && !spells.hasSrdText?.(spellId)) continue;
+      const summon = spells.getCastMetadata?.(spellId)?.summon;
+      if (!summon?.forms?.length && !["giant-insect", "animate-objects"].includes(spellId)) continue;
+      entries.set(spellId, {
+        id: spellId, name: summon?.name || (share && spell.publicNameZh) || spell.nameZh,
+        nameEn: summon?.nameEn || (share && spell.publicNameEn) || spell.nameEn,
+        summon: true, categories: ["summon"], sources: [{ category: "summon", ...spellSource(spellId) }],
+        ...(summon ? { spellSummon: summon, type: summon.type, size: summon.size } : { spellOnly: true })
+      });
+    }
+    // 只列明確指定的夥伴，角色不必已選該職業。未掛載的來源不建立空卡。
+    for (const owner of globalScope.UserContent?.getClasses?.() || []) {
+      for (const feature of owner.features) if (feature.deployable?.kind === "companion") {
+        add(feature.deployable.creatureId, "summon", { label: feature.name, referenceId: `class-feature:${owner.id}:${owner.id}-f${feature.n}` });
+      }
+    }
+    const owner = !share && globalScope.TabletopRanger?.companionSubclass;
+    const subclass = owner && globalScope.getClassRules?.("ranger")?.subclasses?.find(item => item.id === owner);
+    const companion = subclass?.features?.[0];
+    if (companion) entries.set(companion.id, {
+      id: companion.id, name: companion.name, nameEn: companion.nameEn || "", summon: true,
+      referenceOnly: `class-feature:ranger:${companion.id}`, categories: ["summon"],
+      sources: [{ category: "summon", label: subclass.name, referenceId: `subclass:ranger:${owner}` }]
+    });
+    return [...entries.values()];
+  }
   // 跑團數值依生物物件快取（德魯伊的規則一次重畫會讀很多次）；自創生物整份換掉時物件也換了，快取自然失效。
   const tabletopCache = new WeakMap();
   function cachedTabletopView(creature) {
@@ -760,6 +864,8 @@
     // 不列在清單與搜尋（不是怪物章的生物），{ includeSummons: true } 才列；get()、renderCard()、getRow() 照樣認得。
     list: options => listRows(options),
     listForBrowse,
+    listPlayerCreatures,
+    getSpellReferences,
     getBrowseNotes: () => privateData()?.browse?.notes || [],
     getForBrowse: getWithPrivate,
     // 跑團才顯式採用這組查詢。沒有包或在分享頁時，結果與一般查詢相同。

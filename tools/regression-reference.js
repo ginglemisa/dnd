@@ -2,6 +2,81 @@
 const assert = require("node:assert/strict");
 const { gotoWorkspaceSheet, openReference } = require("./regression-workspace");
 
+async function verifyPlayerCreatures(page, reader, close, fits) {
+  const dialog = page.locator(".reader-creatures");
+  const category = name => dialog.getByRole("button", { name, exact: true });
+  const input = dialog.locator("input[type=search]");
+  const row = id => dialog.locator(`[data-reader-star="${id}"]`).locator("..").locator(".reader-title");
+  const links = page.locator(".reader-creature-links");
+  const data = await page.evaluate(() => {
+    const rows = BestiaryCatalog.listPlayerCreatures();
+    const byId = new Map(rows.map(row => [row.id, row.categories]));
+    return {
+      unique: byId.size === rows.length,
+      swarm: rows.some(row => row.swarm),
+      examples: ["owl", "skeleton", "riding_horse", "otherworldly_steed", "draconic_spirit", "owlbear", "mm_reader"]
+        .map(id => byId.get(id) || []),
+      extraFamiliar: rows.some(row => row.id === "crab" && row.categories.includes("familiar"))
+    };
+  });
+  assert.deepEqual(data, { unique: true, swarm: false, extraFamiliar: true,
+    examples: [["beast", "familiar"], ["familiar", "summon"], ["beast", "mount"], ["mount"], ["summon"], [], ["beast"]] });
+
+  await reader.locator('[data-reader-group="playerCreature"]').click();
+  await dialog.waitFor();
+  await fits();
+  await category("野獸").click();
+  await input.fill("測試燈狼");
+  assert.match(await row("monster:mm_reader").innerText(), /MM/);
+  await input.fill("owlbear");
+  assert.equal(await dialog.locator(".reader-title").count(), 0);
+  await category("魔寵").click();
+  await dialog.getByLabel("全部 CR").selectOption("0");
+  for (const query of ["使魔", "Familiar", "魔寵"]) {
+    await input.fill(query);
+    assert.equal(await row("monster:owl").count(), 1);
+    assert.equal(await row("monster:imp").count(), 0);
+  }
+  await dialog.locator('[data-reader-star="monster:owl"]').click();
+  assert.equal(await page.evaluate(() => BestiaryViewer.readBookmarks().ids.includes("owl")), true);
+  await dialog.getByLabel("全部 CR").selectOption("");
+  await input.fill("imp");
+  await row("monster:imp").click();
+  assert.deepEqual(await links.locator("button").allTextContents(), ["鏈之魔契", "尋獲魔寵"]);
+  await close();
+  await category("坐騎").click();
+  await input.fill("魅影駒");
+  await row("monster:riding_horse").click();
+  await links.getByRole("button", { name: "魅影駒" }).click();
+  await page.locator('[data-variant="spell-readonly"]').waitFor();
+  await close();
+  await close();
+  await input.fill("異界坐騎");
+  await dialog.locator('[data-reader-star="summon:otherworldly_steed"]').click();
+  await row("summon:otherworldly_steed").click();
+  const article = page.locator(".reader-article").last();
+  await article.getByLabel("施法環階").selectOption("4");
+  assert.match(await article.locator(".bestiary-cast__stats").innerText(), /HP 45/);
+  assert.equal(await article.locator("[data-bestiary-roll]").count(), 0);
+  await fits();
+  await close();
+  assert.equal(await input.inputValue(), "異界坐騎");
+  await category("其他召喚物").click();
+  await input.fill("");
+  assert.equal(await row("summon:draconic_spirit").count(), 1);
+  await row("spell:giant-insect").click();
+  await page.locator('[data-variant="spell-readonly"]').waitFor();
+  await close();
+  await close();
+  await reader.getByRole("button", { name: "書籤", exact: true }).click();
+  const marks = page.locator(".reader-browser");
+  assert.equal(await marks.locator('[data-reader-star="monster:owl"]').count(), 1);
+  await marks.locator(".reader-title").filter({ hasText: "異界坐騎" }).click();
+  assert.equal(await article.getByLabel("施法環階").inputValue(), "", "每次查閱只試算當前卡片");
+  await close();
+  await close();
+}
+
 // 選角頁可以完全不建立角色。查閱前後只允許變動裝置書籤。
 async function verifyReferenceReader(browser, url) {
   const page = await browser.newPage({ viewport: { width: 320, height: 760 } });
@@ -56,6 +131,14 @@ async function verifyReferenceReader(browser, url) {
     await input.waitFor();
     assert.equal(await page.locator(".workspace-home__actions").isVisible(), false);
     assert.equal(await reader.locator(".reader-index").count(), 4);
+    const directory = reader.locator(".reader-index");
+    assert.deepEqual(await directory.nth(1).locator("button").allTextContents(),
+      ["法術", "裝備", "魔法物品", "野獸與召喚物", "神祇簡介", "冒險者聯盟"]);
+    assert.deepEqual(await directory.nth(2).locator("button").allTextContents(),
+      ["角色創建", "遊戲玩法", "動作", "技能", "裝備規則", "施法規則", "狀態與危害", "規則速查"]);
+    assert.deepEqual(await directory.nth(3).locator("button").allTextContents(),
+      ["旅行與環境", "陷阱與毒藥", "詛咒與疾病", "恐懼與壓力", "戰鬥遭遇", "怪物資料", "魔法物品規則"]);
+    await verifyPlayerCreatures(page, reader, close, fits);
     const counts = await page.evaluate(() => {
       const total = {};
       for (const row of ReferenceBook) total[row.chapter] = (total[row.chapter] || 0) + 1;
@@ -273,6 +356,8 @@ async function verifyReferenceReader(browser, url) {
     });
     await openReader.click();
     await reader.locator('[data-reader-group="private-example"]').waitFor();
+    assert.equal(await directory.nth(3).locator('[data-reader-group="monster"]').count(), 1);
+    assert.equal(await directory.nth(1).locator('[data-reader-group="playerCreature"]').count(), 1);
     assert.equal(await reader.locator('[data-reader-group="private-old"]').count(), 0);
     await input.fill("Former Index");
     assert.equal(await reader.locator(".reader-result").count(), 0);
@@ -405,6 +490,17 @@ async function verifyReferenceWindow(browser, url) {
       assert.equal(await page.evaluate(() => document.activeElement?.tagName), "BUTTON", "開啟時不聚焦搜尋欄，手機不會跳出鍵盤");
       assert.equal(await reader.locator(".app-dialog__body").evaluate(body => body.scrollWidth <= body.clientWidth + 1), true);
 
+      await reader.locator('[data-reader-group="playerCreature"]').click();
+      const creatures = page.locator(".reader-creatures");
+      await creatures.getByRole("button", { name: "坐騎", exact: true }).click();
+      await creatures.locator(".reader-title").filter({ hasText: "異界坐騎" }).click();
+      const summon = page.locator(".reader-article").last();
+      await summon.getByLabel("施法環階").selectOption("4");
+      assert.equal(await summon.getByText("套用目前角色").count(), 0);
+      assert.equal(await summon.locator("[data-bestiary-roll]").count(), 0);
+      await close();
+      await close();
+
       // 角色自己的職業也只看文字，只留四個主要頁籤。文中的法術開唯讀法術書，不詢問準備。
       await reader.locator('[data-reader-group="class"]').click();
       await page.locator(".reader-browser").last().locator(".reader-title", { hasText: "契術師" }).first().click();
@@ -429,6 +525,7 @@ async function verifyReferenceWindow(browser, url) {
       await find("塔洛斯");
       const deity = page.locator('[data-variant="deities"]');
       await deity.locator(".deity-item.is-target").waitFor();
+      assert.equal(await deity.locator(".app-dialog__header h2").innerText(), "被遺忘國度神祇簡介");
       assert.match(await page.evaluate(() => document.activeElement?.textContent), /塔洛斯/u, "直接跳到搜尋的神祇");
       await close();
       await find("聯盟");
@@ -463,6 +560,20 @@ async function verifyReferenceWindow(browser, url) {
     await page.goto(url + hash);
     await page.waitForFunction(() => window.SHARE_MODE === true && document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
     const shared = await character();
+    await page.evaluate(() => {
+      const meta = { id: "mm_share_test", name: "私人測試狼" };
+      window.privateBestiaryData = {
+        rows: [{ ...BestiaryCatalog.getRow("wolf"), ...meta }],
+        creatures: { mm_share_test: { ...BestiaryCatalog.get("wolf"), ...meta, source: "mm" } }
+      };
+    });
+    await openReference(page, "playerCreature");
+    const creatures = page.locator(".reader-creatures");
+    await creatures.locator("input").fill("私人測試狼");
+    assert.equal(await creatures.locator(".reader-title").count(), 0);
+    await creatures.locator("input").fill("貓頭鷹");
+    assert.equal(await creatures.locator('[data-reader-star="monster:owl"]').count(), 1);
+    await close();
     await openReference(page, "race");
     await page.locator(".reader-browser").last().locator(".reader-title").first().click();
     await features.waitFor();
