@@ -480,7 +480,9 @@ const createUserCharacterClasses = ({
       key: `${subclassFeatureId(subclass, feature)}-r`, label: resource.label || feature.name, ...(resource.pool ? { kind: "points" } : {}),
       userUses: uses, recover: recovery(resource.recover.short),
       ...(uses.formula || resource.recover.short?.formula || resource.recover.long ? { formulaOwner: subclass.id } : {}),
-      ...(restore?.points ? { restoreWith: restore.key, restoreCost: resource.restoreUse.cost } : {}),
+      // 主職暫缺或來源種類改變時不開放兌換。點數池必須有固定費用，次數則固定一換一。
+      ...(restore && restore.points === (resource.restoreUse.cost !== undefined)
+        ? { restoreWith: restore.key, restoreCost: resource.restoreUse.cost } : {}),
       ...(resource.recover.byLevel ? { recoverByLevel: Object.fromEntries(resource.recover.byLevel.map(stage => [String(stage.level), recovery(stage.short)])) } : {})
     };
   }

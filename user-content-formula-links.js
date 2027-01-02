@@ -61,7 +61,7 @@ const UserFormulaLinks = (() => {
   const resource = { uses: amount };
   const optionSet = { count: amount, items: { text: true, grants } };
   const feature = { ...tips, ...benefits, text: true, optionSet, actions: classAction,
-    resource: { ...resource, recover: { short: amount, long: amount }, restoreUse: variableUse },
+    resource: { ...resource, recover: { short: amount, long: amount } },
     state: { temporaryHp: amount, start: { use: variableUse } } };
   const damage = { dice: true, fixed: true };
   const entry = { text: true, trigger: "text", response: "text", attack: { bonus: true }, hit: damage,

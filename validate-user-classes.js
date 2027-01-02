@@ -1663,6 +1663,81 @@ async function testDirectClassGrants(browser, url) {
   }
 }
 
+async function testSubclassExchanges(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 320, height: 800 }, reducedMotion: "reduce" });
+  page.setDefaultTimeout(7000);
+  const id = "user-sc-tidecast", points = "sorcerer-sorcery-points", innate = "sorcerer-innate-sorcery";
+  const resource = restoreUse => ({ uses: { kind: "fixed", count: 1 }, recover: { short: 0 }, restoreUse });
+  const record = { id, class: "sorcerer", name: "潮汐術法", shortName: "潮汐", featureSeq: 5, features: [
+    { n: 1, level: 3, name: "潮聲", text: "可用天生術法補回。", resource: resource({ from: "class", key: innate }) },
+    { n: 2, level: 6, name: "餘波", text: "可用潮聲補回。", resource: resource({ from: "feature", n: 1 }) },
+    { n: 3, level: 6, name: "積潮", text: "一次用盡。", actionSeq: 1,
+      resource: { uses: { kind: "formula", formula: "99" }, pool: true, recover: { short: 0 } },
+      actions: [{ n: 1, level: 6, mode: "action", label: "破浪", use: { from: "self", cost: 99 } }] },
+    { n: 4, level: 14, name: "靜潮", text: "進入靜潮。", resource: resource({ from: "class", key: points, cost: 5 }),
+      state: { label: "靜潮", start: { use: { from: "self" } } } },
+    { n: 5, level: 18, name: "潮湧", text: "發動潮湧。", resource: resource({ from: "class", key: points, cost: 7 }),
+      actionSeq: 1, actions: [{ n: 1, level: 18, mode: "action", label: "潮湧", use: { from: "self" } }] }
+  ] };
+  // 餘額依序為術法點、天生術法、潮聲、餘波、積潮、靜潮、潮湧。
+  const keys = [points, innate, ...record.features.map(f => id + "-f" + f.n + "-r")];
+  const balances = () => page.evaluate(keys => keys.map(resourceKey =>
+    TabletopActions.getActionResourceState({ resourceKey }).remaining), keys);
+  const restore = async (name, choice = "恢復 1 次") => {
+    await page.getByRole("button", { name }).click();
+    await action(page, choice).click();
+  };
+  try {
+    await boot(page, url);
+    await page.evaluate(async ({ record, keys }) => {
+      const saved = await UserContent.replaceLibrary({ version: UserContent.VERSION, subclasses: [record] });
+      if (!saved.ok) throw new Error(JSON.stringify(saved));
+      await applyStateObject({ class: record.class, level: "18", race: "human", subclass: record.id,
+        builtInResourceUsage: { [keys[2]]: 1, [keys[3]]: 1, [keys[5]]: 1 } });
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("resources");
+    }, { record, keys });
+    await page.locator("#tabletop-resource-tab-character").click();
+    assert.deepEqual(await balances(), [18, 2, 0, 0, 99, 0, 1]);
+    await restore(/花 1 次天生術法恢復潮聲/u, "取消");
+    assert.deepEqual(await balances(), [18, 2, 0, 0, 99, 0, 1]);
+    await restore(/花 1 次天生術法恢復潮聲/u);
+    assert.deepEqual(await balances(), [18, 1, 1, 0, 99, 0, 1]);
+    await restore(/花 1 次潮聲恢復餘波/u);
+    assert.deepEqual(await balances(), [18, 1, 0, 1, 99, 0, 1]);
+
+    await page.evaluate(() => TabletopMode.setPanel("overview"));
+    await restore(/花 5 點術法點恢復靜潮/u);
+    assert.deepEqual(await balances(), [13, 1, 0, 1, 99, 1, 1]);
+    const active = () => page.evaluate(key => Boolean(TabletopMode.collectState().activeStates?.some(s => s.id === key)), id + "-f4");
+    assert.equal(await active(), false, "恢復次數不代替啟動");
+    await page.getByRole("button", { name: "啟動靜潮", exact: true }).click();
+    await action(page, "啟動靜潮").click();
+    assert.equal(await active(), true);
+    assert.deepEqual(await balances(), [13, 1, 0, 1, 99, 0, 1]);
+    await restore(/花 5 點術法點恢復靜潮/u);
+    assert.equal(await active(), true, "恢復次數保留進行中的狀態");
+    assert.deepEqual(await balances(), [8, 1, 0, 1, 99, 1, 1]);
+
+    await page.evaluate(() => { TabletopMode.setPanel("actions"); TabletopActions.setMode("action"); });
+    const use = async (n, name) => {
+      const panel = page.locator("#tabletop-action-panel-action");
+      await expandAction(panel.locator('[data-action-option-key="' + id + '-f' + n + '-a1"]'));
+      await panel.getByRole("button", { name }).click();
+      await action(page, "使用能力").click();
+    };
+    await use(5, /^使用潮湧/u);
+    assert.deepEqual(await balances(), [8, 1, 0, 1, 99, 1, 0]);
+    await restore(/花 7 點術法點恢復潮湧/u);
+    assert.deepEqual(await balances(), [1, 1, 0, 1, 99, 1, 1]);
+    await use(3, /^使用破浪/u);
+    assert.deepEqual(await balances(), [1, 1, 0, 1, 0, 1, 1], "固定 99 點不應被截短");
+    console.log("子職主職點數兌換、次數一換一、狀態獨立與固定消耗 99 點通過。");
+  } finally {
+    await page.close();
+  }
+}
+
 async function testFormulaResources(browser, url) {
   const page = await browser.newPage({ viewport: { width: 360, height: 800 }, reducedMotion: "reduce" });
   const errors = [];
@@ -2244,7 +2319,7 @@ async function testClassActionAuthor(browser, url) {
     await page.locator("#user-cl-feature-2-action-1-label").fill("迎浪反擊");
     await page.locator("#user-cl-feature-2-action-1-mode").selectOption("reaction");
     await page.locator("#user-cl-feature-2-action-1-use").selectOption("f:1");
-    await page.locator("#user-cl-feature-2-action-1-cost").selectOption("2");
+    await page.locator("#user-cl-feature-2-action-1-cost").fill("2");
     await page.locator("#user-cl-feature-2-action-1-dice").fill("1d6+{職業等級}");
     await page.locator("#user-cl-feature-2-action-add").click();
     await page.locator("#user-cl-feature-2-action-2-label").fill("循浪側步");
@@ -2254,7 +2329,7 @@ async function testClassActionAuthor(browser, url) {
     await upgrade("1-level").fill("3");
     await upgrade("1-label").fill("迎浪重擊");
     await upgrade("1-dice").fill("2d6+{職業等級}");
-    await upgrade("1-cost").selectOption("1");
+    await upgrade("1-cost").fill("1");
     await action(page, "儲存職業").click();
     assert.equal(await upgrade("1-level").getAttribute("aria-invalid"), "true");
     assert.equal(await page.evaluate(() => UserContent.getClasses().length), 0);
@@ -3806,6 +3881,7 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
+    await testSubclassExchanges(browser, url);
     await testFormulaResources(browser, url);
     await testSpellSlotActions(browser, url);
     if (process.argv.includes("--formula-resources-only")) return;

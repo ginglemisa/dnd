@@ -348,11 +348,27 @@
     return timing + ending;
   }
 
+  const isUserClassState = definition => ["user-class", "user-subclass"].includes(definition.owner?.kind);
+
   function stateResource(definition) {
     const start = definition.start;
     return start?.resource && globalScope.TabletopActions?.getActionResourceState({
-      resourceKey: start.resource, resourceCost: start.cost, label: start.resourceLabel || definition.label
+      resourceKey: start.resource, resourceCost: start.cost, label: start.resourceLabel || definition.label,
+      ...(isUserClassState(definition) ? { userFeature: definition.owner.featureId } : {})
     });
+  }
+
+  // 內建能力的兌換由啟動條件指定，房規則跟著啟動時消耗的資源。恢復次數不改變生效中的狀態。
+  function stateRecoveryAction(definition, resource) {
+    const { id, start } = definition;
+    const source = start?.restoreWith || resource?.restoreWith;
+    if (!start || !source || !resource) return null;
+    const cost = start.restoreWith ? start.restoreCost : resource.restoreCost;
+    return globalScope.TabletopActions.resourceRecoveryAction(resource, source, () => {
+      const current = globalScope.TabletopMode.getStateDefinitions().find(state => state.id === id);
+      if (!current?.start || current.start.restoreWith !== start.restoreWith || current.start.restoreCost !== start.restoreCost) return null;
+      return stateResource(current);
+    }, id, cost);
   }
 
   // 回合進度由玩家掌握，不在重繪或載入存檔時自動治療。
@@ -531,10 +547,14 @@
       return;
     }
     const details = active ? null : mode.getStateStartDetails(id);
-    const resource = active ? stateResource(definition) : details.resource;
+    const resource = active || (isUserClassState(definition) && !details.resource) ? stateResource(definition) : details.resource;
     const card = createOverviewCard(mount, compact, definition, active, { extras: [resource && usagePips(resource, definition.label)],
       ...(active ? endControls(definition) : { start: startButton(definition, details, { compact: true }) }) });
     if (!card) return;
+    if (resource?.restoreWith) {
+      const recovery = stateRecoveryAction(definition, resource);
+      if (recovery) card.append(globalScope.createTabletopActionArea({ secondary: [recovery] }));
+    }
     if (active) {
       const reaction = definition.zeroHpReaction;
       if (reaction) {
@@ -757,8 +777,8 @@
     const details = ending && !definition.restart ? null : mode.getStateStartDetails(id);
     const level = definition.start?.restoreWithSlot;
     const source = definition.start?.restoreWith;
-    // 不能施法只阻止啟動，不妨礙獨立的法術位兌換。
-    const resource = active || ((level || source) && !details.resource) ? stateResource(definition) : details.resource;
+    // 暫時無法啟動不妨礙獨立的法術位或資源兌換。
+    const resource = active || ((level || source || isUserClassState(definition)) && !details.resource) ? stateResource(definition) : details.resource;
     const status = [];
     if (active) status.push(definition.activeLabel);
     else if (resource) status.push(costText(resource, details.groups, definition.ward));
@@ -786,13 +806,8 @@
         return current?.start?.restoreWithSlot === level && current.start.exactSlot === definition.start.exactSlot && stateResource(current);
       }, { exactSlot: definition.start.exactSlot }));
     }
-    if (source && resource) {
-      const recovery = globalScope.TabletopActions.resourceRecoveryAction(resource, source, () => {
-        const current = mode.getStateDefinitions().find(state => state.id === id);
-        return current?.start?.restoreWith === source && current.start.restoreCost === definition.start.restoreCost && stateResource(current);
-      }, id, definition.start.restoreCost);
-      if (recovery) secondary.push(recovery);
-    }
+    const recovery = stateRecoveryAction(definition, resource);
+    if (recovery) secondary.push(recovery);
     description.append(globalScope.createTabletopActionArea({
       primary: ending ? activeButton(definition) : startButton(definition, details),
       status, secondary, end: ending

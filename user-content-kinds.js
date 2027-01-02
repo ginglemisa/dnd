@@ -105,9 +105,10 @@ const createUserContentKinds = ({
   //   features: [{ n, level（只能是該職業的子職能力等級）, name（空字串＝補充段落）, text（≤1000，全部合計 ≤4000）,
   //     summary?（跑團摘要 ≤120）, hints?: [{ panels, text?, group?, modeCondition?, while? 或 unless? }]（單筆可用 hint）, grants?, hideGrantLine?,
   //     resource?: { uses（normalizeSubclassResource 驗證上限規則）,
-  //       recover: { short: 0|1|"all", byLevel?: [{ level（比能力等級高）, short: 0|1|"all" }]（最多 3 段，依等級排） }, label?, pool?: true（點數池） },
+  //       recover: { short: 0|1|"all", byLevel?: [{ level（比能力等級高）, short: 0|1|"all" }]（最多 3 段，依等級排） }, label?, pool?: true（點數池）,
+  //       restoreUse?（從 feature 或 class 恢復 1 次。點數池必填 cost，次數資源省略 cost） },
   //     actionSeq?（按鈕序號只增不減）, actions?: [{ n, mode, label, level（不低於能力等級）, dice?,
-  //       use?: { from: "self"|"feature"|"class", n?（feature：同子職哪一項能力）, key?（class：職業資源 key）, cost?（1～5，只有點數池） } }] }] }
+  //       use?: { from: "self"|"feature"|"class", n?（feature：同子職哪一項能力）, key?（class：職業資源 key）, cost?（1～99，只有點數池） } }] }] }
   // 等級表與分段恢復用陣列、不用「等級 → 值」的物件：舊版網站把不認得的欄位原樣保存時，物件的鍵只收英文字母開頭的（cloneExtra），數字鍵會讓整份被拒。
   // 補充段落沒有提示、給予、資源與按鈕。共用資源池＝別項能力的按鈕扣「擁有它的那一項」的資源（from: "feature"），資源 key 只有 <能力 ID>-r 一種。
   // 跑團按鈕也能用 { from: "spellSlot", minLevel: 1～9 }，由玩家在使用時選一個法術位。
@@ -124,7 +125,7 @@ const createUserContentKinds = ({
   //   每級數字只寫有變的等級、等級遞增、數字不能變少（用陣列不用物件：舊版網站原樣保存時數字鍵會讓整份被拒）。法術位不存，照兼職施法者表算。
   //   B2 以前的網站把它當成不認得的欄位原樣保存（那邊的角色不會施法），所以不加內容庫版本。
   const SUBCLASS_LIMITS = Object.freeze({ subclasses: 24, perClass: 8, features: 20, name: 16, shortName: 4, featureText: 2000, subclassText: 10000, summary: 120, hints: 8, featureSeq: 999,
-    tableColumns: 3, tableLabel: 6, tableNumber: 99, tableDiceCount: 20, tableSeq: 999, actionsPerFeature: 3, actionsPerSubclass: 30, actionSeq: 999, recoverStages: 3, poolCost: 5,
+    tableColumns: 3, tableLabel: 6, tableNumber: 99, tableDiceCount: 20, tableSeq: 999, actionsPerFeature: 3, actionsPerSubclass: 30, actionSeq: 999, recoverStages: 3, poolCost: 99,
     intro: 600, optionText: 1000, optionTextTotal: 12000, singleOptions: [2, 4], learnOptions: [2, 30], itemSeq: 999 });
   const SUBCLASS_ID_PATTERN = /^user-sc-[a-z0-9]{8}$/u;
   const USER_CLASS_ID_PATTERN = /^user-cl-[a-z0-9]{8}$/u;
@@ -170,9 +171,9 @@ const createUserContentKinds = ({
   // 一筆 = 一個作品：{ id: user-co-<8 碼>, kind: invocation|metamagic, name, text,
   //   魔能祈喚另有 prereq?: { level?, invocation?（內建名稱或 user-co-…） }、spell?: { id, use: at-will|once }、summary?、hints?、grants?（只收固定值）、
   //   hideGrantLine?、actionSeq?、actions?: [{ n, mode, label, dice? }]（最多 3 個，不扣資源）；
-  //   超魔法另有 cost（1～5 術法點，必填）、dice?（使用時擲）}。kind 決定職業（建立後無法變更），不另存職業。
+  //   超魔法另有 cost（1～99 術法點，必填）、dice?（使用時擲）}。kind 決定職業（建立後無法變更），不另存職業。
   // 角色勾的存在 __userClassOptions：{ invocations?: [作品 ID…], metamagic?: [作品 ID…] }（照勾選先後），職業頁的勾選框只是鏡像。
-  const CLASS_OPTION_LIMITS = Object.freeze({ options: 40, text: 1500, editText: 1500, actions: 3, actionSeq: 999, cost: 5 });
+  const CLASS_OPTION_LIMITS = Object.freeze({ options: 40, text: 1500, editText: 1500, actions: 3, actionSeq: 999, cost: SUBCLASS_LIMITS.poolCost });
   const CLASS_OPTION_ADD_LIMITS = Object.freeze({ invocation: 30, metamagic: 10 });
   const CLASS_OPTION_ID_PATTERN = /^user-co-[a-z0-9]{8}$/u;
   // 種類 → 職業、名稱、角色欄位的清單、可以選的最低職業等級（超魔法同內建，術士 2 級起）。
@@ -223,12 +224,12 @@ const createUserContentKinds = ({
   //     { from: "feature", n } 掛的自訂子職第 n 項能力的資源,
   //   panels?: ["spells"]（跑團的庫區塊也放在法術頁）, optionSeq, options }
   // 一個選項：{ n, name（同庫不重名）, text, summary?, hints?, grants?（只收固定值）, hideGrantLine?, spells?、spellSeq?、spellAbility?,
-  //   prereq?: { level?, option?（同庫另一個選項的 n） }, use?: { cost?（1～5）, dice? }（庫區塊卡片上的「使用」）,
+  //   prereq?: { level?, option?（同庫另一個選項的 n） }, use?: { cost?（1～99）, dice? }（庫區塊卡片上的「使用」）,
   //   actionSeq?, actions?: [{ n, mode, label, dice?, cost? }]（動作分頁的按鈕，最多 3 個）, repeatable?: true, repeatNote?: { label（1～8 字） } }
   // 選項 ID 是 <庫 ID>-o<n>；可以重複選的第 2 次起是 <選項 ID>@<k>（選取 ID）。角色勾的存在 __userClassOptions.libraries[庫 ID]（照勾選先後），
   // 每一次的玩家選（給予法術、備註 note）存在 __userContentPicks[選取 ID]。物件鍵只用英文（舊版頁面把不認得的種類原樣保存）。
   const OPTION_LIBRARY_LIMITS = Object.freeze({ libraries: 8, options: 40, name: 16, shortName: 2, intro: 600, text: 1000, textTotal: 12000, summary: 120,
-    picksRows: 20, picksMax: 30, actions: 3, cost: 5, spells: GRANTED_SPELL_MAX.option, note: 20, noteLabel: 8, optionSeq: 999, actionSeq: 999, attachId: 80, resourceLabel: 6,
+    picksRows: 20, picksMax: 30, actions: 3, cost: SUBCLASS_LIMITS.poolCost, spells: GRANTED_SPELL_MAX.option, note: 20, noteLabel: 8, optionSeq: 999, actionSeq: 999, attachId: 80, resourceLabel: 6,
     // 整個庫的合計（21.37 方案 E，容量）：跑團按鈕 20 個、給予法術 20 列。只擋新增（編輯視窗）；讀檔不擋，超過的舊資料照常讀得懂、可以編輯與刪除。
     libraryActions: 20, librarySpellRows: 20 });
   const OPTION_LIBRARY_ID_PATTERN = /^user-ol-[a-z0-9]{8}$/u;

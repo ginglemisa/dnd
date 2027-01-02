@@ -22,7 +22,7 @@ const createUserEditorClassOptions = ({
   fields: {
     foldEditor,
     readResolutionField, writeFailureMessage, counters, counter, createFieldErrorSummary, fieldMessages, setFieldMessage, textInput,
-    englishNameField, labeled, closeNameTips, attachNameTips, selectInput, choice, compactCheck, compactLine,
+    englishNameField, labeled, closeNameTips, attachNameTips, numberInput, selectInput, choice, compactCheck, compactLine,
     dicePreviewText
   },
   grantEditor: { grantExpanders, createGrantEditor, createWorkStateEditor },
@@ -131,11 +131,11 @@ const createUserEditorClassOptions = ({
         element("p", "user-content-note", "不符合條件時無法勾選；已勾選的會保留，但標示為「不生效」。其他條件（例如「一個傷害戲法」）請寫在說明中。"));
       content.appendChild(box);
     } else {
-      fields.cost = selectInput("user-co-cost", Array.from({ length: CLASS_OPTION_LIMITS.cost }, (_, index) => [String(index + 1), String(index + 1)]), String(draft.cost || 1));
+      fields.cost = numberInput("user-co-cost", draft.cost ?? 1, 1, CLASS_OPTION_LIMITS.cost);
       fields.cost.setAttribute("aria-label", "消耗幾點術法點");
-      // 小型下拉（.user-content-compact），「消耗［2］點術法點」同一行。
       const costRow = element("div", "user-content-compact user-class-option-cost");
-      costRow.appendChild(compactLine("消耗", fields.cost, element("span", "user-content-choice-text", `點術法點（1～${CLASS_OPTION_LIMITS.cost}）`)).line);
+      costRow.appendChild(compactLine("消耗", fields.cost, element("span", "user-content-choice-text", `點術法點（1～${CLASS_OPTION_LIMITS.cost}）`),
+        fieldMessages.get(fields.cost)).line);
       content.appendChild(costRow);
     }
 
@@ -411,6 +411,9 @@ const createUserEditorClassOptions = ({
         if (actionSeq > 0) option.actionSeq = actionSeq;
       } else {
         option.cost = Number(fields.cost.value);
+        if (!Number.isInteger(option.cost) || option.cost < 1 || option.cost > CLASS_OPTION_LIMITS.cost) {
+          flag(`請填寫 1～${CLASS_OPTION_LIMITS.cost} 的整數。`, fields.cost);
+        }
         Object.assign(option, readResolutionField(useResolutionEditor, flag));
         const diceText = stripControls(fields.dice.value).trim();
         if (diceText) {

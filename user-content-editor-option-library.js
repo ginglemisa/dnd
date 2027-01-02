@@ -442,7 +442,8 @@ const createUserEditorOptionLibrary = ({
     fields.shortRest.setAttribute("aria-label", "短休");
     fields.longRest.setAttribute("aria-label", "長休");
     const recoverLine = compactLine("短休", fields.shortRest, element("span", "user-content-line__label option-library-form__long-label", "長休"), fields.longRest);
-    const pool = choice("checkbox", { id: "user-ol-resource-pool", checked: resource0?.pool === true, text: "改用點數計算。跑團時顯示剩餘點數，每次使用可以扣 1～5 點。" });
+    const pool = choice("checkbox", { id: "user-ol-resource-pool", checked: resource0?.pool === true,
+      text: `改用點數計算。跑團時顯示剩餘點數，每次使用可以扣 1～${OPTION_LIBRARY_LIMITS.cost} 點。` });
     const resourceFields = element("div", "user-content-resource-fields");
     const combined = createCombinedUsesEditor("user-ol-resource-combined", uses0, editorTable, () => attachKind === "feat");
     const usesFormula = globalScope.UserFormulaEditor.uses("user-ol-uses-formula", uses0);
@@ -493,7 +494,7 @@ const createUserEditorOptionLibrary = ({
     attachFieldMessage(spendChoices.library.input);
     const spendTitle = element("p", "option-library-form__subtitle", "使用時消耗的資源");
     const spendMessage = fieldMessages.get(spendChoices.library.input);
-    const spendNote = element("p", "user-content-note", "請在各選項的「使用」中設定每次消耗的點數。");
+    const spendNote = element("p", "user-content-note", "在各選項的「使用」或快捷按鈕設定每次消耗量，填 0 表示不消耗。");
     const panelsTitle = element("p", "option-library-form__subtitle", "跑團");
     const panelsNote = element("p", "user-content-note");
     const alsoSpells = choice("checkbox", { id: "user-ol-panels-spells", checked: Boolean(draft.panels?.includes("spells")), text: "同時顯示在跑團模式的法術頁" });
@@ -533,7 +534,7 @@ const createUserEditorOptionLibrary = ({
     Object.values(spendChoices).forEach(item => item.input.addEventListener("change", syncSpend));
     [classResourceSelect, featureResourceSelect, pool.input].forEach(input => input.addEventListener("change", syncSpend));
     fields.name.addEventListener("input", syncSpend);
-    // 扣的資源是不是點數池（點數池一次可以扣 1～5 點；次數類一次扣 1 次）。
+    // 點數池可指定每次扣幾點，次數類一次只扣 1 次。
     function spendIsPoints() {
       const value = spendValue();
       if (value === "library") return pool.input.checked;
@@ -547,13 +548,17 @@ const createUserEditorOptionLibrary = ({
       }
       return false;
     }
-    // 扣幾點的下拉：點數池 1～5 點，次數類只有 1 次。
-    function syncCostSelect(select) {
-      const points = spendIsPoints();
-      const current = Number(select.value) || 0;
-      const max = points ? OPTION_LIBRARY_LIMITS.cost : 1;
-      select.replaceChildren(new Option("不消耗", "0"), ...Array.from({ length: max }, (_, index) => new Option(`扣 ${index + 1} ${points ? "點" : "次"}`, String(index + 1))));
-      select.value = String(Math.min(current, max));
+    function syncCost(input, label, points) {
+      input.disabled = !label;
+      input.max = points ? String(OPTION_LIBRARY_LIMITS.cost) : "1";
+    }
+    function readCost(input, flag) {
+      if (input.disabled) return 0;
+      const amount = Number(input.value);
+      if (input.validity.badInput || !Number.isInteger(amount) || amount < 0 || amount > Number(input.max)) {
+        flag(`請填寫 0～${input.max} 的整數，0 表示不消耗。`, input, false, "消耗資源");
+      }
+      return amount;
     }
     // 「使用」扣的資源名稱（選項的「扣 [N] 點○○」）；不扣時空字串。
     function spendLabel() {
@@ -714,10 +719,8 @@ const createUserEditorOptionLibrary = ({
       // 使用（扣幾點、骰式）。
       const useFieldBox = element("fieldset", "user-content-box user-content-compact");
       useFieldBox.appendChild(element("legend", "", "使用（選填）"));
-      row.cost = selectInput(`user-ol-o${index}-cost`, [["0", "不消耗"], ...Array.from({ length: OPTION_LIBRARY_LIMITS.cost }, (_, costIndex) => [String(costIndex + 1), `扣 ${costIndex + 1} 點`])],
-        String(value.use?.cost || 0));
-      row.cost.setAttribute("aria-label", "每次消耗幾點");
-      attachFieldMessage(row.cost);
+      row.cost = numberInput(`user-ol-o${index}-cost`, value.use?.cost ?? 0, 0, OPTION_LIBRARY_LIMITS.cost);
+      row.cost.setAttribute("aria-label", "每次消耗量");
       const costUnit = element("span", "user-content-choice-text", "");
       row.dice = textInput(`user-ol-o${index}-dice`, value.use?.dice || "", DICE_TEMPLATE_MAX_LENGTH, { truncate: false });
       row.dice.spellcheck = false;
@@ -739,15 +742,19 @@ const createUserEditorOptionLibrary = ({
       useFieldBox.append(compactLine("扣", row.cost, costUnit, fieldMessages.get(row.cost)).line, costNote, diceField, row.useResolutionEditor.element);
       row.onSpendChange = () => {
         const label = spendLabel();
-        syncCostSelect(row.cost);
-        row.actionRows?.forEach(item => syncCostSelect(item.cost));
-        row.cost.disabled = !label;
-        costUnit.textContent = label;
-        costNote.textContent = label ? "" : "要消耗點數，請先在「跑團使用設定」選擇資源。";
-        costNote.hidden = Boolean(label);
+        const points = spendIsPoints();
+        const unit = points ? "點" : "次";
+        syncCost(row.cost, label, points);
+        row.actionRows.forEach(item => {
+          syncCost(item.cost, label, points);
+          item.costLabel.textContent = label ? `消耗資源（0～${item.cost.max} ${unit}）` : "消耗資源";
+          item.upgrades.sync();
+        });
+        costUnit.textContent = label ? `${unit}${label}` : "";
+        costNote.textContent = label ? `每次可扣 0～${row.cost.max} ${unit}，填 0 表示不消耗。` : "要消耗資源，請先在「跑團使用設定」選擇資源。";
         row.syncTitle();
       };
-      row.cost.addEventListener("change", row.syncTitle);
+      row.cost.addEventListener("input", () => row.syncTitle());
       // 跑團提示、給予、給予法術（共用元件）。
       row.hintEditor = createHintEditor({ prefix: `user-ol-o${index}-hint`, nextIndex, value, tipsGrantKeys: () => row.grantEditor?.keys() || [], tipsContext: editorContext, titleName: "這個選項的名稱", stateChoices: libraryStateChoices });
       row.grantEditor = createGrantEditor({ prefix: `user-ol-o${index}`, nextIndex, grants0: value.grants || {}, hideGrantLine: value.hideGrantLine === true,
@@ -781,8 +788,6 @@ const createUserEditorOptionLibrary = ({
         syncPools();
         actionCount.textContent = ` ${row.actionRows.length}／${OPTION_LIBRARY_LIMITS.actions}`;
         row.actionRows.forEach(item => {
-          item.cost.disabled = !spendLabel();
-          item.upgrades.sync();
           item.legend.textContent = `按鈕 ${row.actionRows.indexOf(item) + 1}`;
         });
       };
@@ -795,8 +800,8 @@ const createUserEditorOptionLibrary = ({
         const label = textInput(`user-ol-o${index}-a${actionIndex}-label`, current.label, OPTION_LIBRARY_LIMITS.name);
         const dice = textInput(`user-ol-o${index}-a${actionIndex}-dice`, current.dice || "", DICE_TEMPLATE_MAX_LENGTH, { truncate: false });
         dice.spellcheck = false;
-        const cost = selectInput(`user-ol-o${index}-a${actionIndex}-cost`, [["0", "不消耗"], ...Array.from({ length: OPTION_LIBRARY_LIMITS.cost }, (_, costIndex) => [String(costIndex + 1), `扣 ${costIndex + 1} 點`])],
-          String(current.cost || 0));
+        const cost = numberInput(`user-ol-o${index}-a${actionIndex}-cost`, current.cost ?? 0, 0, OPTION_LIBRARY_LIMITS.cost);
+        const costField = labeled("消耗資源", cost);
         const grid = element("div", "user-content-action-grid option-library-option__action-grid");
         const actionDiceField = labeled("骰式（選填）", dice);
         attachNameTips(actionDiceField, dice, { kind: "dice", context: editorContext });
@@ -809,15 +814,15 @@ const createUserEditorOptionLibrary = ({
         dice.addEventListener("input", updateActionPreview);
         dice.addEventListener("formula-preview", updateActionPreview);
         updateActionPreview();
-        grid.append(labeled("動作類型", mode), labeled("名稱", label, counter(label, () => OPTION_LIBRARY_LIMITS.name).output), actionDiceField, labeled("消耗資源", cost));
+        grid.append(labeled("動作類型", mode), labeled("名稱", label, counter(label, () => OPTION_LIBRARY_LIMITS.name).output), actionDiceField, costField);
         const remove = element("button", "user-content-item__remove", "移除這個按鈕");
         remove.type = "button";
         const resolutionEditor = globalScope.TabletopResolutionEditor.create(current.resolution);
         const upgrades = createActionUpgradesEditor({ prefix: `user-ol-o${index}-a${actionIndex}-upgrade`, action: current,
           start: row.prereqLevel, levelLabel: () => ["class", "subclass"].includes(attachKind) ? "職業幾級起生效" : "角色幾級起生效", editorContext,
           usesPoints: () => Boolean(spendLabel() && spendIsPoints() && Number(cost.value)), spendField: "消耗資源" });
-        cost.addEventListener("change", upgrades.sync);
-        const item = { n: current.n, legend, mode, label, dice, cost, resolutionEditor, upgrades,
+        cost.addEventListener("input", upgrades.sync);
+        const item = { n: current.n, legend, mode, label, dice, cost, costLabel: costField.querySelector("label"), resolutionEditor, upgrades,
           extras: extrasOf(action, ["n", "mode", "label", "dice", "cost", "resolution", "upgrades"]) };
         remove.addEventListener("click", () => {
           upgrades.detach();
@@ -829,7 +834,7 @@ const createUserEditorOptionLibrary = ({
         fieldset.append(legend, grid, resolutionEditor.element, upgrades.box, remove);
         actionList.appendChild(fieldset);
         row.actionRows.push(item);
-        syncCostSelect(cost);
+        if (focus) row.onSpendChange();
         syncActions();
         if (focus) mode.focus();
       };
@@ -1096,7 +1101,7 @@ const createUserEditorOptionLibrary = ({
           const noteLabel = stripControls(row.noteLabel.value).trim();
           if (noteLabel) option.repeatNote = { ...extrasOf(row.original?.repeatNote, ["label"]), label: noteLabel };
         }
-        const cost = row.cost.disabled ? 0 : Number(row.cost.value);
+        const cost = readCost(row.cost, flag);
         const diceText = stripControls(row.dice.value).trim();
         if (diceText) {
           const parsed = globalScope.UserFormulaEditor.diceCheck(row.dice) || parseDiceTemplate(diceText, context);
@@ -1122,7 +1127,7 @@ const createUserEditorOptionLibrary = ({
             const parsed = globalScope.UserFormulaEditor.diceCheck(item.dice) || parseDiceTemplate(actionDice, context);
             if (!parsed.ok) flag(parsed.error, item.dice, false, "按鈕骰式");
           }
-          const actionCost = item.cost.disabled ? 0 : Number(item.cost.value);
+          const actionCost = readCost(item.cost, flag);
           return { ...item.extras, n: item.n, mode: item.mode.value, label, ...(actionDice ? { dice: actionDice } : {}),
             ...(actionCost ? { cost: actionCost } : {}), ...readResolutionField(item.resolutionEditor, flag), ...item.upgrades.read(flag, context) };
         });

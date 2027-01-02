@@ -10,7 +10,7 @@ const createUserContentWrites = ({
     isUserBackgroundId, CLASS_OPTION_ADD_LIMITS
   },
   common: { copyState, extrasOf },
-  classValidation: { classSubclassResource, subclassActionUseValid, classCanCast, normalizeClass },
+  classValidation: { classSubclassResource, featureResourceUses, subclassActionUseValid, classCanCast, normalizeClass },
   validation: { isBuiltInSpellName, normalizeSpell, optionLibraryClassReferenceProblem },
   ids: { createSpellId },
   characterClasses: { builtinClassEntries },
@@ -31,7 +31,7 @@ const createUserContentWrites = ({
   function classResourceConflicts(library, record) {
     const children = library.subclasses.filter(item => item.class === record.id);
     const conflicts = children.flatMap(subclass => subclass.features.flatMap(feature => {
-      const referenced = [...(feature.actions || []), { use: feature.state?.start?.use, level: feature.level }]
+      const referenced = featureResourceUses(feature)
         .filter(action => action.use?.from === "class" && !subclassActionUseValid(subclass, feature, action, record));
       return [...new Set(referenced.map(action => action.use.key))].map(key => ({
         kind: "subclasses", name: subclass.name, detail: feature.name, key

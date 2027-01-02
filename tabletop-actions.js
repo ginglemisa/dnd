@@ -1637,17 +1637,15 @@
         status: disabled ? `已有 ${target} 次以上` : "擲先攻時使用"
       });
     }
-    if (option.restoreWith && resource.remaining < resource.maximum) {
+    const source = option.restoreWith || resource.restoreWith;
+    if (source && resource.remaining < resource.maximum) {
       const opened = currentMode;
-      const recovery = resourceRecoveryAction(resource, option.restoreWith, () => {
+      const cost = option.restoreWith ? option.restoreCost : resource.restoreCost;
+      const recovery = resourceRecoveryAction(resource, source, () => {
         const current = getModeOptionSet(opened).visible.find(item => item.preferenceKey === option.preferenceKey);
-        return current?.restoreWith === option.restoreWith && current.restoreCost === option.restoreCost && getActionResourceState(current);
-      }, option.key, option.restoreCost);
-      if (recovery) secondary.push(recovery);
-    }
-    if (resource.restoreWith) {
-      const recovery = resourceRecoveryAction(resource, resource.restoreWith,
-        () => getActionResourceState(option), option.key, resource.restoreCost);
+        if (!current || current.restoreWith !== option.restoreWith || current.restoreCost !== option.restoreCost) return null;
+        return getActionResourceState(current);
+      }, option.key, cost);
       if (recovery) secondary.push(recovery);
     }
     return secondary;
@@ -1914,7 +1912,7 @@
         : !rage ? "" : spent >= spec.maximum ? "持久狂暴已用過，長休後可再用。"
         : !rageSpent ? "狂暴次數已滿，無須恢復。" : "",
       // 次數類只允許已核對的職業狀態選項改變消耗，一般按鈕仍扣 1 次。
-      cost: Math.min(points && option.userFeature ? 99 : points && option.recoveryCost ? 9 : 5,
+      cost: Math.min(points && (option.userFeature || option.userClassOption || option.userLibraryOption) ? 99 : points && option.recoveryCost ? 9 : 5,
         Math.max(1, Number.parseInt(points ? option.resourceCost : option.stateChoiceCost, 10) || 1)),
       ...(spec.restoreWith ? { restoreWith: spec.restoreWith, restoreCost: spec.restoreCost } : {}),
       points,
@@ -2269,15 +2267,18 @@
   }
 
   // 動作和持續狀態共用次數兌換。只恢復次數，不代替玩家啟動或重設狀態。
-  function resourceRecoveryAction(pool, sourceKey, readCurrentPool, variantKey, cost = 1) {
+  function resourceRecoveryAction(pool, sourceKey, readCurrentPool, variantKey, cost) {
     const mode = globalScope.TabletopMode;
     const sourceOption = { resourceKey: sourceKey, resourceCost: cost, classEffect: true, recoveryCost: true,
       ...(pool?.restoreWith ? { userFeature: pool.key } : {}) };
     const source = getActionResourceState(sourceOption);
     if (source?.kind !== "stored" || pool?.kind !== "stored" || source.key === pool.key || pool.remaining >= pool.maximum
-      || (pool.restoreWith && (!source.points || source.cost !== cost))) return null;
+      || (pool.restoreWith && (pool.points || pool.restoreWith !== source.key || pool.restoreCost !== cost
+        || source.points !== (cost !== undefined) || source.cost !== (cost ?? 1)))) return null;
     const unit = source.points ? "點" : "次";
+    const disabled = Boolean(source.unavailable) || source.remaining < source.cost;
     async function restore(trigger) {
+      if (disabled) return;
       const label = pool.label;
       const snapshot = (target, from) => JSON.stringify([globalScope.WorkspaceCharacters?.getActive?.()?.id, target, from]);
       const before = snapshot(pool, source);
@@ -2289,18 +2290,25 @@
         title: "恢復" + label + "？", trigger, cancelLabel: "取消", confirmLabel: "恢復 1 次",
         message: `消耗 ${source.cost} ${unit}${source.label}（${source.remaining} → ${source.remaining - source.cost}）。${source.points && !pool.restoreWith ? "無須動作，" : ""}只恢復使用次數，不發動${label}。`
       })) return;
-      if (before !== snapshot(readCurrentPool(), getActionResourceState(sourceOption))
-        || !consumeActionResource(sourceOption, { deferUpdate: true })) return warn();
-      if (!mode.setBuiltInResourceSpent(pool.key, pool.maximum - pool.remaining - 1, pool.maximum)) {
-        mode.setBuiltInResourceSpent(source.key, source.maximum - source.remaining, source.maximum, { silent: true });
-        return warn();
-      }
+      // 房規的兩筆資源一起存檔。第二筆扣寫失敗時先還原暫扣，寫入工作區失敗則由角色交易復原。
+      const apply = () => {
+        if (before !== snapshot(readCurrentPool(), getActionResourceState(sourceOption))
+          || !consumeActionResource(sourceOption, { deferUpdate: true })) return { ok: false, reason: "changed" };
+        if (!mode.setBuiltInResourceSpent(pool.key, pool.maximum - pool.remaining - 1, pool.maximum)) {
+          mode.setBuiltInResourceSpent(source.key, source.maximum - source.remaining, source.maximum, { silent: true });
+          return { ok: false, reason: "changed" };
+        }
+        return { ok: true };
+      };
+      const result = pool.restoreWith ? await globalScope.runCharacterTransaction(apply, { allowShare: true }) : apply();
+      if (result?.reason === "changed") return warn();
+      if (!result?.ok) return globalScope.AppDialog.notify("無法儲存這次兌換，未消耗資源。請重試。", { tone: "warning" });
       globalScope.AppDialog.notify(label + "已恢復 1 次。", { variant });
     }
     return {
       button: {
         label: "恢復 1 次", ariaLabel: `恢復 1 次，花 ${source.cost} ${unit}${source.label}恢復${pool.label}（${source.label}剩 ${source.remaining} ${unit}）`,
-        disabled: source.remaining < source.cost, run: restore
+        disabled, run: restore
       },
       status: `消耗 ${source.cost} ${unit}${source.label} · 剩餘 ${source.remaining}/${source.maximum}`
     };

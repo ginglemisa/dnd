@@ -10,7 +10,7 @@ const createUserContentMerge = ({
     itemId, itemName, IMPLEMENTED_KINDS, READ_COUNT_LIMITS, subclassFeatureId
   },
   common: { nameBase, classLabel, copyState, tabletopHints },
-  classValidation: { classCraftingTemplates },
+  classValidation: { classCraftingTemplates, featureResourceUses },
   creatureValidation: { creatureNameProblem },
   itemValidation: { isBuiltinItemName },
   validation: { isBuiltInSpellName, spellClassesInOrder, inspectLibrary },
@@ -95,12 +95,10 @@ const createUserContentMerge = ({
     const classId = classes.get(subclass.class);
     if (!classId || classId === subclass.class) return subclass;
     const copy = { ...copyState(subclass), class: classId };
-    const remapUse = use => {
-      if (use?.from === "class") use.key = remapClassResource(use.key, classes);
-    };
     copy.features.forEach(feature => {
-      (feature.actions || []).forEach(action => remapUse(action.use));
-      remapUse(feature.state?.start?.use);
+      for (const { use } of featureResourceUses(feature)) {
+        if (use?.from === "class") use.key = remapClassResource(use.key, classes);
+      }
     });
     return copy;
   }

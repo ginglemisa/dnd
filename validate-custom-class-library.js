@@ -1011,7 +1011,9 @@ require("./tools/regression-formula-links").verifyFormulaLinks({ api, context, o
   invalidState({ start: { use: { from: "feature", n: 2, cost: 1 } } });
   invalidState({ start: { use: { from: "feature", n: 9 } } });
   invalidState({ start: { use: { from: "feature", n: 1, cost: 0 } } });
-  invalidState({ start: { use: { from: "feature", n: 1, cost: 6 } } });
+  invalidState({ start: { use: { from: "feature", n: 1, cost: 100 } } });
+  assert.equal(inspect({ ...pack, classes: [{ ...stateful, features: [poolOwner, { ...aura,
+    state: { ...state, start: { use: { from: "feature", n: 1, cost: 99 } } } }, simpleState] }] }).status, "ok");
   bad([{ ...poolOwner, level: 4 }, aura]);
   bad([record.features[0], aura]);
   bad([poolOwner, { ...aura, hint: { ...aura.hint, while: childStateId } }]);
@@ -1237,7 +1239,8 @@ require("./tools/regression-formula-links").verifyFormulaLinks({ api, context, o
   assert.equal(edit(features => { features[0].resource.uses = { kind: "formula", value: "{職業等級}" }; }).path, "classes[0]");
   assert.equal(edit(features => { features[0].resource.recover.byLevel.push({ level: 17, short: "all" }); }).path, "classes[0]");
   assert.equal(edit(features => { features[0].level = 4; }).path, "classes[0]");
-  assert.equal(edit(features => { features[1].actions[0].use.cost = 6; }).path, "classes[0]");
+  assert.equal(edit(features => { features[1].actions[0].use.cost = 99; }).status, "ok");
+  assert.equal(edit(features => { features[1].actions[0].use.cost = 100; }).path, "classes[0]");
   assert.equal(edit(features => { features[1].actions[0].dice = "{職業等級}d6+20d6+20d6+20d6+20d6+20d6"; }).path, "classes[0]");
   assert.equal(edit(features => { features[1].actions.push({ n: 6, level: 3, mode: "action", label: "第四個" }); }).path, "classes[0]");
   assert.equal(edit(features => { delete features[0].actions; }).library.classes[0].features[0].actionSeq, 9);
@@ -1686,9 +1689,9 @@ require("./tools/regression-formula-links").verifyFormulaLinks({ api, context, o
   assert.equal(revise({}, ability => { delete ability.deployable.expiry; }).path, "classes[0]");
   assert.equal(revise({}, ability => { delete ability.resource; }).path, "classes[0]");
   assert.equal(revise({ deployCost: 0 }, ability => { delete ability.resource; }).status, "ok");
-  assert.equal(revise({ deployCost: 5, commandCost: 5 }, ability => { ability.resource.pool = true; }).status, "ok");
-  assert.equal(revise({ deployCost: 6 }, ability => { ability.resource.pool = true; }).path, "classes[0]");
-  assert.equal(revise({ commandCost: 6 }, ability => { ability.resource.pool = true; }).path, "classes[0]");
+  assert.equal(revise({ deployCost: 99, commandCost: 99 }, ability => { ability.resource.pool = true; }).status, "ok");
+  assert.equal(revise({ deployCost: 100 }, ability => { ability.resource.pool = true; }).path, "classes[0]");
+  assert.equal(revise({ commandCost: 100 }, ability => { ability.resource.pool = true; }).path, "classes[0]");
   assert.equal(revise({ growth }).path, "classes[0]", "舊砲台形狀不接受成長欄");
   assert.equal(revise({ kind: "companion", growth: { hpPerLevel: 0, armor: "template", attack: "template" } }).status, "ok");
   assert.equal(revise({ kind: "companion", growth: { ...growth, commandUses: 1, attack: "proficiency" } }).status, "ok");
@@ -1847,13 +1850,87 @@ const bundle = { version: 2, optionLibraries: [optionLibrary], subclasses: [subc
   assert.equal(replace(bundle).ok, true, "a child and its library can be restored without altering the parent's resource");
   const pointClass = own(record);
   pointClass.features[0].resource.pool = true;
-  const pointLibrary = { ...optionLibrary, options: [{ ...optionLibrary.options[0], use: { cost: 2 } }] };
+  const pointLibrary = { ...optionLibrary, options: [{ ...optionLibrary.options[0], use: { cost: 99 } }] };
   const pointBundle = { ...bundle, classes: [pointClass], optionLibraries: [pointLibrary] };
   assert.equal(replace(pointBundle).ok, true);
   const incompatible = own(api.saveClass(inside(record)));
   assert.equal(incompatible.reason, "resourceInUse");
   assert.deepEqual(incompatible.conflicts.map(item => item.name), [optionLibrary.name]);
   assert.equal(inspect({ ...pointBundle, classes: [record] }).path, "optionLibraries[0].spend.key");
+}
+
+{
+  // 子職只在兌換時引用主職，不讓按鈕或狀態的引用掩蓋漏查的 restoreUse。
+  const once = { uses: { kind: "fixed", count: 1 }, recover: { short: 0 } };
+  const exchange = (restoreUse, classId = ownerId) => ({ version: api.VERSION, subclasses: [{ ...subclass, class: classId,
+    features: [{ n: 1, level: 3, name: "潮息", text: "恢復一次。", resource: { ...once, restoreUse } }] }] });
+  const count = { from: "class", key: resourceKey };
+  const points = { ...count, cost: 7, future: "保留" };
+  const sorcery = { from: "class", key: "sorcerer-sorcery-points" };
+  const inspiration = { from: "class", key: "bard-inspiration" };
+  assert.equal(inspect(exchange({ ...sorcery, cost: 99 }, "sorcerer")).status, "ok");
+  assert.equal(inspect(exchange(inspiration, "bard")).status, "ok");
+  for (const use of [sorcery, { ...sorcery, cost: 0 }, { ...sorcery, cost: 100 }, { ...sorcery, maxCost: 7 },
+    inspiration, { from: "self" }, { from: "feature", n: 1 }, { from: "feature", n: 2 }]) {
+    assert.equal(inspect(exchange(use, "sorcerer")).path, "subclasses[0]", JSON.stringify(use));
+  }
+  assert.equal(inspect(exchange({ ...inspiration, cost: 1 }, "bard")).status, "invalid");
+  assert.equal(inspect(exchange({ ...count, key: "user-cl-other001-f1-r" })).status, "invalid", "暫缺主職仍須對應所屬職業");
+  const local = exchange({ from: "feature", n: 2 }, "bard");
+  local.subclasses[0].featureSeq = 2;
+  local.subclasses[0].features.push({ n: 2, level: 3, name: "潮歌", text: "消耗一次。", resource: once });
+  assert.equal(inspect(local).status, "ok", "同一作品的兩個次數資源可以一換一");
+  const [target, source] = local.subclasses[0].features;
+  source.level = 6;
+  assert.equal(inspect(local).status, "invalid", "不得引用尚未取得的能力");
+  source.level = 3;
+  source.resource = { ...once, pool: true };
+  assert.equal(inspect(local).status, "invalid", "點數來源不可省略 cost");
+  target.resource.restoreUse.cost = 1;
+  assert.equal(inspect(local).status, "ok", "保留同一作品原有的點數兌換");
+  target.resource.pool = true;
+  assert.equal(inspect(local).status, "invalid", "兌換只能恢復次數");
+
+  const pointClass = own(record);
+  pointClass.features[0].resource.pool = true;
+  for (const [use, parent, wrongType] of [[count, record, pointClass], [points, pointClass, record]]) {
+    const missing = exchange(use);
+    assert.equal(replace(missing).ok, true);
+    assert.deepEqual(own(api.getLibrary()).subclasses, missing.subclasses, "主職暫缺時保留來源、費用及額外資料");
+    assert.equal(api.saveClass(inside(parent)).ok, true);
+    const renamed = own(parent);
+    renamed.features[0].name = "迴潮";
+    assert.equal(api.saveClass(inside(renamed)).ok, true);
+    assert.deepEqual(own(api.getLibrary()).subclasses, missing.subclasses, "來源改名仍沿用原編號");
+    const privateSource = own(renamed);
+    delete privateSource.features[0].resource.shareWithSubclass;
+    const before = stored;
+    for (const changed of [wrongType, privateSource]) {
+      assert.equal(inspect({ ...missing, classes: [changed] }).path, "subclasses[0]");
+      const failed = own(api.saveClass(inside(changed)));
+      assert.equal(failed.reason, "resourceInUse");
+      assert.deepEqual(failed.conflicts.map(row => [row.name, row.key]), [[subclass.name, resourceKey]]);
+      assert.equal(stored, before);
+    }
+  }
+
+  const incoming = { ...exchange(points), classes: [pointClass] };
+  const plan = own(api.planMerge(inside({ ...incoming, classes: [{ ...pointClass, hitDie: 10 }] }), inside(incoming)));
+  assert.equal(plan.ok, true);
+  const copy = plan.library.subclasses.find(item => item.class !== ownerId);
+  assert.ok(copy, "主職撞號時須建立對應的子職副本");
+  assert.deepEqual(copy.features[0].resource.restoreUse, { ...points, key: copy.class + "-f1-r" }, "撞號時只改寫副本的主職來源");
+  assert.deepEqual(plan.library.subclasses.find(item => item.id === subclassId).features[0].resource.restoreUse, points);
+  assert.equal(inspect(plan.library).status, "ok");
+
+  const legacy = { ...optionLibrary, spend: { from: "library" }, resource: { ...once, label: "潮音" },
+    options: [{ ...optionLibrary.options[0], use: { cost: 5 } }] };
+  const options = () => inspect({ ...bundle, optionLibraries: [legacy] });
+  assert.equal(options().library.optionLibraries[0].options[0].use.cost, 5, "保留舊選項庫已有的固定消耗");
+  legacy.options[0].use.cost = 6;
+  assert.equal(options().path, "optionLibraries[0].spend.from", "新上限只適用點數池");
+  legacy.resource.pool = true;
+  assert.equal(options().status, "ok");
 }
 
 {

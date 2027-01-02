@@ -33,7 +33,7 @@ const createUserValidateClasses = ({
     "spells", "spellSeq", "spellAbility", "hideSpellLine", "transformation"]);
   // 一般單選的改選時機。綁定護甲另有裝備和休息條件。
   const OPTION_CHANGE_LABELS = Object.freeze({ rest: "短休或長休後", never: "選定後不能改選", longRest: "長休後", levelUp: "升級時", anytime: "隨時" });
-  // 子職按鈕可以扣的職業資源（規劃 21.18 使用者決定）：key 是職業內容檔的資源 key；次數類一次扣 1，點數池（kind: points）一次扣 1～5。
+  // 子職可以扣的職業資源：key 是職業內容檔的資源 key。次數類一次扣 1，點數池（kind: points）一次扣 1～99。
   // 名稱與種類一律讀職業內容檔（classSubclassResource），這裡只列開放哪幾個。
   const SUBCLASS_CLASS_RESOURCES = Object.freeze({
     barbarian: Object.freeze(["barbarian-rage"]),
@@ -156,8 +156,8 @@ const createUserValidateClasses = ({
       ...(recover.long ? { long: { ...recover.long } } : {})
     } };
     if (value.restoreUse !== undefined) {
-      const use = normalizeSubclassUse(value.restoreUse, feature, budget, 99);
-      if (value.pool || !use || use.from !== "feature" || use.cost === undefined) return null;
+      const use = normalizeSubclassUse(value.restoreUse, feature, budget);
+      if (value.pool || !use || use.from === "self" || use.maxCost !== undefined) return null;
       result.restoreUse = use;
     }
     if (recover.byLevel !== undefined) {
@@ -187,14 +187,14 @@ const createUserValidateClasses = ({
     return { ...result, ...extras };
   }
 
-  function normalizeSubclassUse(use, feature, budget, costLimit = SUBCLASS_LIMITS.poolCost, variable = true) {
+  function normalizeSubclassUse(use, feature, budget, variable = true) {
     const extras = takeExtras(use, ["from", "n", "key", "cost", ...(variable ? ["maxCost"] : [])], budget);
     if (!extras || !["self", "feature", "class"].includes(use.from)) return null;
     if ((use.from === "feature") !== (use.n !== undefined) || (use.from === "class") !== (use.key !== undefined)) return null;
     if (use.n !== undefined && (!Number.isInteger(use.n) || use.n === feature.n)) return null;
     if (use.key !== undefined && typeof use.key !== "string") return null;
-    if (use.cost !== undefined && !isInt(use.cost, 1, costLimit)) return null;
-    if (variable && use.maxCost !== undefined && (use.cost !== undefined || (!isInt(use.maxCost, 1, 99) && !formulaAmount(use.maxCost)))) return null;
+    if (use.cost !== undefined && !isInt(use.cost, 1, SUBCLASS_LIMITS.poolCost)) return null;
+    if (variable && use.maxCost !== undefined && (use.cost !== undefined || (!isInt(use.maxCost, 1, SUBCLASS_LIMITS.poolCost) && !formulaAmount(use.maxCost)))) return null;
     return { from: use.from, ...(use.n !== undefined ? { n: use.n } : {}), ...(use.key !== undefined ? { key: use.key } : {}),
       ...(use.cost !== undefined ? { cost: use.cost } : {}),
       ...(variable && use.maxCost !== undefined ? { maxCost: isPlainObject(use.maxCost) ? { ...use.maxCost } : use.maxCost } : {}), ...extras };
@@ -211,7 +211,7 @@ const createUserValidateClasses = ({
     if (value.start !== undefined) {
       const start = value.start;
       if (!isPlainObject(start) || Object.keys(start).length !== 1) return null;
-      const use = normalizeSubclassUse(start.use, feature, budget, SUBCLASS_LIMITS.poolCost, classState);
+      const use = normalizeSubclassUse(start.use, feature, budget, classState);
       if (!use) return null;
       normalized.start = { use };
     }
@@ -295,7 +295,15 @@ const createUserValidateClasses = ({
     if (use.from === "class") return classSubclassResource(subclass.class, use.key, customClass);
     return null;
   }
-  // 按鈕扣資源的對照：目標要存在、取得的等級不高於按鈕出現的等級、cost 只用在點數池。
+  // 驗證、主職編輯衝突與合併改編號共用這三個引用位置。只讀已知欄位，避免把動作的額外資料當成兌換設定。
+  function featureResourceUses(feature) {
+    return [
+      ...(feature.actions || []).map(({ use, level, upgrades }) => ({ use, level, upgrades })),
+      { use: feature.state?.start?.use, level: feature.level },
+      { use: feature.resource?.restoreUse, level: feature.level, restore: true }
+    ];
+  }
+  // 目標要存在、取得的等級不高於能力或按鈕出現的等級，cost 只用在點數池。
   const subclassActionUseValid = (subclass, feature, action, customClass) => {
     const changesCost = action.upgrades?.some(row => row.cost !== undefined);
     if (!action.use || action.use.from === "spellSlot") return !changesCost;
@@ -306,6 +314,8 @@ const createUserValidateClasses = ({
     }
     const target = subclassActionTarget(subclass, feature, action.use, customClass);
     if (!target || target.level > action.level) return false;
+    // 兌換必須明示點數成本。未帶 cost 只代表次數換次數，來源類型變更後不能改成扣 1 點。
+    if (action.restore) return target.points === (action.use.cost !== undefined);
     return (action.use.cost === undefined && action.use.maxCost === undefined && !changesCost) || target.points;
   };
 
@@ -586,9 +596,7 @@ const createUserValidateClasses = ({
       ...(table.length ? { table } : {}), ...(value.tableSeq !== undefined ? { tableSeq: value.tableSeq } : {}), ...(spellcasting ? { spellcasting } : {}), ...extras };
     // 按鈕扣的資源要對得上（同子職的另一項能力、開放的職業資源），整份看完才查；合計最多 30 個按鈕。
     if (features.reduce((count, feature) => count + (feature.actions?.length || 0), 0) > SUBCLASS_LIMITS.actionsPerSubclass) return null;
-    if (features.some(feature => (feature.actions || []).some(action => !subclassActionUseValid(subclass, feature, action, customClass)))) return null;
-    if (features.some(feature => !subclassActionUseValid(subclass, feature, { use: feature.state?.start?.use, level: feature.level }, customClass))) return null;
-    if (features.some(feature => !subclassActionUseValid(subclass, feature, { use: feature.resource?.restoreUse, level: feature.level }, customClass))) return null;
+    if (features.some(feature => featureResourceUses(feature).some(action => !subclassActionUseValid(subclass, feature, action, customClass)))) return null;
     return subclass;
   }
 
@@ -654,7 +662,7 @@ const createUserValidateClasses = ({
   const CLASS_COMPANION_MAX_HP_PER_LEVEL = 20;
   const CLASS_COMPANION_MAX_COMMAND_USES = 99;
   const CLASS_ENTITY_MAX = 3;
-  const CLASS_ENTITY_MAX_COST = 5;
+  const CLASS_ENTITY_MAX_COST = SUBCLASS_LIMITS.poolCost;
   const validClassEntityCreature = id => {
     if (typeof id !== "string") return false;
     // 作品只存引用。即使本機暫缺自創生物或 MM 包，也要能匯入與重存職業。
@@ -858,7 +866,7 @@ const createUserValidateClasses = ({
       if (source.resource !== undefined) {
         if (source.resource?.shareWithSubclass !== undefined && source.resource.shareWithSubclass !== true) return null;
         const resource = normalizeSubclassResource(source.resource, feature, table, budget);
-        if (!resource) return null;
+        if (!resource || resource.restoreUse?.from === "class") return null;
         feature.resource = resource;
       }
       if (source.deployable !== undefined) {
@@ -966,9 +974,7 @@ const createUserValidateClasses = ({
       subclassLevels: [...levels], spellcasting, featureSeq: value.featureSeq, features, ...(equipment ? { equipment } : {}),
       ...(table.length ? { table } : {}), ...(value.tableSeq !== undefined ? { tableSeq: value.tableSeq } : {}), ...extras };
     if (!validModeLinks(features, budget) || optionTotal > SUBCLASS_LIMITS.optionTextTotal || features.reduce((count, feature) => count + feature.text.length, 0) > CLASS_LIMITS.text
-      || features.some(feature => feature.actions?.some(action => !subclassActionUseValid(record, feature, action))
-        || !subclassActionUseValid(record, feature, { use: feature.state?.start?.use, level: feature.level }))) return null;
-    if (features.some(feature => !subclassActionUseValid(record, feature, { use: feature.resource?.restoreUse, level: feature.level }))) return null;
+      || features.some(feature => featureResourceUses(feature).some(action => !subclassActionUseValid(record, feature, action)))) return null;
     return record;
   }
 
@@ -987,7 +993,7 @@ const createUserValidateClasses = ({
     SUBCLASS_KEYS, SUBCLASS_CASTING_LIMITS, SUBCLASS_CASTING_ABILITIES, SUBCLASS_FEATURE_KEYS,
     validModeLinks, copySingleOptions, OPTION_CHANGE_LABELS, SUBCLASS_CLASS_RESOURCES, classSubclassResource, classSubclassResources,
     classCastsSpells, castingClassIds, spellListHasCantrips, normalizeSubclassTable, normalizeSubclassResource,
-    normalizeFeatureState, subclassActionTarget, subclassActionUseValid, optionSetCount, normalizeSubclass,
+    normalizeFeatureState, subclassActionTarget, featureResourceUses, subclassActionUseValid, optionSetCount, normalizeSubclass,
     CLASS_FEAT_TYPES, CLASS_ATTUNEMENT_LIMITS, CLASS_DYING_RESCUE_MAX_ITEMS, CLASS_DYING_RESCUE_MAX_HP,
     CLASS_CHARGE_CONVERSION_BANKS, CLASS_ALCHEMY_BANKS, CLASS_CHARGE_CONVERSION_MAX_LEVEL,
     CLASS_CHARGE_CONVERSION_MAX_AMOUNT, CLASS_SPELL_STORAGE_TARGETS, CLASS_SPELL_STORAGE_CASTING_TIMES,

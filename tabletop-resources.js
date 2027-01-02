@@ -156,14 +156,7 @@
       const actions = globalScope.TabletopActions;
       const read = () => actions.getActionResourceState({ resourceKey: key });
       const recovery = actions.resourceRecoveryAction(read(), restoreWith, read, key, restoreCost);
-      if (recovery) {
-        const button = createElement("button", "tabletop-compact-button", "花 " + restoreCost + " 點恢復 1 次");
-        button.type = "button";
-        button.disabled = recovery.button.disabled;
-        button.setAttribute("aria-label", recovery.button.ariaLabel);
-        button.addEventListener("click", () => recovery.button.run(button));
-        row.firstElementChild.append(button, createElement("p", "", recovery.status));
-      }
+      if (recovery) row.append(globalScope.createTabletopActionArea({ secondary: [recovery] }));
     }
     return row;
   }

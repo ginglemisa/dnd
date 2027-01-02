@@ -19,7 +19,7 @@ const createUserEditorActions = ({
   effects: { getUserTextValues, nameWord, element },
   fields: {
     foldEditor,
-    readResolutionField, counter, attachFieldMessage, setFieldMessage, textInput, numberInput, labeled, attachNameTips, selectInput,
+    readResolutionField, counter, fieldMessages, attachFieldMessage, setFieldMessage, textInput, numberInput, labeled, attachNameTips, selectInput,
     createCombinedUsesEditor, choice, compactCheck, compactLine, stripText, dicePreviewText
   },
   grantEditor: { createGrantEditor }
@@ -75,18 +75,37 @@ const createUserEditorActions = ({
     };
   }
 
+  // 啟動、使用和恢復都指向同一組能力序號或主職資源 key。
+  function useValue(use) {
+    if (!use) return "";
+    if (use.from === "feature") return "f:" + use.n;
+    if (use.from === "class") return "c:" + use.key;
+    return use.from;
+  }
+
+  function resourceUse(value) {
+    if (value === "self") return { from: "self" };
+    if (value.startsWith("f:")) return { from: "feature", n: Number(value.slice(2)) };
+    return { from: "class", key: value.slice(2) };
+  }
+
+  function readPointCost(input, flag) {
+    const amount = Number(input.value);
+    if (!Number.isInteger(amount) || amount < 1 || amount > SUBCLASS_LIMITS.poolCost) {
+      flag(`請填寫 1～${SUBCLASS_LIMITS.poolCost} 的整數。`, input);
+    }
+    return amount;
+  }
+
   // 開啟狀態與使用按鈕共用同一組資源選項與等級檢查。
   function createFeatureUseEditor(getTargets, fieldId, existingUse, label,
     { onChange, missingMessage = "這項資源已不在，請改選。", allowSpellSlot = false, ward = false } = {}) {
     const targetsForUse = () => [...getTargets(), ...(allowSpellSlot ? [{ value: "spellSlot", text: "法術位" }] : [])];
-    const initialUse = existingUse ? existingUse.from === "self" ? "self"
-      : existingUse.from === "feature" ? "f:" + existingUse.n
-        : existingUse.from === "spellSlot" ? "spellSlot" : "c:" + existingUse.key : "";
+    const initialUse = useValue(existingUse);
     const select = selectInput(fieldId("use"), [["", "不消耗"]], "");
     select.setAttribute("aria-label", label);
     const message = attachFieldMessage(select);
-    const cost = selectInput(fieldId("cost"), Array.from({ length: SUBCLASS_LIMITS.poolCost }, (_, offset) => [String(offset + 1), String(offset + 1)]),
-      String(existingUse?.cost || 1));
+    const cost = numberInput(fieldId("cost"), existingUse?.cost ?? 1, 1, SUBCLASS_LIMITS.poolCost);
     cost.setAttribute("aria-label", "消耗點數");
     const unit = element("span", "user-content-choice-text");
     const box = element("div", "user-content-choice-row user-subclass-action-use");
@@ -109,7 +128,7 @@ const createUserEditorActions = ({
       variable.input.addEventListener("change", () => { sync(); onChange?.(); });
     }
     if (minLevelField) box.appendChild(minLevelField);
-    if (message) box.appendChild(message);
+    box.append(message, fieldMessages.get(cost));
     let selected = initialUse;
     let points = false;
     select.addEventListener("change", () => { selected = select.value; sync(); onChange?.(); });
@@ -136,16 +155,17 @@ const createUserEditorActions = ({
         const target = targetsForUse().find(item => item.value === selected);
         if (!target) flag(missingMessage, select);
         else if (target.level > level) flag(levelMessage(target.level), levelField);
-        const use = selected === "self" ? { from: "self" } : selected.startsWith("f:")
-          ? { from: "feature", n: Number(selected.slice(2)) } : { from: "class", key: selected.slice(2) };
-        const points = Number(cost.value);
+        const use = resourceUse(selected);
         if (target?.points && variable?.input.checked) {
           const amount = cap.read(flag);
           if (/^\d+$/u.test(amount.formula)) {
             use.maxCost = Number(amount.formula);
             if (!use.maxCost) flag("請至少消耗 1 點。", cap.input);
           } else use.maxCost = amount;
-        } else if (target?.points && (points !== 1 || !existingUse || selected !== initialUse || existingUse.cost !== undefined)) use.cost = points;
+        } else if (target?.points) {
+          const amount = readPointCost(cost, flag);
+          if (amount !== 1 || selected !== initialUse || existingUse?.cost !== undefined) use.cost = amount;
+        }
         return { ...use, ...extrasOf(existingUse, ["from", "n", "key", "cost", ...(variable ? ["maxCost"] : []), ...(existingUse?.from === "spellSlot" ? ["minLevel"] : [])]) };
       }
     };
@@ -316,18 +336,24 @@ const createUserEditorActions = ({
     const pool = choice("checkbox", { id: fieldId("pool"), checked: resource?.pool === true, text: "改用點數計算。跑團時顯示剩餘點數，可指定或自選消耗量。" });
     const restore = element("div", "user-content-list");
     const restoreFrom = selectInput(fieldId("restore-from"), [], "");
-    const restoreCost = numberInput(fieldId("restore-cost"), resource?.restoreUse?.cost || 1, 1, 99);
+    attachFieldMessage(restoreFrom);
+    const restoreCost = numberInput(fieldId("restore-cost"), resource?.restoreUse?.cost ?? 1, 1, SUBCLASS_LIMITS.poolCost);
     const costField = labeled("恢復 1 次消耗的點數", restoreCost);
-    restore.append(labeled("用其他能力的點數恢復 1 次", restoreFrom), costField);
-    let restoreId = resource?.restoreUse ? "f:" + resource.restoreUse.n : "";
-    const restoreOptions = () => getTargets().filter(option => option.points && option.value.startsWith("f:"));
+    const singleUse = element("p", "user-content-note");
+    restore.append(labeled("用其他資源恢復 1 次", restoreFrom), costField, singleUse);
+    let restoreId = useValue(resource?.restoreUse);
+    const restoreOptions = () => getTargets().filter(option => (option.value.startsWith("f:") || option.value.startsWith("c:"))
+      && option.level <= (getLevel() || 1));
     function syncRestore() {
       const targets = restoreOptions();
+      const target = targets.find(option => option.value === restoreId);
       restore.hidden = pool.input.checked || (!targets.length && !restoreId);
       restoreFrom.replaceChildren(new Option("不提供兌換", ""), ...targets.map(option => new Option(option.text, option.value)));
-      if (restoreId && !targets.some(option => option.value === restoreId)) restoreFrom.append(new Option("找不到原本的點數，請改選", restoreId));
+      if (restoreId && !target) restoreFrom.append(new Option("原本的資源無法使用，請改選", restoreId));
       restoreFrom.value = restoreId;
-      costField.hidden = !restoreId;
+      costField.hidden = !target?.points;
+      singleUse.hidden = !target || target.points;
+      singleUse.textContent = singleUse.hidden ? "" : `消耗 1 次「${target.label}」，恢復這項能力 1 次。`;
     }
     restoreFrom.addEventListener("change", () => { restoreId = restoreFrom.value; syncRestore(); });
     const shownUnit = () => pool.input.checked ? "點" : "次";
@@ -501,10 +527,9 @@ const createUserEditorActions = ({
         let restoreUse;
         if (!pool.input.checked && restoreId) {
           const target = restoreOptions().find(option => option.value === restoreId);
-          if (!target || target.level > featureLevel) flag("請改選同級或更早取得的點數池。", restoreFrom);
-          const cost = Number(restoreCost.value);
-          if (!Number.isInteger(cost) || cost < 1 || cost > 99) flag("請填 1～99 點。", restoreCost);
-          restoreUse = { ...extrasOf(resource?.restoreUse, ["from", "n", "cost"]), from: "feature", n: Number(restoreId.slice(2)), cost };
+          if (!target) flag("請改選同級或更早取得的資源，或選擇「不提供兌換」。", restoreFrom);
+          restoreUse = { ...extrasOf(resource?.restoreUse, ["from", "n", "key", "cost"]), ...resourceUse(restoreId) };
+          if (target?.points) restoreUse.cost = readPointCost(restoreCost, flag);
         }
         const byLevel = [];
         let previous = shortValue(short.value);
@@ -579,12 +604,10 @@ const createUserEditorActions = ({
       const labelField = labeled("按鈕名稱", label, counter(label, () => LIMITS.name).output);
       if (grantKeys) attachNameTips(labelField, label, { kind: "label", grantKeys });
       grid.append(levelField, labelField);
-      const cost = usesPoints && selectInput(id + "cost", [["", "維持原設定"], ...Array.from({ length: SUBCLASS_LIMITS.poolCost },
-        (_, i) => [String(i + 1), `${i + 1} 點`])], String(value.cost || ""));
+      const cost = usesPoints && numberInput(id + "cost", value.cost ?? "", 1, SUBCLASS_LIMITS.poolCost);
       if (cost) {
-        attachFieldMessage(cost);
         cost.addEventListener("change", sync);
-        grid.appendChild(labeled("每次消耗", cost));
+        grid.appendChild(labeled("每次消耗點數（留空沿用）", cost));
       }
       const text = textInput(id + "text", value.text, LIMITS.effectText, { multiline: true });
       const textField = labeled("使用說明", text, counter(text, () => LIMITS.effectText).output);
@@ -642,10 +665,10 @@ const createUserEditorActions = ({
           const label = stripText(row.label.value).trim();
           const text = stripText(row.text.value).trim();
           const dice = stripText(row.dice.value).trim();
-          const cost = Number(row.cost?.value || 0);
+          const cost = row.cost && (row.cost.value || row.cost.validity.badInput) ? readPointCost(row.cost, flag) : undefined;
           if (row.append.checked && !text) flag("請填寫要追加的說明，或取消勾選。", row.text);
-          else if (!label && !text && !dice && !cost) flag("請至少填一項要改的內容，或移除這段強化。", row.label);
-            if (cost && !usesPoints()) flag(`請在「${spendField}」選擇扣點，或將「每次消耗」改回「維持原設定」。`, row.cost);
+          else if (!label && !text && !dice && cost === undefined) flag("請至少填一項要改的內容，或移除這段強化。", row.label);
+          if (cost !== undefined && !usesPoints()) flag(`請在「${spendField}」選擇扣點，或清空「每次消耗點數」。`, row.cost);
           if (dice) {
             const parsed = globalScope.UserFormulaEditor.diceCheck(row.dice) || parseDiceTemplate(dice, context);
             if (!parsed.ok) flag(parsed.error, row.dice);

@@ -14866,7 +14866,7 @@ async function verifyUserClassOptions(browser, url) {
       const accepts = option => Boolean(UserContent.normalizeLibrary({ version: 1, classOptions: [option] }));
       const many = count => Boolean(UserContent.normalizeLibrary({ version: 1, classOptions: Array.from({ length: count }, (_, index) => ({ ...corr, id: `user-co-${String(index).padStart(8, "0")}` })) }));
       return [accepts(gaze), accepts(corr), Boolean(UserContent.normalizeLibrary(content)), many(40), many(41),
-        accepts({ ...corr, cost: 0 }), accepts({ ...corr, cost: 6 }), accepts({ ...corr, prereq: { level: 2 } }), accepts({ ...gaze, cost: 1 }),
+        [0, 6, 99, 100].map(cost => accepts({ ...corr, cost })), accepts({ ...corr, prereq: { level: 2 } }), accepts({ ...gaze, cost: 1 }),
         accepts({ ...gaze, grants: { resistances: { choose: 1 } } }), accepts({ ...gaze, prereq: { invocation: "user-co-rustgaze" } }), accepts({ ...gaze, prereq: {} }),
         accepts({ ...gaze, spell: { id: "detect-magic", use: "daily" } }), accepts({ ...gaze, spell: { id: "<b>", use: "once" } }),
         accepts({ ...gaze, actions: [{ n: 1, mode: "bonus", label: "壞", dice: "1d6+{不存在}" }] }), accepts({ ...gaze, kind: "style" }),
@@ -14874,8 +14874,8 @@ async function verifyUserClassOptions(browser, url) {
         [16, 17].map(length => accepts({ ...gaze, name: "長".repeat(length) })), accepts({ ...gaze, id: "user-sc-aaaaaaaa" }),
         accepts({ ...gaze, future: { kept: true } }) && UserContent.normalizeLibrary({ version: 1, classOptions: [{ ...gaze, future: { kept: true } }] }).classOptions[0].future.kept];
     }, userClassOptionContent()),
-    [true, true, true, true, false, false, false, false, false, false, false, false, false, false, false, false, [true, false], [true, false], false, true],
-    "class options follow the format: 40 at most, kind-only fields, fixed grants, prerequisites, a spell, a cost of 1-5; unknown fields are kept");
+    [true, true, true, true, false, [false, true, true, false], false, false, false, false, false, false, false, false, false, [true, false], [true, false], false, true],
+    "class options follow the format: 40 at most, kind-only fields, fixed grants, prerequisites, a spell, a cost of 1-99; unknown fields are kept");
     assert.deepEqual(await page.evaluate(() => [
       UserContent.isValidPickState({ __userClassOptions: { invocations: ["user-co-rustgaze"], metamagic: [] } }),
       UserContent.isValidPickState({ __userClassOptions: { invocations: ["user-co-rustgaze", "user-co-rustgaze"] } }),
@@ -16996,7 +16996,7 @@ async function verifyUserClassOptionEditor(browser, url) {
     await editor.waitFor();
     await editor.locator("#user-co-name").fill("鏽蝕法術");
     await editor.locator("#user-co-text").fill("目標 AC 減 1。");
-    await editor.locator("#user-co-cost").selectOption("3");
+    await editor.locator("#user-co-cost").fill("3");
     await editor.locator("#user-co-dice").fill("1d4");
     await editor.locator(".app-dialog__button--primary").click();
     await editor.waitFor({ state: "detached" });
@@ -17946,7 +17946,7 @@ async function verifyUserSubclassResourceEditor(browser, url) {
     // 「使用時扣」：同子職另一項能力、開放的職業資源與法術位；次數類沒有扣幾點。
     const secondFeature = editor.locator(".user-subclass-feature").nth(1);
     assert.deepEqual(await secondFeature.evaluate(details => Array.from(details.querySelectorAll('select[id^="user-sc-action-use-"]'), select => [select.value,
-      Array.from(select.options, option => option.textContent), select.parentElement.querySelector('select[id^="user-sc-action-cost-"]').hidden])), [
+      Array.from(select.options, option => option.textContent), select.parentElement.querySelector('input[id^="user-sc-action-cost-"]').hidden])), [
       ["f:1", ["不消耗", "「鏽紋刻印」的次數", "職業資源：回氣", "職業資源：動作如潮", "法術位"], true],
       ["c:fighter-second-wind", ["不消耗", "「鏽紋刻印」的次數", "職業資源：回氣", "職業資源：動作如潮", "法術位"], true]],
     "buttons can spend a feature's uses, an allowed class resource or a spell slot");
@@ -17959,9 +17959,9 @@ async function verifyUserSubclassResourceEditor(browser, url) {
     assert.deepEqual(await notes(), ["達到這項能力的等級才生效。", "角色在職業頁這項能力下方選。", "玩家在技能頁自行勾選，網站只會提醒是否漏勾。"], "the grant notes follow the added items");
     await firstFeature.locator(".user-content-grant").filter({ hasText: "技能熟練" }).getByRole("button", { name: "刪除技能熟練" }).click();
     await firstFeature.locator(".user-content-grant").filter({ hasText: "傷害抗性" }).getByRole("button", { name: "刪除傷害抗性" }).click();
-    // 骰式的 (i) 有職業與等級表兩組；預覽用子職的名稱。
+    // 骰式的 (i) 提供運算、職業與等級表等群組；預覽用子職的名稱。
     await firstFeature.getByRole("button", { name: "骰式（選填）可以用的名稱" }).click();
-    assert.deepEqual(await editor.locator(".user-name-tips:not([hidden]) .user-name-tips__group-title").allTextContents(), ["屬性調整值", "熟練／等級／法術", "戰士", "等級成長表"]);
+    assert.deepEqual(await editor.locator(".user-name-tips:not([hidden]) .user-name-tips__group-title").allTextContents(), ["運算符號與函式", "屬性調整值", "熟練／等級／法術", "戰士", "等級成長表"]);
     assert.deepEqual(await editor.locator(".user-name-tips:not([hidden]) .user-name-chip").evaluateAll(chips => chips.slice(-2).map(chip => chip.textContent)), ["{職業等級}7", "{鏽紋次數}2"]);
     await page.keyboard.press("Escape");
     assert.equal(await firstFeature.locator(".user-content-dice-preview").textContent(), "目前會擲：1d6+7（職業等級 7）");

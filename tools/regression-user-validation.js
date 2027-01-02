@@ -292,7 +292,7 @@ function verifyUserValidation({ api, inside, own, readStored }) {
   const leveled = structuredClone(modes);
   const feature = leveled.classes[0].features[1];
   feature.resource = { uses: { kind: "fixed", count: 4 }, recover: { short: 0 }, pool: true };
-  const stages = [{ level: 5, text: "追加效果", append: true, cost: 2, future: { value: 3 } },
+  const stages = [{ level: 5, text: "追加效果", append: true, cost: 99, future: { value: 3 } },
     { level: 11, label: "強化施展", dice: "2d8+{職業等級}" }];
   Object.assign(feature.actions[0], { use: { from: "self" }, upgrades: stages.slice().reverse() });
   const upgraded = api.planMerge(null, inside(leveled));
@@ -300,7 +300,7 @@ function verifyUserValidation({ api, inside, own, readStored }) {
   assert.deepEqual(own(upgraded.library.classes[0].features[1].actions[0]), { ...feature.actions[0], upgrades: stages });
   unchanged("按鈕強化預演");
   for (const rows of [[], [null], [{ level: 5 }], [{ level: 3, label: "太早" }], [{ level: 21, cost: 1 }],
-    [stages[0], stages[0]], [{ level: 5, cost: 0 }], [{ level: 5, cost: 6 }], [{ level: 5, append: true }],
+    [stages[0], stages[0]], [{ level: 5, cost: 0 }], [{ level: 5, cost: 100 }], [{ level: 5, append: true }],
     [{ level: 5, dice: "2d777" }], [{ level: 5, text: " " }], [{ level: 5, text: "說明", append: "false" }]]) {
     const bad = structuredClone(leveled);
     bad.classes[0].features[1].actions[0].upgrades = rows;

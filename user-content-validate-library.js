@@ -806,9 +806,11 @@ const createUserValidateLibrary = ({
     // 舊庫接受暫時找不到的私人掛載對象；只有候選庫確實找到作品、且種類不符時才拒絕。
     if (attach.kind === "class" && subclasses.some(subclass => subclass.id === attach.id)) return "attach.id";
     if (attach.kind === "subclass" && classes.has(attach.id)) return "attach.id";
-    const changesCost = library.options.some(option => option.actions?.some(action => action.upgrades?.some(row => row.cost !== undefined)));
-    if (changesCost && spend?.from === "library" && !library.resource?.pool) return "spend.from";
-    if (changesCost && spend?.from === "feature") {
+    // 舊選項庫的非自創主職來源曾接受 2～5 次的固定消耗，仍須可讀。新放寬的 6～99 點與升級改費都只適用點數池。
+    const needsPoints = library.options.some(option => option.use?.cost > 5 || option.actions?.some(action =>
+      action.cost > 5 || action.upgrades?.some(row => row.cost !== undefined)));
+    if (needsPoints && spend?.from === "library" && !library.resource?.pool) return "spend.from";
+    if (needsPoints && spend?.from === "feature") {
       const source = subclasses.find(subclass => subclass.id === attach.id)?.features.find(item => item.n === spend.n);
       if (source?.resource && !source.resource.pool) return "spend.n";
     }
@@ -818,7 +820,7 @@ const createUserValidateLibrary = ({
       ? subclasses.find(subclass => subclass.id === attach.id)?.class : null;
     if (!resourceClass) {
       if (isUserClassId(owner)) return "spend.key";
-      return changesCost && classSubclassResource(owner, spend.key, null)?.points === false ? "spend.key" : "";
+      return needsPoints && classSubclassResource(owner, spend.key, null)?.points === false ? "spend.key" : "";
     }
     // 即使子職暫缺，已知資源的父職仍要驗證。補回子職時再核對其所屬職業。
     if (owner ? owner !== resourceClass : attach.kind !== "subclass" || !isUserSubclassId(attach.id)) return "spend.key";
@@ -826,7 +828,7 @@ const createUserValidateLibrary = ({
     if (!record) return "";
     const target = classSubclassResource(resourceClass, spend.key, record);
     if (!target) return "spend.key";
-    return !target.points && (changesCost || library.options.some(option => option.use?.cost > 1 || option.actions?.some(action => action.cost > 1)))
+    return !target.points && (needsPoints || library.options.some(option => option.use?.cost > 1 || option.actions?.some(action => action.cost > 1)))
       ? "spend.key" : "";
   }
 
